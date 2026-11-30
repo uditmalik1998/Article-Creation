@@ -589,6 +589,17 @@ app.use(errorHandler);
       console.log(`[ApprovalSync Cron] enabled — running every ${Math.round(approvalIntervalMs / 1000)}s`);
       setTimeout(approvalSyncTick, 8000);
       setInterval(approvalSyncTick, approvalIntervalMs);
+
+      // Quiet-window variant queue (2026-11-30): sends FG variants of older articles
+      // that were queued during 15:00–19:00 IST (SAP_QUIET_FROM_HOUR / _TO_HOUR).
+      const queuedVariantTick = () => {
+        if (isDbCircuitOpen()) return;
+        ApproverController.runQueuedVariantTick()
+          .catch((err) => console.error('[VariantQueue Cron] Unhandled error:', err?.message));
+      };
+      console.log('[VariantQueue Cron] enabled — running every 60s');
+      setTimeout(queuedVariantTick, 20000);
+      setInterval(queuedVariantTick, 60_000);
     } else {
       console.log('[ApprovalSync Cron] Disabled — ENABLE_CRON is not "true" and NODE_ENV is not "production".');
     }

@@ -5,6 +5,27 @@
 
 ---
 
+## 2026-11-30 — FG variant queue for older articles (SAP quiet window 15:00–19:00 IST)
+
+Why: SAP PROD locks every store (45,736 MBEW locks on 25-Nov) when **older** articles get new variants in the afternoon. Akash (SAP/PO Wise) asked that new articles keep going any time, but work on older articles wait until 19:00 without dropping anything.
+
+- **Older** = generic's `approvedAt` (IST date) is before today. No date → older. New articles (approval worker path) are never held.
+- `Backend/src/utils/sapQuietWindow.ts`: `isInQuietWindow`, `isOlderArticle`, `getQuietHours`. Hours come from env `SAP_QUIET_FROM_HOUR` (15) / `SAP_QUIET_TO_HOUR` (19), the same values as PO Wise's `po_settings`, which is in their Supabase, not ours (user chose our own config, 2026-11-30). If from = to, the window is off.
+- `retryVariants` (FG Created "Retry Variants to SAP"): in the window, for an older article the variants are set to `sap_sync_status = 'QUEUED'` with a message, and the endpoint returns 202 "queued". The retry also picks up QUEUED rows, so a manual retry after 19:00 sends them at once.
+- `ApproverController.runQueuedVariantTick` runs every 60 s (index.ts, ENABLE_CRON gate). Outside the window it takes the oldest-queued generics, `SAP_QUEUED_VARIANT_CONCURRENCY` (2) at a time and `SAP_QUEUED_VARIANT_CHUNK` (10) variants each per turn, one by one. It re-checks the window before every variant, uploads the image and sends the PO Wise handoff.
+- Restart-safe: the queue is in the DB. Each variant is marked `SENDING` just before its call. A `SENDING` row older than 15 min (cut off by a restart) becomes FAILED with "check in SAP before Retry". It is not re-sent automatically, to avoid duplicates.
+- UI: VariantSubTable shows "Queued · after 19:00" / "Sending to SAP…" (slate). The ApproverItem `sapSyncStatus` type was widened. No DB migration; `sap_sync_status` is varchar(20). The 1,521 old PENDING variants are untouched.
+- Not covered yet: FG Created Modify / Pool B attribute patches, Fabric + GM variants, SRM's srm-fastppt-mdm, plant-scope of extension (SAP FM side).
+- Deploy: backend first, then frontend.
+
+## 2026-11-27 — GM create "Specify an internal interval" (investigation, SAP config, no code change)
+
+GM row 8e251140 (HH_P_CLOTH CLIP, MC 231002001) → `ZMC_MASTER` MTART 1211 → `T134` NUMKI = 80, but NRIV 80 is the external 1265 range. The correct ranges for 1211 are F1 (internal 1211090001–1211999999) and 71 (external). Fix is SAP config (OMS2): NUMKI F1, NUMKE 71, then Retry the 7 failed rows. 37 MCs use 1211. Side note: 1212/1213/1215/1231/1242/1264/1265 point NUMKI at 36 (the 1251 range).
+
+## 2026-11-27 — Pool B "OK" but value not shown in ZMM43 (investigation, no code change)
+
+Some articles have two KLART 026 objects: MARA (where the patch FM writes) and an older MARAT. ZMM43 (ZMM_ARTICLE_MASTER_REPORT) reads values through BAPI_MATERIAL_GETCHARMERCHHIER, which returns the MARAT values (blank when the value is no longer in CAWN). Example: 1110102283 M_LYCRA. Fix is SAP-side.
+
 ## 2026-11-27 — BUYING_TYPE mandatory (FG, Fabric, GM)
 
 - Required for Save & Submit on all three: FG `ArticleDetailPage.getMissingMandatoryFields`, Fabric + GM `getMissingMandatoryFields` (every mode, incl. FG New under Fabric) → "BUYING_TYPE" in the missing list.
