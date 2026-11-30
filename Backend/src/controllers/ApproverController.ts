@@ -11,6 +11,7 @@ import { validateAgainstNationalGrid } from '../services/nationalGridValidation'
 import { syncVariantsToSapViaRfc } from '../services/zmmVarArtCreationService';
 import { syncGmVariantsToSap, type GmVariantSyncSummary } from '../services/zmmGMVarArtCreationService';
 import { buildHandoffArticle, sendHandoffToPoWise } from '../services/poWiseHandoffService';
+import { getQuietHours, isInQuietWindow, isOlderArticle, quietQueueMessage } from '../utils/sapQuietWindow';
 import { storageService, type WatermarkLabel } from '../services/storageService';
 import { ARTICLE_DESCRIPTION_SOURCE_FIELDS, buildArticleDescription } from '../utils/articleDescriptionBuilder';
 import { getExcludedDescriptionFields } from '../utils/categoryFieldVisibility';
@@ -3631,7 +3632,152 @@ export class ApproverController {
 
     /** Variant jobs still queued or running in this process (for logs / shutdown). */
     static variantJobsPending(): number {
-        return ApproverController._variantJobs.size;
+        return ApproverController._variantJobs.size + ApproverController._queuedJobsRunning;
+    }
+
+    // ── Quiet-window variant queue (2026-11-30) ──────────────────────────────
+    // Variants of older articles asked for during 15:00–19:00 IST are saved as
+    // sap_sync_status = 'QUEUED' (see retryVariants). This worker sends them after
+    // the window. The queue lives in the DB, so a restart loses nothing.
+    private static _queuedTickRunning = false;
+    private static _queuedJobsRunning = 0;
+    // Fewer generics at once than the approval worker, so SAP isn't flooded at 19:00.
+    private static readonly QUEUED_VARIANT_CONCURRENCY = parseInt(process.env.SAP_QUEUED_VARIANT_CONCURRENCY || '2', 10);
+    // Variants per generic per turn; the window is re-checked before every variant.
+    private static readonly QUEUED_VARIANT_CHUNK = parseInt(process.env.SAP_QUEUED_VARIANT_CHUNK || '10', 10);
+    // A variant left 'SENDING' this long was cut off by a restart.
+    private static readonly QUEUED_SENDING_STALE_MS = 15 * 60_000;
+
+    static async runQueuedVariantTick(): Promise<void> {
+        if (ApproverController._queuedTickRunning) return;
+        ApproverController._queuedTickRunning = true;
+        try {
+            // 1. Restart recovery. SAP may or may not have created a variant that was
+            // being sent when the backend stopped, so it is NOT sent again blindly:
+            // it becomes FAILED with a note, and Retry is a person's decision.
+            const stale = await prisma.fgVariantArticleData.updateMany({
+                where: {
+                    sapSyncStatus: 'SENDING',
+                    variantArticleNumber: null,
+                    updatedAt: { lt: new Date(Date.now() - ApproverController.QUEUED_SENDING_STALE_MS) },
+                    ...(ApproverController._variantJobs.size > 0
+                        ? { genericArticleId: { notIn: Array.from(ApproverController._variantJobs) } }
+                        : {}),
+                },
+                data: {
+                    sapSyncStatus: 'FAILED',
+                    sapSyncMessage: 'Interrupted while sending to SAP (backend restarted). Check in SAP whether this variant exists before Retry.',
+                },
+            });
+            if (stale.count > 0) console.warn(`[VARIANT_QUEUE] ${stale.count} interrupted variant(s) marked FAILED`);
+
+            // 2. Hold everything during the window.
+            if (isInQuietWindow()) return;
+
+            const free = ApproverController.QUEUED_VARIANT_CONCURRENCY - ApproverController._queuedJobsRunning;
+            if (free <= 0) return;
+
+            // 3. Oldest-queued generics first, skipping any already busy in this process.
+            const groups = await prisma.fgVariantArticleData.groupBy({
+                by: ['genericArticleId'],
+                where: { sapSyncStatus: 'QUEUED', variantArticleNumber: null },
+                _min: { updatedAt: true },
+                orderBy: { _min: { updatedAt: 'asc' } },
+                take: free + ApproverController._variantJobs.size + 5,
+            });
+            const picks = groups
+                .map((g) => g.genericArticleId)
+                .filter((gid): gid is string => !!gid && !ApproverController._variantJobs.has(gid))
+                .slice(0, free);
+
+            for (const gid of picks) {
+                ApproverController._variantJobs.add(gid);
+                ApproverController._queuedJobsRunning++;
+                ApproverController.sendQueuedVariantsOfGeneric(gid)
+                    .catch((err: any) => console.error(`[VARIANT_QUEUE] ${gid} job error:`, err?.message))
+                    .finally(() => {
+                        ApproverController._variantJobs.delete(gid);
+                        ApproverController._queuedJobsRunning--;
+                        ApproverController.itemsCache.clear();
+                        ApproverController.countCache.clear();
+                    });
+            }
+        } finally {
+            ApproverController._queuedTickRunning = false;
+        }
+    }
+
+    /** Send up to QUEUED_VARIANT_CHUNK queued variants of one generic, one by one. */
+    private static async sendQueuedVariantsOfGeneric(genericId: string): Promise<void> {
+        const generic = await prisma.extractionResultFlat.findUnique({ where: { id: genericId } });
+        if (!generic?.sapArticleId) {
+            await prisma.fgVariantArticleData.updateMany({
+                where: { genericArticleId: genericId, sapSyncStatus: 'QUEUED', variantArticleNumber: null },
+                data: { sapSyncStatus: 'FAILED', sapSyncMessage: 'Generic article has no SAP article number; queued variant not sent' },
+            });
+            return;
+        }
+        const genericSapNo = generic.sapArticleId;
+        const genericBaseNum = String(genericSapNo).replace(/^0+/, '');
+
+        const batch = await prisma.fgVariantArticleData.findMany({
+            where: { genericArticleId: genericId, sapSyncStatus: 'QUEUED', variantArticleNumber: null },
+            orderBy: { updatedAt: 'asc' },
+            take: ApproverController.QUEUED_VARIANT_CHUNK,
+        });
+        if (batch.length === 0) return;
+
+        const sent: any[] = [];
+        const results: Awaited<ReturnType<typeof syncVariantsToSapViaRfc>> = [];
+        for (const v of batch) {
+            if (isInQuietWindow()) break; // window started again — the rest stay QUEUED
+
+            // Claim it, so a restart mid-call is visible (see restart recovery).
+            await prisma.fgVariantArticleData.update({ where: { id: v.id }, data: { sapSyncStatus: 'SENDING' } });
+
+            const variant = {
+                ...v,
+                colour: v.variantColor,
+                sapArticleId: null,
+                articleNumber: null,
+                isGeneric: false,
+                fabricArticleNumber: null,
+                fabricArticleDescription: null,
+            };
+            const [r] = await syncVariantsToSapViaRfc(
+                new Map([[genericId, [variant as any]]]),
+                new Map([[genericId, genericSapNo]]),
+            );
+            const result = r ?? { id: v.id, success: false, message: 'No answer from SAP' };
+            sent.push(variant);
+            results.push(result);
+
+            const data: Record<string, unknown> = {
+                sapSyncStatus: result.success ? 'SYNCED' : 'FAILED',
+                sapSyncMessage: result.message,
+            };
+            if (result.sapArticleNumber) data.variantArticleNumber = result.sapArticleNumber;
+            await prisma.fgVariantArticleData.update({ where: { id: v.id }, data });
+
+            // Same image step as Retry Variants.
+            if (result.success && result.sapArticleNumber && v.imageUrl) {
+                try {
+                    const upload = await storageService.uploadApprovedImageFromSourceUrl(
+                        String(v.imageUrl), genericBaseNum, undefined, v.variantColor ?? undefined,
+                    );
+                    await prisma.fgVariantArticleData.update({ where: { id: v.id }, data: { imageUrl: upload.url } });
+                } catch (imgErr: any) {
+                    console.error(`[VARIANT_QUEUE] image upload failed for ${v.id}:`, imgErr?.message);
+                }
+            }
+            ApproverController.itemsCache.clear();
+        }
+
+        if (sent.length > 0) {
+            const ok = results.filter((x) => x.success).length;
+            console.log(`[VARIANT_QUEUE] ${genericBaseNum}: ${ok}/${sent.length} queued variant(s) created`);
+            void sendHandoffToPoWise(() => [buildHandoffArticle(generic, genericSapNo, sent, results)]);
+        }
     }
 
     /**
@@ -4406,7 +4552,7 @@ export class ApproverController {
                 where: {
                     genericArticleId: id,
                     variantArticleNumber: null,
-                    sapSyncStatus: { in: ['FAILED', 'NOT_SYNCED', 'PENDING', 'SYNCED'] }
+                    sapSyncStatus: { in: ['FAILED', 'NOT_SYNCED', 'PENDING', 'SYNCED', 'QUEUED'] }
                 }
             });
 
@@ -4464,6 +4610,26 @@ export class ApproverController {
                         : 'No variants need SAP sync',
                     synced: 0,
                     failed: 0
+                });
+            }
+
+            // SAP quiet window (2026-11-30): 15:00–19:00 IST, variants of OLDER articles
+            // (main article created in SAP before today) lock every store. Queue them;
+            // runQueuedVariantTick sends them after the window. Nothing is dropped.
+            if (isInQuietWindow() && isOlderArticle(generic.approvedAt)) {
+                const queueIds = allToSync.map((v: any) => v.id);
+                await prisma.fgVariantArticleData.updateMany({
+                    where: { id: { in: queueIds }, variantArticleNumber: null },
+                    data: { sapSyncStatus: 'QUEUED', sapSyncMessage: quietQueueMessage() },
+                });
+                ApproverController.itemsCache.clear();
+                const { from, to } = getQuietHours();
+                console.log(`[RETRY_VARIANTS] generic=${id} queued ${queueIds.length} variant(s) (quiet window ${from}:00–${to}:00 IST)`);
+                return res.status(202).json({
+                    message: `${queueIds.length} variant(s) queued. Older articles are sent to SAP after ${String(to).padStart(2, '0')}:00 IST (SAP rule ${String(from).padStart(2, '0')}:00–${String(to).padStart(2, '0')}:00).`,
+                    queued: queueIds.length,
+                    synced: 0,
+                    failed: 0,
                 });
             }
 

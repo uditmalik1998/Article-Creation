@@ -680,6 +680,11 @@ const VariantSubTable: React.FC<VariantSubTableProps> = ({
     if (v.sapSyncStatus === 'FAILED' || v.sapSyncStatus === 'SYNCED') {
       return <StatusPill tone="red" tooltip={v.sapSyncMessage || 'SAP returned an error'}>Failed</StatusPill>;
     }
+    // Older article, asked for during the SAP quiet window (15:00–19:00 IST) — sent after it.
+    if (v.sapSyncStatus === 'QUEUED') {
+      return <StatusPill tone="slate" tooltip={v.sapSyncMessage || 'Will be created in SAP after 19:00 IST'}>Queued · after 19:00</StatusPill>;
+    }
+    if (v.sapSyncStatus === 'SENDING') return <StatusPill tone="slate">Sending to SAP…</StatusPill>;
     return <StatusPill tone="slate">Pending SAP</StatusPill>;
   };
 

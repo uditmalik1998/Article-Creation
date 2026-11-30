@@ -29,7 +29,8 @@ export interface ApproverItem {
   approvalStatus: 'PENDING' | 'APPROVED' | 'REJECTED';
   fgCreatorApproved?: 'PENDING' | 'APPROVED';
   mcDescription?: string | null;
-  sapSyncStatus: 'NOT_SYNCED' | 'PENDING' | 'SYNCED' | 'FAILED';
+  // QUEUED / SENDING: FG variants of older articles held in the SAP quiet window (2026-11-30)
+  sapSyncStatus: 'NOT_SYNCED' | 'PENDING' | 'SYNCED' | 'FAILED' | 'QUEUED' | 'SENDING';
   sapSyncMessage: string | null;
   sapArticleId: string | null;
   createdAt: string;
