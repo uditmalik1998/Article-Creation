@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-01 — Snowflake sync fixed: B TRIM columns added; old Windows task removed
+
+- The sync failed with "Supabase has columns the Snowflake table lacks". The failing run was the Windows task `sync_flat.py`.
+- The 27 B TRIM columns from 27-Nov (`bt_collar_type` … `rib_final_cost`) were added to `V2RETAIL.BRONZE.ARTICLE_CREATION_EXTRACTION_RESULTS_FLAT`: lower-case quoted, TEXT / NUMBER(p,s) matching Supabase. SQL is in `Backend/prisma/migrations/20261201_snowflake_add_btrim_cols.sql`; it ran OK on 2026-12-01.
+- `fg_ai_attributes`: the backend sync excludes it (since 25-Nov), but `sync_flat.py` doesn't. The user chose to **disable the Windows task "Article Flat to Snowflake"** and keep only the backend sync (Sync Now + prod cron 00:00 IST).
+- The sync log confirmed the backend runs in production every night (`cron`, `production@…`; it failed on 27–30 Nov only because of the missing columns). A Sync Now after the ALTER returned OK: 1,051 rows, 34,620 = 34,620.
+- Windows task **removed** (Unregister-ScheduledTask) at the user's request. Its definition is backed up at `C:\jobs\snowflake-sync\Article-Flat-to-Snowflake.task.xml`; restore it with `Register-ScheduledTask -Xml (Get-Content <file> -Raw) -TaskName "Article Flat to Snowflake"`. The backend sync is the only sync now.
+
 ## 2026-12-01 — GRC lock: no MRP / vendor change after goods receipt (Buying Portal rule)
 
 Request from Shubham: once goods are received (GRC) for an article, its MRP and vendor can't be changed from the portal; MDM raises it in SAP.

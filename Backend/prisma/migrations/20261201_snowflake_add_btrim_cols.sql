@@ -1,0 +1,32 @@
+-- Snowflake (NOT Supabase): add the B TRIM collar / AOP / rib columns (Supabase 2026-11-27)
+-- to the flat copy, so the "Snowflake sync" stops failing. Lower-case quoted names — the
+-- sync compares column names case-sensitively. Types follow Supabase (varchar(100) → TEXT,
+-- numeric(p,s) → NUMBER(p,s)). Run with: snow sql -c v2 -f <this file>
+ALTER TABLE V2RETAIL.BRONZE.ARTICLE_CREATION_EXTRACTION_RESULTS_FLAT ADD COLUMN
+    "bt_collar_type"    TEXT,
+    "bt_collar_style"   TEXT,
+    "bt_collar_clr"     TEXT,
+    "bt_aop_type"       TEXT,
+    "bt_aop_style"      TEXT,
+    "bt_aop_clr"        TEXT,
+    "bt_rib_type"       TEXT,
+    "bt_rib_style"      TEXT,
+    "bt_rib_clr"        TEXT,
+    "collar_rate"       NUMBER(10,4),
+    "aop_rate"          NUMBER(10,4),
+    "rib_rate"          NUMBER(10,4),
+    "collar_qty"        NUMBER(10,3),
+    "aop_qty"           NUMBER(10,3),
+    "rib_qty"           NUMBER(10,3),
+    "collar_auto_bgt"   NUMBER(10,2),
+    "collar_rough_v2"   NUMBER(10,2),
+    "collar_vdr_cost"   NUMBER(10,2),
+    "collar_final_cost" NUMBER(10,2),
+    "aop_auto_bgt"      NUMBER(10,2),
+    "aop_rough_v2"      NUMBER(10,2),
+    "aop_vdr_cost"      NUMBER(10,2),
+    "aop_final_cost"    NUMBER(10,2),
+    "rib_auto_bgt"      NUMBER(10,2),
+    "rib_rough_v2"      NUMBER(10,2),
+    "rib_vdr_cost"      NUMBER(10,2),
+    "rib_final_cost"    NUMBER(10,2);
