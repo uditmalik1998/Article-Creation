@@ -12,6 +12,8 @@ import { syncVariantsToSapViaRfc } from '../services/zmmVarArtCreationService';
 import { syncGmVariantsToSap, type GmVariantSyncSummary } from '../services/zmmGMVarArtCreationService';
 import { buildHandoffArticle, sendHandoffToPoWise } from '../services/poWiseHandoffService';
 import { getQuietHours, isInQuietWindow, isOlderArticle, quietQueueMessage } from '../utils/sapQuietWindow';
+import { checkSapHasChanges, parseIvChanges } from '../services/modifyPendingService';
+import { grcFromSap, grcFromTable, grcLockMessage } from '../services/grcLockService';
 import { storageService, type WatermarkLabel } from '../services/storageService';
 import { ARTICLE_DESCRIPTION_SOURCE_FIELDS, buildArticleDescription } from '../utils/articleDescriptionBuilder';
 import { getExcludedDescriptionFields } from '../utils/categoryFieldVisibility';
@@ -3042,6 +3044,35 @@ export class ApproverController {
                 }
             }
 
+            // An earlier Modify of this article timed out and is still waiting for SAP:
+            // sending again would redo the same SAP work (and the VK12 prices).
+            const waiting = await prisma.fgModifyPending.findFirst({ where: { flatId: req.params.id, status: 'PENDING' } });
+            if (waiting) {
+                const at = new Date(waiting.createdAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
+                return res.status(409).json({ error: `SAP is still processing an earlier change to this article (sent at ${at}). Wait until it is confirmed — up to 30 minutes.` });
+            }
+
+            // RATE / MRP / SEGMENT on a created article: ADMIN + APPROVER only (2026-11-30).
+            if (['rate', 'mrp', 'segment'].some((f) => changes[f] !== undefined)
+                && !['ADMIN', 'APPROVER'].includes(String(req.user?.role || ''))) {
+                return res.status(403).json({ error: 'Only an admin or approver can change RATE / MRP / SEGMENT of a created article.' });
+            }
+            if (changes.segment !== undefined && !['E', 'V', 'P', 'SP'].includes(String(changes.segment ?? '').trim())) {
+                return res.status(400).json({ error: 'SEGMENT must be E, V, P or SP.' });
+            }
+            for (const f of ['rate', 'mrp']) {
+                if (changes[f] === undefined) continue;
+                const n = parseNumericValue(changes[f]);
+                if (n == null || !(Number(n) > 0)) {
+                    return res.status(400).json({ error: `${f === 'rate' ? 'RATE / COST' : 'MRP'} must be a number greater than 0.` });
+                }
+            }
+
+            // GRC lock (2026-12-01): no MRP / vendor change once goods are received for the
+            // generic or any variant. SAP EKBE is checked here, right before the page calls the RFC.
+            const grcBlock = await ApproverController.grcBlockForChanges(req.params.id, changes);
+            if (grcBlock) return res.status(409).json({ error: grcBlock, grcLocked: true });
+
             // Build SAP key → value map (mirrors modifyItem logic)
             const attrMap: Record<string, string | null | undefined> = {};
             for (const [field, value] of Object.entries(changes)) {
@@ -3103,14 +3134,14 @@ export class ApproverController {
             const isAdmin = String(req.user?.role || '') === 'ADMIN';
             const MODIFY_LOCKED_FIELDS = new Set<string>([
                 ...(isAdmin ? [] : ['vendorCode', 'vendorName']), // EXTWG — admin only
-                'mrp',           // MRP
-                'rate',          // cost / PURCH_PRICE
+                // ADMIN + APPROVER (2026-11-30): RATE → NORMT, MRP → FREE_CHAR (SAP also
+                // updates the VK12 VKP0 price of the generic + variants), SEGMENT → PLGTP.
+                ...(['ADMIN', 'APPROVER'].includes(String(req.user?.role || '')) ? [] : ['mrp', 'rate', 'segment']),
                 'colour',        // colour
                 'designNumber',  // design / DSG_NO
                 'division',      // division (MENS/LADIES/…)
                 'subDivision',   // sub-division / SUB_DIV
                 'majorCategory', // major category
-                'segment',       // segment / PRICE_BAND_CATEGORY
             ]);
 
             // Whitelist + coerce the incoming fields (mirrors updateItem).
@@ -3242,6 +3273,16 @@ export class ApproverController {
                 }
                 // Vendor code on an existing article is the EXTWG attribute in SAP.
                 if (vendorCodeChanged) sapChanges.EXTWG = String(data.vendorCode);
+                // Admin price change (2026-11-30): MARA keys of the patch FM.
+                const priceChanged = (f: string) =>
+                    data[f] !== undefined && String(data[f] ?? '') !== String((existingItem as any)[f] ?? '');
+                if (priceChanged('rate')) sapChanges.NORMT = data.rate == null ? '' : String(data.rate);
+                if (priceChanged('mrp')) sapChanges.FREE_CHAR = data.mrp == null ? '' : String(data.mrp);
+                if (priceChanged('segment')) sapChanges.PLGTP = data.segment == null ? '' : String(data.segment);
+
+                // GRC lock — same check as validateModify (2026-12-01).
+                const grcBlock = await ApproverController.grcBlockForChanges(id, changes);
+                if (grcBlock) return res.status(409).json({ error: grcBlock, grcLocked: true });
 
                 // ── Call SAP FIRST. Only persist locally on success. ──
                 const result = await patchArticleAttributes(matnr, sapChanges);
@@ -3644,6 +3685,209 @@ export class ApproverController {
     /** Variant jobs still queued or running in this process (for logs / shutdown). */
     static variantJobsPending(): number {
         return ApproverController._variantJobs.size + ApproverController._queuedJobsRunning;
+    }
+
+    // ── GRC lock for MRP / vendor (2026-12-01) ───────────────────────────────
+    /**
+     * Returns the block message when `changes` really change MRP or vendor and SAP has a
+     * goods receipt (EKBE VGABE 1) for the generic or a variant; else null. If SAP can't be
+     * read the change is blocked too (fail closed) — the lock must not be skipped silently.
+     */
+    static async grcBlockForChanges(flatId: string, changes: Record<string, unknown>): Promise<string | null> {
+        const touches = ['mrp', 'vendorCode', 'vendorName'].filter((f) => changes[f] !== undefined);
+        if (touches.length === 0) return null;
+        const item = await prisma.extractionResultFlat.findUnique({
+            where: { id: flatId },
+            select: { mrp: true, vendorCode: true, vendorName: true, sapArticleId: true, articleNumber: true },
+        });
+        const art = item?.sapArticleId || item?.articleNumber;
+        if (!item || !art) return null;
+        const norm = (f: string, v: unknown) => {
+            if (v == null || v === '') return '';
+            if (f === 'mrp') { const n = Number(String(v).replace(/,/g, '')); return Number.isFinite(n) ? String(n) : String(v).trim(); }
+            if (f === 'vendorCode') return String(v).trim().replace(/^0+/, '');
+            return String(v).trim().toUpperCase();
+        };
+        const changed = touches.some((f) => norm(f, changes[f]) !== norm(f, (item as any)[f]));
+        if (!changed) return null;
+        try {
+            const hit = await grcFromSap(String(art));
+            return hit ? grcLockMessage(hit, String(art)) : null;
+        } catch (err: any) {
+            console.error(`[GRC] SAP check failed for ${art}:`, err?.message);
+            return 'Could not check goods receipt (GRC) in SAP right now, so MRP / vendor cannot be changed. Try again in a minute.';
+        }
+    }
+
+    /** GET /approver/items/:id/grc — fast lock state from v2srm article_last_grc (for greying out). */
+    static async getGrcLock(req: Request, res: Response) {
+        const item = await prisma.extractionResultFlat.findUnique({ where: { id: req.params.id }, select: { sapArticleId: true, articleNumber: true } });
+        const art = item?.sapArticleId || item?.articleNumber;
+        if (!art) return res.json({ locked: false });
+        try {
+            const hit = await grcFromTable(String(art));
+            return res.json(hit ? { locked: true, date: hit.date, message: grcLockMessage(hit, String(art)) } : { locked: false });
+        } catch (err: any) {
+            // Greying out is only a hint — the SAP check before saving is the real lock.
+            console.warn(`[GRC] table read failed for ${art}:`, err?.message);
+            return res.json({ locked: false, unknown: true });
+        }
+    }
+
+    // ── Modify pending check (2026-12-01) ────────────────────────────────────
+    // The patch FM can outlive Cloudflare's 100 s (524) while SAP still finishes.
+    // The page then parks the change here; runModifyPendingTick reads SAP after
+    // 10 min, every 5 min, up to 30 min, and saves to the DB once SAP has it.
+    private static readonly MODIFY_PENDING_FIRST_CHECK_MS = 10 * 60_000;
+    private static readonly MODIFY_PENDING_EVERY_MS = 5 * 60_000;
+    private static readonly MODIFY_PENDING_GIVE_UP_MS = 30 * 60_000;
+    private static _modifyPendingRunning = false;
+
+    /** POST /approver/items/:id/modify-pending — park a timed-out Modify. */
+    static async createModifyPending(req: Request, res: Response) {
+        const { id } = req.params;
+        const changes = req.body?.changes;
+        const sapChanges = parseIvChanges(String(req.body?.ivChanges ?? ''));
+        if (!changes || typeof changes !== 'object' || Array.isArray(changes) || Object.keys(changes).length === 0) {
+            return res.status(400).json({ error: 'changes object is required' });
+        }
+        if (Object.keys(sapChanges).length === 0) return res.status(400).json({ error: 'ivChanges is required' });
+        if (['rate', 'mrp', 'segment'].some((f) => changes[f] !== undefined)
+            && !['ADMIN', 'APPROVER'].includes(String(req.user?.role || ''))) {
+            return res.status(403).json({ error: 'Only an admin or approver can change RATE / MRP / SEGMENT of a created article.' });
+        }
+        const item = await prisma.extractionResultFlat.findUnique({ where: { id }, select: { articleNumber: true, sapArticleId: true } });
+        const articleNumber = item?.sapArticleId || item?.articleNumber;
+        if (!articleNumber) return res.status(404).json({ error: 'Article not found or has no SAP number' });
+        const open = await prisma.fgModifyPending.findFirst({ where: { flatId: id, status: 'PENDING' } });
+        if (open) return res.status(409).json({ error: 'A change for this article is already waiting for SAP.', pending: open });
+
+        const u = req.user;
+        const row = await prisma.fgModifyPending.create({
+            data: {
+                flatId: id,
+                articleNumber: String(articleNumber),
+                env: 'prod', // the page calls the proxy with env=prod
+                changes,
+                sapChanges,
+                createdBy: u?.id ?? null,
+                createdByUser: u ? { id: u.id, email: u.email, name: u.name, role: u.role, division: u.division ?? null, subDivision: u.subDivision ?? null } : Prisma.DbNull,
+                message: 'SAP is still processing. Checking after 10 minutes.',
+            },
+        });
+        console.log(`[MODIFY_PENDING] ${articleNumber}: parked ${Object.keys(sapChanges).join(',')} by ${u?.email ?? 'unknown'}`);
+        return res.status(202).json(row);
+    }
+
+    /** GET /approver/items/:id/modify-pending — latest check for this article (last 2 days). */
+    static async getModifyPending(req: Request, res: Response) {
+        const row = await prisma.fgModifyPending.findFirst({
+            where: { flatId: req.params.id, createdAt: { gte: new Date(Date.now() - 2 * 86_400_000) } },
+            orderBy: { createdAt: 'desc' },
+        });
+        return res.json({ data: row });
+    }
+
+    /** GET /approver/modify-pending/notifications — finished checks of this user, each returned once (bell). */
+    static async takeModifyPendingNotifications(req: Request, res: Response) {
+        const userId = req.user?.id;
+        if (!userId) return res.json({ data: [] });
+        const rows = await prisma.fgModifyPending.findMany({
+            where: { createdBy: userId, status: { in: ['DONE', 'FAILED'] }, notifiedAt: null },
+            orderBy: { resolvedAt: 'asc' },
+            take: 20,
+        });
+        if (rows.length > 0) {
+            await prisma.fgModifyPending.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data: { notifiedAt: new Date() } });
+        }
+        return res.json({ data: rows });
+    }
+
+    static async runModifyPendingTick(): Promise<void> {
+        if (ApproverController._modifyPendingRunning) return;
+        ApproverController._modifyPendingRunning = true;
+        try {
+            const now = Date.now();
+            const due = await prisma.fgModifyPending.findMany({
+                where: {
+                    status: 'PENDING',
+                    createdAt: { lte: new Date(now - ApproverController.MODIFY_PENDING_FIRST_CHECK_MS) },
+                    OR: [
+                        { checkedAt: null },
+                        // small slack so a 5-min tick never just misses the 5-min mark
+                        { checkedAt: { lte: new Date(now - ApproverController.MODIFY_PENDING_EVERY_MS + 30_000) } },
+                    ],
+                },
+                orderBy: { createdAt: 'asc' },
+                take: 20,
+            });
+            for (const row of due) {
+                await ApproverController.checkOneModifyPending(row).catch((err: any) =>
+                    console.error(`[MODIFY_PENDING] ${row.articleNumber} check error:`, err?.message));
+            }
+        } finally {
+            ApproverController._modifyPendingRunning = false;
+        }
+    }
+
+    private static async checkOneModifyPending(row: any): Promise<void> {
+        const giveUp = Date.now() - new Date(row.createdAt).getTime() >= ApproverController.MODIFY_PENDING_GIVE_UP_MS;
+        let check: Awaited<ReturnType<typeof checkSapHasChanges>> | null = null;
+        let readError: string | null = null;
+        try {
+            check = await checkSapHasChanges(row.articleNumber, row.sapChanges as Record<string, string>, row.env);
+        } catch (err: any) {
+            readError = err?.message ?? 'SAP read failed';
+        }
+
+        const base = { attempts: { increment: 1 }, checkedAt: new Date() };
+        if (check?.match) {
+            // SAP has it — save to the DB exactly like the page would have (History,
+            // modify_user, description, variants) by running modifyItem with skipSap.
+            const out: { code: number; body: any } = { code: 200, body: null };
+            const fakeRes: any = {
+                status(c: number) { out.code = c; return this; },
+                json(b: any) { out.body = b; return this; },
+            };
+            const fakeReq: any = { params: { id: row.flatId }, body: { changes: row.changes, skipSap: true }, user: row.createdByUser ?? undefined };
+            await ApproverController.modifyItem(fakeReq, fakeRes);
+            const ok = out.code < 300;
+            await prisma.fgModifyPending.update({
+                where: { id: row.id },
+                data: {
+                    ...base,
+                    status: ok ? 'DONE' : 'FAILED',
+                    resolvedAt: new Date(),
+                    message: ok
+                        ? 'Confirmed in SAP and saved.'
+                        : `SAP has the change, but saving to our database failed: ${out.body?.error ?? out.code}`,
+                },
+            });
+            console.log(`[MODIFY_PENDING] ${row.articleNumber}: SAP confirmed → DB ${ok ? 'saved' : 'save FAILED'}`);
+            return;
+        }
+
+        if (giveUp) {
+            const diff = check?.mismatches.map((m) => `${m.key}: SAP ${m.actual || '(blank)'}, sent ${m.expected || '(blank)'}`).join('; ');
+            await prisma.fgModifyPending.update({
+                where: { id: row.id },
+                data: {
+                    ...base,
+                    status: 'FAILED',
+                    resolvedAt: new Date(),
+                    message: readError
+                        ? `Could not read SAP to confirm (${readError}). Check the article in SAP, then Modify again.`
+                        : `SAP did not apply this change (${diff}). Check in SAP, then Modify again.`,
+                },
+            });
+            console.warn(`[MODIFY_PENDING] ${row.articleNumber}: gave up after 30 min`);
+            return;
+        }
+
+        await prisma.fgModifyPending.update({
+            where: { id: row.id },
+            data: { ...base, message: readError ? `SAP read failed, will retry: ${readError}` : 'SAP does not show the change yet. Checking again in 5 minutes.' },
+        });
     }
 
     // ── Quiet-window variant queue (2026-11-30) ──────────────────────────────
@@ -6325,7 +6569,9 @@ export class ApproverController {
         // Optional text filter on article number (used by NO. field smart search)
         const q = String(req.query.q ?? '').trim();
 
-        let sql = `SELECT DISTINCT ON (micro_body_article_number) macro_body_description, micro_body_article_number
+        // Attribute columns come back too, so picking a result also fills the BODY card (2026-12-01).
+        let sql = `SELECT DISTINCT ON (micro_body_article_number) macro_body_description, micro_body_article_number,
+                   ${ATTR_COLS.join(', ')}
                    FROM precise_body_article_consumption
                    WHERE TRIM(LOWER(major_category)) = TRIM(LOWER($1))`;
         const params: (string)[] = [majorCategory];
@@ -6354,15 +6600,17 @@ export class ApproverController {
         // DISTINCT ON requires the distinct column first in ORDER BY
         sql += ' ORDER BY micro_body_article_number, macro_body_description LIMIT 50';
 
-        const rows = await prisma.$queryRawUnsafe<{
+        const rows = await prisma.$queryRawUnsafe<Array<{
             macro_body_description: string | null;
             micro_body_article_number: string | null;
-        }[]>(sql, ...params);
+        } & Record<string, string | null>>>(sql, ...params);
 
         return res.json({
             results: rows.map((r) => ({
                 macroBodyDescription:   r.macro_body_description,
                 microBodyArticleNumber: r.micro_body_article_number,
+                // keyed by column name (m_collar_type, body_style …); null = no value
+                attributes: Object.fromEntries(ATTR_COLS.map((c) => [c, r[c] ?? null])),
             })),
         });
     }

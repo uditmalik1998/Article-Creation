@@ -1064,6 +1064,24 @@ exports.Prisma.SrmSyncRunItemScalarFieldEnum = {
   createdAt: 'createdAt'
 };
 
+exports.Prisma.FgModifyPendingScalarFieldEnum = {
+  id: 'id',
+  flatId: 'flatId',
+  articleNumber: 'articleNumber',
+  env: 'env',
+  changes: 'changes',
+  sapChanges: 'sapChanges',
+  status: 'status',
+  message: 'message',
+  attempts: 'attempts',
+  createdBy: 'createdBy',
+  createdByUser: 'createdByUser',
+  createdAt: 'createdAt',
+  checkedAt: 'checkedAt',
+  resolvedAt: 'resolvedAt',
+  notifiedAt: 'notifiedAt'
+};
+
 exports.Prisma.PoolBJobScalarFieldEnum = {
   id: 'id',
   status: 'status',
@@ -2420,6 +2438,15 @@ exports.Prisma.SrmSyncRunItemOrderByRelevanceFieldEnum = {
   errorMessage: 'errorMessage'
 };
 
+exports.Prisma.FgModifyPendingOrderByRelevanceFieldEnum = {
+  id: 'id',
+  flatId: 'flatId',
+  articleNumber: 'articleNumber',
+  env: 'env',
+  status: 'status',
+  message: 'message'
+};
+
 exports.Prisma.PoolBJobOrderByRelevanceFieldEnum = {
   id: 'id',
   env: 'env'
@@ -3108,6 +3135,7 @@ exports.Prisma.ModelName = {
   GmRawData: 'GmRawData',
   SrmSyncRun: 'SrmSyncRun',
   SrmSyncRunItem: 'SrmSyncRunItem',
+  FgModifyPending: 'FgModifyPending',
   PoolBJob: 'PoolBJob',
   PoolBBatch: 'PoolBBatch',
   NationalGridMaster: 'NationalGridMaster',

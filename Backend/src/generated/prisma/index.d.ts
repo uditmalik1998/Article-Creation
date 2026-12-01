@@ -176,6 +176,11 @@ export type SrmSyncRun = $Result.DefaultSelection<Prisma.$SrmSyncRunPayload>
  */
 export type SrmSyncRunItem = $Result.DefaultSelection<Prisma.$SrmSyncRunItemPayload>
 /**
+ * Model FgModifyPending
+ * FG Created Modify that timed out at the RFC proxy; checked against SAP later (2026-12-01).
+ */
+export type FgModifyPending = $Result.DefaultSelection<Prisma.$FgModifyPendingPayload>
+/**
  * Model PoolBJob
  * 
  */
@@ -1033,6 +1038,16 @@ export class PrismaClient<
   get srmSyncRunItem(): Prisma.SrmSyncRunItemDelegate<ExtArgs, ClientOptions>;
 
   /**
+   * `prisma.fgModifyPending`: Exposes CRUD operations for the **FgModifyPending** model.
+    * Example usage:
+    * ```ts
+    * // Fetch zero or more FgModifyPendings
+    * const fgModifyPendings = await prisma.fgModifyPending.findMany()
+    * ```
+    */
+  get fgModifyPending(): Prisma.FgModifyPendingDelegate<ExtArgs, ClientOptions>;
+
+  /**
    * `prisma.poolBJob`: Exposes CRUD operations for the **PoolBJob** model.
     * Example usage:
     * ```ts
@@ -1831,6 +1846,7 @@ export namespace Prisma {
     GmRawData: 'GmRawData',
     SrmSyncRun: 'SrmSyncRun',
     SrmSyncRunItem: 'SrmSyncRunItem',
+    FgModifyPending: 'FgModifyPending',
     PoolBJob: 'PoolBJob',
     PoolBBatch: 'PoolBBatch',
     NationalGridMaster: 'NationalGridMaster',
@@ -1882,7 +1898,7 @@ export namespace Prisma {
       omit: GlobalOmitOptions
     }
     meta: {
-      modelProps: "department" | "subDepartment" | "category" | "masterAttribute" | "attributeAllowedValue" | "categoryAttribute" | "extractionJob" | "extractionResultFlat" | "modelGenerationResult" | "modelImageApproval" | "mvgrLookup" | "masterVendorDetail" | "user" | "apiKey" | "changeHistory" | "costSummary" | "article360" | "articleFab" | "articleBody" | "articleVaAcc" | "articleVaPrcs" | "articleBom" | "sapFieldConfig" | "sapAttributeValue" | "article360Flat" | "rawArticle" | "fabricRawData" | "gmRawData" | "srmSyncRun" | "srmSyncRunItem" | "poolBJob" | "poolBBatch" | "nationalGridMaster" | "broaderMenu" | "majorCatMaster" | "fabricArticleMaster" | "fabricMajCatGridValue" | "modifyLog" | "fabricArticleData" | "preciseFabricArticleData" | "gmArticleData" | "gmVariantArticleData" | "fgVariantArticleData" | "fabricVariantArticleData" | "valueAdditionAccessoriesCost" | "bodyArticleData" | "referenceArticleData" | "bodyFabricConsumption" | "roughCmpCostMaster" | "basicTrimMaster" | "basicTrimCostMaster" | "preciseTrimMaster" | "basicTrimCostComponent" | "majorCategoryDetails" | "expenseApprovalStage" | "gridContributionAssignment" | "expenseChangeRequest" | "expenseAccessGrant" | "expenseAuditLog" | "bodyArticleDescriptionFormate" | "gmArticleDescriptionFormate" | "preciseBodyArticleConsumption" | "gmSizeMaster"
+      modelProps: "department" | "subDepartment" | "category" | "masterAttribute" | "attributeAllowedValue" | "categoryAttribute" | "extractionJob" | "extractionResultFlat" | "modelGenerationResult" | "modelImageApproval" | "mvgrLookup" | "masterVendorDetail" | "user" | "apiKey" | "changeHistory" | "costSummary" | "article360" | "articleFab" | "articleBody" | "articleVaAcc" | "articleVaPrcs" | "articleBom" | "sapFieldConfig" | "sapAttributeValue" | "article360Flat" | "rawArticle" | "fabricRawData" | "gmRawData" | "srmSyncRun" | "srmSyncRunItem" | "fgModifyPending" | "poolBJob" | "poolBBatch" | "nationalGridMaster" | "broaderMenu" | "majorCatMaster" | "fabricArticleMaster" | "fabricMajCatGridValue" | "modifyLog" | "fabricArticleData" | "preciseFabricArticleData" | "gmArticleData" | "gmVariantArticleData" | "fgVariantArticleData" | "fabricVariantArticleData" | "valueAdditionAccessoriesCost" | "bodyArticleData" | "referenceArticleData" | "bodyFabricConsumption" | "roughCmpCostMaster" | "basicTrimMaster" | "basicTrimCostMaster" | "preciseTrimMaster" | "basicTrimCostComponent" | "majorCategoryDetails" | "expenseApprovalStage" | "gridContributionAssignment" | "expenseChangeRequest" | "expenseAccessGrant" | "expenseAuditLog" | "bodyArticleDescriptionFormate" | "gmArticleDescriptionFormate" | "preciseBodyArticleConsumption" | "gmSizeMaster"
       txIsolationLevel: Prisma.TransactionIsolationLevel
     }
     model: {
@@ -4103,6 +4119,80 @@ export namespace Prisma {
           count: {
             args: Prisma.SrmSyncRunItemCountArgs<ExtArgs>
             result: $Utils.Optional<SrmSyncRunItemCountAggregateOutputType> | number
+          }
+        }
+      }
+      FgModifyPending: {
+        payload: Prisma.$FgModifyPendingPayload<ExtArgs>
+        fields: Prisma.FgModifyPendingFieldRefs
+        operations: {
+          findUnique: {
+            args: Prisma.FgModifyPendingFindUniqueArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$FgModifyPendingPayload> | null
+          }
+          findUniqueOrThrow: {
+            args: Prisma.FgModifyPendingFindUniqueOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$FgModifyPendingPayload>
+          }
+          findFirst: {
+            args: Prisma.FgModifyPendingFindFirstArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$FgModifyPendingPayload> | null
+          }
+          findFirstOrThrow: {
+            args: Prisma.FgModifyPendingFindFirstOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$FgModifyPendingPayload>
+          }
+          findMany: {
+            args: Prisma.FgModifyPendingFindManyArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$FgModifyPendingPayload>[]
+          }
+          create: {
+            args: Prisma.FgModifyPendingCreateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$FgModifyPendingPayload>
+          }
+          createMany: {
+            args: Prisma.FgModifyPendingCreateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          createManyAndReturn: {
+            args: Prisma.FgModifyPendingCreateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$FgModifyPendingPayload>[]
+          }
+          delete: {
+            args: Prisma.FgModifyPendingDeleteArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$FgModifyPendingPayload>
+          }
+          update: {
+            args: Prisma.FgModifyPendingUpdateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$FgModifyPendingPayload>
+          }
+          deleteMany: {
+            args: Prisma.FgModifyPendingDeleteManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateMany: {
+            args: Prisma.FgModifyPendingUpdateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateManyAndReturn: {
+            args: Prisma.FgModifyPendingUpdateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$FgModifyPendingPayload>[]
+          }
+          upsert: {
+            args: Prisma.FgModifyPendingUpsertArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$FgModifyPendingPayload>
+          }
+          aggregate: {
+            args: Prisma.FgModifyPendingAggregateArgs<ExtArgs>
+            result: $Utils.Optional<AggregateFgModifyPending>
+          }
+          groupBy: {
+            args: Prisma.FgModifyPendingGroupByArgs<ExtArgs>
+            result: $Utils.Optional<FgModifyPendingGroupByOutputType>[]
+          }
+          count: {
+            args: Prisma.FgModifyPendingCountArgs<ExtArgs>
+            result: $Utils.Optional<FgModifyPendingCountAggregateOutputType> | number
           }
         }
       }
@@ -6670,6 +6760,7 @@ export namespace Prisma {
     gmRawData?: GmRawDataOmit
     srmSyncRun?: SrmSyncRunOmit
     srmSyncRunItem?: SrmSyncRunItemOmit
+    fgModifyPending?: FgModifyPendingOmit
     poolBJob?: PoolBJobOmit
     poolBBatch?: PoolBBatchOmit
     nationalGridMaster?: NationalGridMasterOmit
@@ -50043,6 +50134,1157 @@ export namespace Prisma {
 
 
   /**
+   * Model FgModifyPending
+   */
+
+  export type AggregateFgModifyPending = {
+    _count: FgModifyPendingCountAggregateOutputType | null
+    _avg: FgModifyPendingAvgAggregateOutputType | null
+    _sum: FgModifyPendingSumAggregateOutputType | null
+    _min: FgModifyPendingMinAggregateOutputType | null
+    _max: FgModifyPendingMaxAggregateOutputType | null
+  }
+
+  export type FgModifyPendingAvgAggregateOutputType = {
+    attempts: number | null
+    createdBy: number | null
+  }
+
+  export type FgModifyPendingSumAggregateOutputType = {
+    attempts: number | null
+    createdBy: number | null
+  }
+
+  export type FgModifyPendingMinAggregateOutputType = {
+    id: string | null
+    flatId: string | null
+    articleNumber: string | null
+    env: string | null
+    status: string | null
+    message: string | null
+    attempts: number | null
+    createdBy: number | null
+    createdAt: Date | null
+    checkedAt: Date | null
+    resolvedAt: Date | null
+    notifiedAt: Date | null
+  }
+
+  export type FgModifyPendingMaxAggregateOutputType = {
+    id: string | null
+    flatId: string | null
+    articleNumber: string | null
+    env: string | null
+    status: string | null
+    message: string | null
+    attempts: number | null
+    createdBy: number | null
+    createdAt: Date | null
+    checkedAt: Date | null
+    resolvedAt: Date | null
+    notifiedAt: Date | null
+  }
+
+  export type FgModifyPendingCountAggregateOutputType = {
+    id: number
+    flatId: number
+    articleNumber: number
+    env: number
+    changes: number
+    sapChanges: number
+    status: number
+    message: number
+    attempts: number
+    createdBy: number
+    createdByUser: number
+    createdAt: number
+    checkedAt: number
+    resolvedAt: number
+    notifiedAt: number
+    _all: number
+  }
+
+
+  export type FgModifyPendingAvgAggregateInputType = {
+    attempts?: true
+    createdBy?: true
+  }
+
+  export type FgModifyPendingSumAggregateInputType = {
+    attempts?: true
+    createdBy?: true
+  }
+
+  export type FgModifyPendingMinAggregateInputType = {
+    id?: true
+    flatId?: true
+    articleNumber?: true
+    env?: true
+    status?: true
+    message?: true
+    attempts?: true
+    createdBy?: true
+    createdAt?: true
+    checkedAt?: true
+    resolvedAt?: true
+    notifiedAt?: true
+  }
+
+  export type FgModifyPendingMaxAggregateInputType = {
+    id?: true
+    flatId?: true
+    articleNumber?: true
+    env?: true
+    status?: true
+    message?: true
+    attempts?: true
+    createdBy?: true
+    createdAt?: true
+    checkedAt?: true
+    resolvedAt?: true
+    notifiedAt?: true
+  }
+
+  export type FgModifyPendingCountAggregateInputType = {
+    id?: true
+    flatId?: true
+    articleNumber?: true
+    env?: true
+    changes?: true
+    sapChanges?: true
+    status?: true
+    message?: true
+    attempts?: true
+    createdBy?: true
+    createdByUser?: true
+    createdAt?: true
+    checkedAt?: true
+    resolvedAt?: true
+    notifiedAt?: true
+    _all?: true
+  }
+
+  export type FgModifyPendingAggregateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which FgModifyPending to aggregate.
+     */
+    where?: FgModifyPendingWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of FgModifyPendings to fetch.
+     */
+    orderBy?: FgModifyPendingOrderByWithRelationInput | FgModifyPendingOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the start position
+     */
+    cursor?: FgModifyPendingWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` FgModifyPendings from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` FgModifyPendings.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Count returned FgModifyPendings
+    **/
+    _count?: true | FgModifyPendingCountAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to average
+    **/
+    _avg?: FgModifyPendingAvgAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to sum
+    **/
+    _sum?: FgModifyPendingSumAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the minimum value
+    **/
+    _min?: FgModifyPendingMinAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the maximum value
+    **/
+    _max?: FgModifyPendingMaxAggregateInputType
+  }
+
+  export type GetFgModifyPendingAggregateType<T extends FgModifyPendingAggregateArgs> = {
+        [P in keyof T & keyof AggregateFgModifyPending]: P extends '_count' | 'count'
+      ? T[P] extends true
+        ? number
+        : GetScalarType<T[P], AggregateFgModifyPending[P]>
+      : GetScalarType<T[P], AggregateFgModifyPending[P]>
+  }
+
+
+
+
+  export type FgModifyPendingGroupByArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: FgModifyPendingWhereInput
+    orderBy?: FgModifyPendingOrderByWithAggregationInput | FgModifyPendingOrderByWithAggregationInput[]
+    by: FgModifyPendingScalarFieldEnum[] | FgModifyPendingScalarFieldEnum
+    having?: FgModifyPendingScalarWhereWithAggregatesInput
+    take?: number
+    skip?: number
+    _count?: FgModifyPendingCountAggregateInputType | true
+    _avg?: FgModifyPendingAvgAggregateInputType
+    _sum?: FgModifyPendingSumAggregateInputType
+    _min?: FgModifyPendingMinAggregateInputType
+    _max?: FgModifyPendingMaxAggregateInputType
+  }
+
+  export type FgModifyPendingGroupByOutputType = {
+    id: string
+    flatId: string
+    articleNumber: string
+    env: string
+    changes: JsonValue
+    sapChanges: JsonValue
+    status: string
+    message: string | null
+    attempts: number
+    createdBy: number | null
+    createdByUser: JsonValue | null
+    createdAt: Date
+    checkedAt: Date | null
+    resolvedAt: Date | null
+    notifiedAt: Date | null
+    _count: FgModifyPendingCountAggregateOutputType | null
+    _avg: FgModifyPendingAvgAggregateOutputType | null
+    _sum: FgModifyPendingSumAggregateOutputType | null
+    _min: FgModifyPendingMinAggregateOutputType | null
+    _max: FgModifyPendingMaxAggregateOutputType | null
+  }
+
+  type GetFgModifyPendingGroupByPayload<T extends FgModifyPendingGroupByArgs> = Prisma.PrismaPromise<
+    Array<
+      PickEnumerable<FgModifyPendingGroupByOutputType, T['by']> &
+        {
+          [P in ((keyof T) & (keyof FgModifyPendingGroupByOutputType))]: P extends '_count'
+            ? T[P] extends boolean
+              ? number
+              : GetScalarType<T[P], FgModifyPendingGroupByOutputType[P]>
+            : GetScalarType<T[P], FgModifyPendingGroupByOutputType[P]>
+        }
+      >
+    >
+
+
+  export type FgModifyPendingSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    flatId?: boolean
+    articleNumber?: boolean
+    env?: boolean
+    changes?: boolean
+    sapChanges?: boolean
+    status?: boolean
+    message?: boolean
+    attempts?: boolean
+    createdBy?: boolean
+    createdByUser?: boolean
+    createdAt?: boolean
+    checkedAt?: boolean
+    resolvedAt?: boolean
+    notifiedAt?: boolean
+  }, ExtArgs["result"]["fgModifyPending"]>
+
+  export type FgModifyPendingSelectCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    flatId?: boolean
+    articleNumber?: boolean
+    env?: boolean
+    changes?: boolean
+    sapChanges?: boolean
+    status?: boolean
+    message?: boolean
+    attempts?: boolean
+    createdBy?: boolean
+    createdByUser?: boolean
+    createdAt?: boolean
+    checkedAt?: boolean
+    resolvedAt?: boolean
+    notifiedAt?: boolean
+  }, ExtArgs["result"]["fgModifyPending"]>
+
+  export type FgModifyPendingSelectUpdateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    flatId?: boolean
+    articleNumber?: boolean
+    env?: boolean
+    changes?: boolean
+    sapChanges?: boolean
+    status?: boolean
+    message?: boolean
+    attempts?: boolean
+    createdBy?: boolean
+    createdByUser?: boolean
+    createdAt?: boolean
+    checkedAt?: boolean
+    resolvedAt?: boolean
+    notifiedAt?: boolean
+  }, ExtArgs["result"]["fgModifyPending"]>
+
+  export type FgModifyPendingSelectScalar = {
+    id?: boolean
+    flatId?: boolean
+    articleNumber?: boolean
+    env?: boolean
+    changes?: boolean
+    sapChanges?: boolean
+    status?: boolean
+    message?: boolean
+    attempts?: boolean
+    createdBy?: boolean
+    createdByUser?: boolean
+    createdAt?: boolean
+    checkedAt?: boolean
+    resolvedAt?: boolean
+    notifiedAt?: boolean
+  }
+
+  export type FgModifyPendingOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "flatId" | "articleNumber" | "env" | "changes" | "sapChanges" | "status" | "message" | "attempts" | "createdBy" | "createdByUser" | "createdAt" | "checkedAt" | "resolvedAt" | "notifiedAt", ExtArgs["result"]["fgModifyPending"]>
+
+  export type $FgModifyPendingPayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    name: "FgModifyPending"
+    objects: {}
+    scalars: $Extensions.GetPayloadResult<{
+      id: string
+      flatId: string
+      articleNumber: string
+      env: string
+      changes: Prisma.JsonValue
+      sapChanges: Prisma.JsonValue
+      status: string
+      message: string | null
+      attempts: number
+      createdBy: number | null
+      createdByUser: Prisma.JsonValue | null
+      createdAt: Date
+      checkedAt: Date | null
+      resolvedAt: Date | null
+      notifiedAt: Date | null
+    }, ExtArgs["result"]["fgModifyPending"]>
+    composites: {}
+  }
+
+  type FgModifyPendingGetPayload<S extends boolean | null | undefined | FgModifyPendingDefaultArgs> = $Result.GetResult<Prisma.$FgModifyPendingPayload, S>
+
+  type FgModifyPendingCountArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> =
+    Omit<FgModifyPendingFindManyArgs, 'select' | 'include' | 'distinct' | 'omit'> & {
+      select?: FgModifyPendingCountAggregateInputType | true
+    }
+
+  export interface FgModifyPendingDelegate<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> {
+    [K: symbol]: { types: Prisma.TypeMap<ExtArgs>['model']['FgModifyPending'], meta: { name: 'FgModifyPending' } }
+    /**
+     * Find zero or one FgModifyPending that matches the filter.
+     * @param {FgModifyPendingFindUniqueArgs} args - Arguments to find a FgModifyPending
+     * @example
+     * // Get one FgModifyPending
+     * const fgModifyPending = await prisma.fgModifyPending.findUnique({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUnique<T extends FgModifyPendingFindUniqueArgs>(args: SelectSubset<T, FgModifyPendingFindUniqueArgs<ExtArgs>>): Prisma__FgModifyPendingClient<$Result.GetResult<Prisma.$FgModifyPendingPayload<ExtArgs>, T, "findUnique", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find one FgModifyPending that matches the filter or throw an error with `error.code='P2025'`
+     * if no matches were found.
+     * @param {FgModifyPendingFindUniqueOrThrowArgs} args - Arguments to find a FgModifyPending
+     * @example
+     * // Get one FgModifyPending
+     * const fgModifyPending = await prisma.fgModifyPending.findUniqueOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUniqueOrThrow<T extends FgModifyPendingFindUniqueOrThrowArgs>(args: SelectSubset<T, FgModifyPendingFindUniqueOrThrowArgs<ExtArgs>>): Prisma__FgModifyPendingClient<$Result.GetResult<Prisma.$FgModifyPendingPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first FgModifyPending that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {FgModifyPendingFindFirstArgs} args - Arguments to find a FgModifyPending
+     * @example
+     * // Get one FgModifyPending
+     * const fgModifyPending = await prisma.fgModifyPending.findFirst({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirst<T extends FgModifyPendingFindFirstArgs>(args?: SelectSubset<T, FgModifyPendingFindFirstArgs<ExtArgs>>): Prisma__FgModifyPendingClient<$Result.GetResult<Prisma.$FgModifyPendingPayload<ExtArgs>, T, "findFirst", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first FgModifyPending that matches the filter or
+     * throw `PrismaKnownClientError` with `P2025` code if no matches were found.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {FgModifyPendingFindFirstOrThrowArgs} args - Arguments to find a FgModifyPending
+     * @example
+     * // Get one FgModifyPending
+     * const fgModifyPending = await prisma.fgModifyPending.findFirstOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirstOrThrow<T extends FgModifyPendingFindFirstOrThrowArgs>(args?: SelectSubset<T, FgModifyPendingFindFirstOrThrowArgs<ExtArgs>>): Prisma__FgModifyPendingClient<$Result.GetResult<Prisma.$FgModifyPendingPayload<ExtArgs>, T, "findFirstOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find zero or more FgModifyPendings that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {FgModifyPendingFindManyArgs} args - Arguments to filter and select certain fields only.
+     * @example
+     * // Get all FgModifyPendings
+     * const fgModifyPendings = await prisma.fgModifyPending.findMany()
+     * 
+     * // Get first 10 FgModifyPendings
+     * const fgModifyPendings = await prisma.fgModifyPending.findMany({ take: 10 })
+     * 
+     * // Only select the `id`
+     * const fgModifyPendingWithIdOnly = await prisma.fgModifyPending.findMany({ select: { id: true } })
+     * 
+     */
+    findMany<T extends FgModifyPendingFindManyArgs>(args?: SelectSubset<T, FgModifyPendingFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$FgModifyPendingPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
+
+    /**
+     * Create a FgModifyPending.
+     * @param {FgModifyPendingCreateArgs} args - Arguments to create a FgModifyPending.
+     * @example
+     * // Create one FgModifyPending
+     * const FgModifyPending = await prisma.fgModifyPending.create({
+     *   data: {
+     *     // ... data to create a FgModifyPending
+     *   }
+     * })
+     * 
+     */
+    create<T extends FgModifyPendingCreateArgs>(args: SelectSubset<T, FgModifyPendingCreateArgs<ExtArgs>>): Prisma__FgModifyPendingClient<$Result.GetResult<Prisma.$FgModifyPendingPayload<ExtArgs>, T, "create", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Create many FgModifyPendings.
+     * @param {FgModifyPendingCreateManyArgs} args - Arguments to create many FgModifyPendings.
+     * @example
+     * // Create many FgModifyPendings
+     * const fgModifyPending = await prisma.fgModifyPending.createMany({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     *     
+     */
+    createMany<T extends FgModifyPendingCreateManyArgs>(args?: SelectSubset<T, FgModifyPendingCreateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Create many FgModifyPendings and returns the data saved in the database.
+     * @param {FgModifyPendingCreateManyAndReturnArgs} args - Arguments to create many FgModifyPendings.
+     * @example
+     * // Create many FgModifyPendings
+     * const fgModifyPending = await prisma.fgModifyPending.createManyAndReturn({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Create many FgModifyPendings and only return the `id`
+     * const fgModifyPendingWithIdOnly = await prisma.fgModifyPending.createManyAndReturn({
+     *   select: { id: true },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    createManyAndReturn<T extends FgModifyPendingCreateManyAndReturnArgs>(args?: SelectSubset<T, FgModifyPendingCreateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$FgModifyPendingPayload<ExtArgs>, T, "createManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Delete a FgModifyPending.
+     * @param {FgModifyPendingDeleteArgs} args - Arguments to delete one FgModifyPending.
+     * @example
+     * // Delete one FgModifyPending
+     * const FgModifyPending = await prisma.fgModifyPending.delete({
+     *   where: {
+     *     // ... filter to delete one FgModifyPending
+     *   }
+     * })
+     * 
+     */
+    delete<T extends FgModifyPendingDeleteArgs>(args: SelectSubset<T, FgModifyPendingDeleteArgs<ExtArgs>>): Prisma__FgModifyPendingClient<$Result.GetResult<Prisma.$FgModifyPendingPayload<ExtArgs>, T, "delete", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Update one FgModifyPending.
+     * @param {FgModifyPendingUpdateArgs} args - Arguments to update one FgModifyPending.
+     * @example
+     * // Update one FgModifyPending
+     * const fgModifyPending = await prisma.fgModifyPending.update({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    update<T extends FgModifyPendingUpdateArgs>(args: SelectSubset<T, FgModifyPendingUpdateArgs<ExtArgs>>): Prisma__FgModifyPendingClient<$Result.GetResult<Prisma.$FgModifyPendingPayload<ExtArgs>, T, "update", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Delete zero or more FgModifyPendings.
+     * @param {FgModifyPendingDeleteManyArgs} args - Arguments to filter FgModifyPendings to delete.
+     * @example
+     * // Delete a few FgModifyPendings
+     * const { count } = await prisma.fgModifyPending.deleteMany({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     * 
+     */
+    deleteMany<T extends FgModifyPendingDeleteManyArgs>(args?: SelectSubset<T, FgModifyPendingDeleteManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more FgModifyPendings.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {FgModifyPendingUpdateManyArgs} args - Arguments to update one or more rows.
+     * @example
+     * // Update many FgModifyPendings
+     * const fgModifyPending = await prisma.fgModifyPending.updateMany({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    updateMany<T extends FgModifyPendingUpdateManyArgs>(args: SelectSubset<T, FgModifyPendingUpdateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more FgModifyPendings and returns the data updated in the database.
+     * @param {FgModifyPendingUpdateManyAndReturnArgs} args - Arguments to update many FgModifyPendings.
+     * @example
+     * // Update many FgModifyPendings
+     * const fgModifyPending = await prisma.fgModifyPending.updateManyAndReturn({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Update zero or more FgModifyPendings and only return the `id`
+     * const fgModifyPendingWithIdOnly = await prisma.fgModifyPending.updateManyAndReturn({
+     *   select: { id: true },
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    updateManyAndReturn<T extends FgModifyPendingUpdateManyAndReturnArgs>(args: SelectSubset<T, FgModifyPendingUpdateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$FgModifyPendingPayload<ExtArgs>, T, "updateManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Create or update one FgModifyPending.
+     * @param {FgModifyPendingUpsertArgs} args - Arguments to update or create a FgModifyPending.
+     * @example
+     * // Update or create a FgModifyPending
+     * const fgModifyPending = await prisma.fgModifyPending.upsert({
+     *   create: {
+     *     // ... data to create a FgModifyPending
+     *   },
+     *   update: {
+     *     // ... in case it already exists, update
+     *   },
+     *   where: {
+     *     // ... the filter for the FgModifyPending we want to update
+     *   }
+     * })
+     */
+    upsert<T extends FgModifyPendingUpsertArgs>(args: SelectSubset<T, FgModifyPendingUpsertArgs<ExtArgs>>): Prisma__FgModifyPendingClient<$Result.GetResult<Prisma.$FgModifyPendingPayload<ExtArgs>, T, "upsert", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+
+    /**
+     * Count the number of FgModifyPendings.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {FgModifyPendingCountArgs} args - Arguments to filter FgModifyPendings to count.
+     * @example
+     * // Count the number of FgModifyPendings
+     * const count = await prisma.fgModifyPending.count({
+     *   where: {
+     *     // ... the filter for the FgModifyPendings we want to count
+     *   }
+     * })
+    **/
+    count<T extends FgModifyPendingCountArgs>(
+      args?: Subset<T, FgModifyPendingCountArgs>,
+    ): Prisma.PrismaPromise<
+      T extends $Utils.Record<'select', any>
+        ? T['select'] extends true
+          ? number
+          : GetScalarType<T['select'], FgModifyPendingCountAggregateOutputType>
+        : number
+    >
+
+    /**
+     * Allows you to perform aggregations operations on a FgModifyPending.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {FgModifyPendingAggregateArgs} args - Select which aggregations you would like to apply and on what fields.
+     * @example
+     * // Ordered by age ascending
+     * // Where email contains prisma.io
+     * // Limited to the 10 users
+     * const aggregations = await prisma.user.aggregate({
+     *   _avg: {
+     *     age: true,
+     *   },
+     *   where: {
+     *     email: {
+     *       contains: "prisma.io",
+     *     },
+     *   },
+     *   orderBy: {
+     *     age: "asc",
+     *   },
+     *   take: 10,
+     * })
+    **/
+    aggregate<T extends FgModifyPendingAggregateArgs>(args: Subset<T, FgModifyPendingAggregateArgs>): Prisma.PrismaPromise<GetFgModifyPendingAggregateType<T>>
+
+    /**
+     * Group by FgModifyPending.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {FgModifyPendingGroupByArgs} args - Group by arguments.
+     * @example
+     * // Group by city, order by createdAt, get count
+     * const result = await prisma.user.groupBy({
+     *   by: ['city', 'createdAt'],
+     *   orderBy: {
+     *     createdAt: true
+     *   },
+     *   _count: {
+     *     _all: true
+     *   },
+     * })
+     * 
+    **/
+    groupBy<
+      T extends FgModifyPendingGroupByArgs,
+      HasSelectOrTake extends Or<
+        Extends<'skip', Keys<T>>,
+        Extends<'take', Keys<T>>
+      >,
+      OrderByArg extends True extends HasSelectOrTake
+        ? { orderBy: FgModifyPendingGroupByArgs['orderBy'] }
+        : { orderBy?: FgModifyPendingGroupByArgs['orderBy'] },
+      OrderFields extends ExcludeUnderscoreKeys<Keys<MaybeTupleToUnion<T['orderBy']>>>,
+      ByFields extends MaybeTupleToUnion<T['by']>,
+      ByValid extends Has<ByFields, OrderFields>,
+      HavingFields extends GetHavingFields<T['having']>,
+      HavingValid extends Has<ByFields, HavingFields>,
+      ByEmpty extends T['by'] extends never[] ? True : False,
+      InputErrors extends ByEmpty extends True
+      ? `Error: "by" must not be empty.`
+      : HavingValid extends False
+      ? {
+          [P in HavingFields]: P extends ByFields
+            ? never
+            : P extends string
+            ? `Error: Field "${P}" used in "having" needs to be provided in "by".`
+            : [
+                Error,
+                'Field ',
+                P,
+                ` in "having" needs to be provided in "by"`,
+              ]
+        }[HavingFields]
+      : 'take' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "take", you also need to provide "orderBy"'
+      : 'skip' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "skip", you also need to provide "orderBy"'
+      : ByValid extends True
+      ? {}
+      : {
+          [P in OrderFields]: P extends ByFields
+            ? never
+            : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+        }[OrderFields]
+    >(args: SubsetIntersection<T, FgModifyPendingGroupByArgs, OrderByArg> & InputErrors): {} extends InputErrors ? GetFgModifyPendingGroupByPayload<T> : Prisma.PrismaPromise<InputErrors>
+  /**
+   * Fields of the FgModifyPending model
+   */
+  readonly fields: FgModifyPendingFieldRefs;
+  }
+
+  /**
+   * The delegate class that acts as a "Promise-like" for FgModifyPending.
+   * Why is this prefixed with `Prisma__`?
+   * Because we want to prevent naming conflicts as mentioned in
+   * https://github.com/prisma/prisma-client-js/issues/707
+   */
+  export interface Prisma__FgModifyPendingClient<T, Null = never, ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
+    readonly [Symbol.toStringTag]: "PrismaPromise"
+    /**
+     * Attaches callbacks for the resolution and/or rejection of the Promise.
+     * @param onfulfilled The callback to execute when the Promise is resolved.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of which ever callback is executed.
+     */
+    then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | undefined | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | undefined | null): $Utils.JsPromise<TResult1 | TResult2>
+    /**
+     * Attaches a callback for only the rejection of the Promise.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of the callback.
+     */
+    catch<TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | undefined | null): $Utils.JsPromise<T | TResult>
+    /**
+     * Attaches a callback that is invoked when the Promise is settled (fulfilled or rejected). The
+     * resolved value cannot be modified from the callback.
+     * @param onfinally The callback to execute when the Promise is settled (fulfilled or rejected).
+     * @returns A Promise for the completion of the callback.
+     */
+    finally(onfinally?: (() => void) | undefined | null): $Utils.JsPromise<T>
+  }
+
+
+
+
+  /**
+   * Fields of the FgModifyPending model
+   */
+  interface FgModifyPendingFieldRefs {
+    readonly id: FieldRef<"FgModifyPending", 'String'>
+    readonly flatId: FieldRef<"FgModifyPending", 'String'>
+    readonly articleNumber: FieldRef<"FgModifyPending", 'String'>
+    readonly env: FieldRef<"FgModifyPending", 'String'>
+    readonly changes: FieldRef<"FgModifyPending", 'Json'>
+    readonly sapChanges: FieldRef<"FgModifyPending", 'Json'>
+    readonly status: FieldRef<"FgModifyPending", 'String'>
+    readonly message: FieldRef<"FgModifyPending", 'String'>
+    readonly attempts: FieldRef<"FgModifyPending", 'Int'>
+    readonly createdBy: FieldRef<"FgModifyPending", 'Int'>
+    readonly createdByUser: FieldRef<"FgModifyPending", 'Json'>
+    readonly createdAt: FieldRef<"FgModifyPending", 'DateTime'>
+    readonly checkedAt: FieldRef<"FgModifyPending", 'DateTime'>
+    readonly resolvedAt: FieldRef<"FgModifyPending", 'DateTime'>
+    readonly notifiedAt: FieldRef<"FgModifyPending", 'DateTime'>
+  }
+    
+
+  // Custom InputTypes
+  /**
+   * FgModifyPending findUnique
+   */
+  export type FgModifyPendingFindUniqueArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the FgModifyPending
+     */
+    select?: FgModifyPendingSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the FgModifyPending
+     */
+    omit?: FgModifyPendingOmit<ExtArgs> | null
+    /**
+     * Filter, which FgModifyPending to fetch.
+     */
+    where: FgModifyPendingWhereUniqueInput
+  }
+
+  /**
+   * FgModifyPending findUniqueOrThrow
+   */
+  export type FgModifyPendingFindUniqueOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the FgModifyPending
+     */
+    select?: FgModifyPendingSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the FgModifyPending
+     */
+    omit?: FgModifyPendingOmit<ExtArgs> | null
+    /**
+     * Filter, which FgModifyPending to fetch.
+     */
+    where: FgModifyPendingWhereUniqueInput
+  }
+
+  /**
+   * FgModifyPending findFirst
+   */
+  export type FgModifyPendingFindFirstArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the FgModifyPending
+     */
+    select?: FgModifyPendingSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the FgModifyPending
+     */
+    omit?: FgModifyPendingOmit<ExtArgs> | null
+    /**
+     * Filter, which FgModifyPending to fetch.
+     */
+    where?: FgModifyPendingWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of FgModifyPendings to fetch.
+     */
+    orderBy?: FgModifyPendingOrderByWithRelationInput | FgModifyPendingOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for FgModifyPendings.
+     */
+    cursor?: FgModifyPendingWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` FgModifyPendings from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` FgModifyPendings.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of FgModifyPendings.
+     */
+    distinct?: FgModifyPendingScalarFieldEnum | FgModifyPendingScalarFieldEnum[]
+  }
+
+  /**
+   * FgModifyPending findFirstOrThrow
+   */
+  export type FgModifyPendingFindFirstOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the FgModifyPending
+     */
+    select?: FgModifyPendingSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the FgModifyPending
+     */
+    omit?: FgModifyPendingOmit<ExtArgs> | null
+    /**
+     * Filter, which FgModifyPending to fetch.
+     */
+    where?: FgModifyPendingWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of FgModifyPendings to fetch.
+     */
+    orderBy?: FgModifyPendingOrderByWithRelationInput | FgModifyPendingOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for FgModifyPendings.
+     */
+    cursor?: FgModifyPendingWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` FgModifyPendings from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` FgModifyPendings.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of FgModifyPendings.
+     */
+    distinct?: FgModifyPendingScalarFieldEnum | FgModifyPendingScalarFieldEnum[]
+  }
+
+  /**
+   * FgModifyPending findMany
+   */
+  export type FgModifyPendingFindManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the FgModifyPending
+     */
+    select?: FgModifyPendingSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the FgModifyPending
+     */
+    omit?: FgModifyPendingOmit<ExtArgs> | null
+    /**
+     * Filter, which FgModifyPendings to fetch.
+     */
+    where?: FgModifyPendingWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of FgModifyPendings to fetch.
+     */
+    orderBy?: FgModifyPendingOrderByWithRelationInput | FgModifyPendingOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for listing FgModifyPendings.
+     */
+    cursor?: FgModifyPendingWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` FgModifyPendings from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` FgModifyPendings.
+     */
+    skip?: number
+    distinct?: FgModifyPendingScalarFieldEnum | FgModifyPendingScalarFieldEnum[]
+  }
+
+  /**
+   * FgModifyPending create
+   */
+  export type FgModifyPendingCreateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the FgModifyPending
+     */
+    select?: FgModifyPendingSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the FgModifyPending
+     */
+    omit?: FgModifyPendingOmit<ExtArgs> | null
+    /**
+     * The data needed to create a FgModifyPending.
+     */
+    data: XOR<FgModifyPendingCreateInput, FgModifyPendingUncheckedCreateInput>
+  }
+
+  /**
+   * FgModifyPending createMany
+   */
+  export type FgModifyPendingCreateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to create many FgModifyPendings.
+     */
+    data: FgModifyPendingCreateManyInput | FgModifyPendingCreateManyInput[]
+    skipDuplicates?: boolean
+  }
+
+  /**
+   * FgModifyPending createManyAndReturn
+   */
+  export type FgModifyPendingCreateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the FgModifyPending
+     */
+    select?: FgModifyPendingSelectCreateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the FgModifyPending
+     */
+    omit?: FgModifyPendingOmit<ExtArgs> | null
+    /**
+     * The data used to create many FgModifyPendings.
+     */
+    data: FgModifyPendingCreateManyInput | FgModifyPendingCreateManyInput[]
+    skipDuplicates?: boolean
+  }
+
+  /**
+   * FgModifyPending update
+   */
+  export type FgModifyPendingUpdateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the FgModifyPending
+     */
+    select?: FgModifyPendingSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the FgModifyPending
+     */
+    omit?: FgModifyPendingOmit<ExtArgs> | null
+    /**
+     * The data needed to update a FgModifyPending.
+     */
+    data: XOR<FgModifyPendingUpdateInput, FgModifyPendingUncheckedUpdateInput>
+    /**
+     * Choose, which FgModifyPending to update.
+     */
+    where: FgModifyPendingWhereUniqueInput
+  }
+
+  /**
+   * FgModifyPending updateMany
+   */
+  export type FgModifyPendingUpdateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to update FgModifyPendings.
+     */
+    data: XOR<FgModifyPendingUpdateManyMutationInput, FgModifyPendingUncheckedUpdateManyInput>
+    /**
+     * Filter which FgModifyPendings to update
+     */
+    where?: FgModifyPendingWhereInput
+    /**
+     * Limit how many FgModifyPendings to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * FgModifyPending updateManyAndReturn
+   */
+  export type FgModifyPendingUpdateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the FgModifyPending
+     */
+    select?: FgModifyPendingSelectUpdateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the FgModifyPending
+     */
+    omit?: FgModifyPendingOmit<ExtArgs> | null
+    /**
+     * The data used to update FgModifyPendings.
+     */
+    data: XOR<FgModifyPendingUpdateManyMutationInput, FgModifyPendingUncheckedUpdateManyInput>
+    /**
+     * Filter which FgModifyPendings to update
+     */
+    where?: FgModifyPendingWhereInput
+    /**
+     * Limit how many FgModifyPendings to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * FgModifyPending upsert
+   */
+  export type FgModifyPendingUpsertArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the FgModifyPending
+     */
+    select?: FgModifyPendingSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the FgModifyPending
+     */
+    omit?: FgModifyPendingOmit<ExtArgs> | null
+    /**
+     * The filter to search for the FgModifyPending to update in case it exists.
+     */
+    where: FgModifyPendingWhereUniqueInput
+    /**
+     * In case the FgModifyPending found by the `where` argument doesn't exist, create a new FgModifyPending with this data.
+     */
+    create: XOR<FgModifyPendingCreateInput, FgModifyPendingUncheckedCreateInput>
+    /**
+     * In case the FgModifyPending was found with the provided `where` argument, update it with this data.
+     */
+    update: XOR<FgModifyPendingUpdateInput, FgModifyPendingUncheckedUpdateInput>
+  }
+
+  /**
+   * FgModifyPending delete
+   */
+  export type FgModifyPendingDeleteArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the FgModifyPending
+     */
+    select?: FgModifyPendingSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the FgModifyPending
+     */
+    omit?: FgModifyPendingOmit<ExtArgs> | null
+    /**
+     * Filter which FgModifyPending to delete.
+     */
+    where: FgModifyPendingWhereUniqueInput
+  }
+
+  /**
+   * FgModifyPending deleteMany
+   */
+  export type FgModifyPendingDeleteManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which FgModifyPendings to delete
+     */
+    where?: FgModifyPendingWhereInput
+    /**
+     * Limit how many FgModifyPendings to delete.
+     */
+    limit?: number
+  }
+
+  /**
+   * FgModifyPending without action
+   */
+  export type FgModifyPendingDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the FgModifyPending
+     */
+    select?: FgModifyPendingSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the FgModifyPending
+     */
+    omit?: FgModifyPendingOmit<ExtArgs> | null
+  }
+
+
+  /**
    * Model PoolBJob
    */
 
@@ -93332,6 +94574,27 @@ export namespace Prisma {
   export type SrmSyncRunItemScalarFieldEnum = (typeof SrmSyncRunItemScalarFieldEnum)[keyof typeof SrmSyncRunItemScalarFieldEnum]
 
 
+  export const FgModifyPendingScalarFieldEnum: {
+    id: 'id',
+    flatId: 'flatId',
+    articleNumber: 'articleNumber',
+    env: 'env',
+    changes: 'changes',
+    sapChanges: 'sapChanges',
+    status: 'status',
+    message: 'message',
+    attempts: 'attempts',
+    createdBy: 'createdBy',
+    createdByUser: 'createdByUser',
+    createdAt: 'createdAt',
+    checkedAt: 'checkedAt',
+    resolvedAt: 'resolvedAt',
+    notifiedAt: 'notifiedAt'
+  };
+
+  export type FgModifyPendingScalarFieldEnum = (typeof FgModifyPendingScalarFieldEnum)[keyof typeof FgModifyPendingScalarFieldEnum]
+
+
   export const PoolBJobScalarFieldEnum: {
     id: 'id',
     status: 'status',
@@ -94893,6 +96156,18 @@ export namespace Prisma {
   };
 
   export type SrmSyncRunItemOrderByRelevanceFieldEnum = (typeof SrmSyncRunItemOrderByRelevanceFieldEnum)[keyof typeof SrmSyncRunItemOrderByRelevanceFieldEnum]
+
+
+  export const FgModifyPendingOrderByRelevanceFieldEnum: {
+    id: 'id',
+    flatId: 'flatId',
+    articleNumber: 'articleNumber',
+    env: 'env',
+    status: 'status',
+    message: 'message'
+  };
+
+  export type FgModifyPendingOrderByRelevanceFieldEnum = (typeof FgModifyPendingOrderByRelevanceFieldEnum)[keyof typeof FgModifyPendingOrderByRelevanceFieldEnum]
 
 
   export const PoolBJobOrderByRelevanceFieldEnum: {
@@ -101138,6 +102413,111 @@ export namespace Prisma {
     action?: StringWithAggregatesFilter<"SrmSyncRunItem"> | string
     errorMessage?: StringNullableWithAggregatesFilter<"SrmSyncRunItem"> | string | null
     createdAt?: DateTimeWithAggregatesFilter<"SrmSyncRunItem"> | Date | string
+  }
+
+  export type FgModifyPendingWhereInput = {
+    AND?: FgModifyPendingWhereInput | FgModifyPendingWhereInput[]
+    OR?: FgModifyPendingWhereInput[]
+    NOT?: FgModifyPendingWhereInput | FgModifyPendingWhereInput[]
+    id?: UuidFilter<"FgModifyPending"> | string
+    flatId?: StringFilter<"FgModifyPending"> | string
+    articleNumber?: StringFilter<"FgModifyPending"> | string
+    env?: StringFilter<"FgModifyPending"> | string
+    changes?: JsonFilter<"FgModifyPending">
+    sapChanges?: JsonFilter<"FgModifyPending">
+    status?: StringFilter<"FgModifyPending"> | string
+    message?: StringNullableFilter<"FgModifyPending"> | string | null
+    attempts?: IntFilter<"FgModifyPending"> | number
+    createdBy?: IntNullableFilter<"FgModifyPending"> | number | null
+    createdByUser?: JsonNullableFilter<"FgModifyPending">
+    createdAt?: DateTimeFilter<"FgModifyPending"> | Date | string
+    checkedAt?: DateTimeNullableFilter<"FgModifyPending"> | Date | string | null
+    resolvedAt?: DateTimeNullableFilter<"FgModifyPending"> | Date | string | null
+    notifiedAt?: DateTimeNullableFilter<"FgModifyPending"> | Date | string | null
+  }
+
+  export type FgModifyPendingOrderByWithRelationInput = {
+    id?: SortOrder
+    flatId?: SortOrder
+    articleNumber?: SortOrder
+    env?: SortOrder
+    changes?: SortOrder
+    sapChanges?: SortOrder
+    status?: SortOrder
+    message?: SortOrderInput | SortOrder
+    attempts?: SortOrder
+    createdBy?: SortOrderInput | SortOrder
+    createdByUser?: SortOrderInput | SortOrder
+    createdAt?: SortOrder
+    checkedAt?: SortOrderInput | SortOrder
+    resolvedAt?: SortOrderInput | SortOrder
+    notifiedAt?: SortOrderInput | SortOrder
+    _relevance?: FgModifyPendingOrderByRelevanceInput
+  }
+
+  export type FgModifyPendingWhereUniqueInput = Prisma.AtLeast<{
+    id?: string
+    AND?: FgModifyPendingWhereInput | FgModifyPendingWhereInput[]
+    OR?: FgModifyPendingWhereInput[]
+    NOT?: FgModifyPendingWhereInput | FgModifyPendingWhereInput[]
+    flatId?: StringFilter<"FgModifyPending"> | string
+    articleNumber?: StringFilter<"FgModifyPending"> | string
+    env?: StringFilter<"FgModifyPending"> | string
+    changes?: JsonFilter<"FgModifyPending">
+    sapChanges?: JsonFilter<"FgModifyPending">
+    status?: StringFilter<"FgModifyPending"> | string
+    message?: StringNullableFilter<"FgModifyPending"> | string | null
+    attempts?: IntFilter<"FgModifyPending"> | number
+    createdBy?: IntNullableFilter<"FgModifyPending"> | number | null
+    createdByUser?: JsonNullableFilter<"FgModifyPending">
+    createdAt?: DateTimeFilter<"FgModifyPending"> | Date | string
+    checkedAt?: DateTimeNullableFilter<"FgModifyPending"> | Date | string | null
+    resolvedAt?: DateTimeNullableFilter<"FgModifyPending"> | Date | string | null
+    notifiedAt?: DateTimeNullableFilter<"FgModifyPending"> | Date | string | null
+  }, "id">
+
+  export type FgModifyPendingOrderByWithAggregationInput = {
+    id?: SortOrder
+    flatId?: SortOrder
+    articleNumber?: SortOrder
+    env?: SortOrder
+    changes?: SortOrder
+    sapChanges?: SortOrder
+    status?: SortOrder
+    message?: SortOrderInput | SortOrder
+    attempts?: SortOrder
+    createdBy?: SortOrderInput | SortOrder
+    createdByUser?: SortOrderInput | SortOrder
+    createdAt?: SortOrder
+    checkedAt?: SortOrderInput | SortOrder
+    resolvedAt?: SortOrderInput | SortOrder
+    notifiedAt?: SortOrderInput | SortOrder
+    _count?: FgModifyPendingCountOrderByAggregateInput
+    _avg?: FgModifyPendingAvgOrderByAggregateInput
+    _max?: FgModifyPendingMaxOrderByAggregateInput
+    _min?: FgModifyPendingMinOrderByAggregateInput
+    _sum?: FgModifyPendingSumOrderByAggregateInput
+  }
+
+  export type FgModifyPendingScalarWhereWithAggregatesInput = {
+    AND?: FgModifyPendingScalarWhereWithAggregatesInput | FgModifyPendingScalarWhereWithAggregatesInput[]
+    OR?: FgModifyPendingScalarWhereWithAggregatesInput[]
+    NOT?: FgModifyPendingScalarWhereWithAggregatesInput | FgModifyPendingScalarWhereWithAggregatesInput[]
+    id?: UuidWithAggregatesFilter<"FgModifyPending"> | string
+    flatId?: StringWithAggregatesFilter<"FgModifyPending"> | string
+    articleNumber?: StringWithAggregatesFilter<"FgModifyPending"> | string
+    env?: StringWithAggregatesFilter<"FgModifyPending"> | string
+    changes?: JsonWithAggregatesFilter<"FgModifyPending">
+    sapChanges?: JsonWithAggregatesFilter<"FgModifyPending">
+    status?: StringWithAggregatesFilter<"FgModifyPending"> | string
+    message?: StringNullableWithAggregatesFilter<"FgModifyPending"> | string | null
+    attempts?: IntWithAggregatesFilter<"FgModifyPending"> | number
+    createdBy?: IntNullableWithAggregatesFilter<"FgModifyPending"> | number | null
+    createdByUser?: JsonNullableWithAggregatesFilter<"FgModifyPending">
+    createdAt?: DateTimeWithAggregatesFilter<"FgModifyPending"> | Date | string
+    checkedAt?: DateTimeNullableWithAggregatesFilter<"FgModifyPending"> | Date | string | null
+    resolvedAt?: DateTimeNullableWithAggregatesFilter<"FgModifyPending"> | Date | string | null
+    notifiedAt?: DateTimeNullableWithAggregatesFilter<"FgModifyPending"> | Date | string | null
   }
 
   export type PoolBJobWhereInput = {
@@ -112419,6 +113799,132 @@ export namespace Prisma {
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
+  export type FgModifyPendingCreateInput = {
+    id?: string
+    flatId: string
+    articleNumber: string
+    env?: string
+    changes: JsonNullValueInput | InputJsonValue
+    sapChanges: JsonNullValueInput | InputJsonValue
+    status?: string
+    message?: string | null
+    attempts?: number
+    createdBy?: number | null
+    createdByUser?: NullableJsonNullValueInput | InputJsonValue
+    createdAt?: Date | string
+    checkedAt?: Date | string | null
+    resolvedAt?: Date | string | null
+    notifiedAt?: Date | string | null
+  }
+
+  export type FgModifyPendingUncheckedCreateInput = {
+    id?: string
+    flatId: string
+    articleNumber: string
+    env?: string
+    changes: JsonNullValueInput | InputJsonValue
+    sapChanges: JsonNullValueInput | InputJsonValue
+    status?: string
+    message?: string | null
+    attempts?: number
+    createdBy?: number | null
+    createdByUser?: NullableJsonNullValueInput | InputJsonValue
+    createdAt?: Date | string
+    checkedAt?: Date | string | null
+    resolvedAt?: Date | string | null
+    notifiedAt?: Date | string | null
+  }
+
+  export type FgModifyPendingUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    flatId?: StringFieldUpdateOperationsInput | string
+    articleNumber?: StringFieldUpdateOperationsInput | string
+    env?: StringFieldUpdateOperationsInput | string
+    changes?: JsonNullValueInput | InputJsonValue
+    sapChanges?: JsonNullValueInput | InputJsonValue
+    status?: StringFieldUpdateOperationsInput | string
+    message?: NullableStringFieldUpdateOperationsInput | string | null
+    attempts?: IntFieldUpdateOperationsInput | number
+    createdBy?: NullableIntFieldUpdateOperationsInput | number | null
+    createdByUser?: NullableJsonNullValueInput | InputJsonValue
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    checkedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    resolvedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    notifiedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  }
+
+  export type FgModifyPendingUncheckedUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    flatId?: StringFieldUpdateOperationsInput | string
+    articleNumber?: StringFieldUpdateOperationsInput | string
+    env?: StringFieldUpdateOperationsInput | string
+    changes?: JsonNullValueInput | InputJsonValue
+    sapChanges?: JsonNullValueInput | InputJsonValue
+    status?: StringFieldUpdateOperationsInput | string
+    message?: NullableStringFieldUpdateOperationsInput | string | null
+    attempts?: IntFieldUpdateOperationsInput | number
+    createdBy?: NullableIntFieldUpdateOperationsInput | number | null
+    createdByUser?: NullableJsonNullValueInput | InputJsonValue
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    checkedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    resolvedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    notifiedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  }
+
+  export type FgModifyPendingCreateManyInput = {
+    id?: string
+    flatId: string
+    articleNumber: string
+    env?: string
+    changes: JsonNullValueInput | InputJsonValue
+    sapChanges: JsonNullValueInput | InputJsonValue
+    status?: string
+    message?: string | null
+    attempts?: number
+    createdBy?: number | null
+    createdByUser?: NullableJsonNullValueInput | InputJsonValue
+    createdAt?: Date | string
+    checkedAt?: Date | string | null
+    resolvedAt?: Date | string | null
+    notifiedAt?: Date | string | null
+  }
+
+  export type FgModifyPendingUpdateManyMutationInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    flatId?: StringFieldUpdateOperationsInput | string
+    articleNumber?: StringFieldUpdateOperationsInput | string
+    env?: StringFieldUpdateOperationsInput | string
+    changes?: JsonNullValueInput | InputJsonValue
+    sapChanges?: JsonNullValueInput | InputJsonValue
+    status?: StringFieldUpdateOperationsInput | string
+    message?: NullableStringFieldUpdateOperationsInput | string | null
+    attempts?: IntFieldUpdateOperationsInput | number
+    createdBy?: NullableIntFieldUpdateOperationsInput | number | null
+    createdByUser?: NullableJsonNullValueInput | InputJsonValue
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    checkedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    resolvedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    notifiedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  }
+
+  export type FgModifyPendingUncheckedUpdateManyInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    flatId?: StringFieldUpdateOperationsInput | string
+    articleNumber?: StringFieldUpdateOperationsInput | string
+    env?: StringFieldUpdateOperationsInput | string
+    changes?: JsonNullValueInput | InputJsonValue
+    sapChanges?: JsonNullValueInput | InputJsonValue
+    status?: StringFieldUpdateOperationsInput | string
+    message?: NullableStringFieldUpdateOperationsInput | string | null
+    attempts?: IntFieldUpdateOperationsInput | number
+    createdBy?: NullableIntFieldUpdateOperationsInput | number | null
+    createdByUser?: NullableJsonNullValueInput | InputJsonValue
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    checkedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    resolvedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    notifiedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  }
+
   export type PoolBJobCreateInput = {
     id?: string
     status?: $Enums.PoolBJobStatus
@@ -122654,6 +124160,86 @@ export namespace Prisma {
     not?: NestedUuidFilter<$PrismaModel> | string
   }
 
+  export type FgModifyPendingOrderByRelevanceInput = {
+    fields: FgModifyPendingOrderByRelevanceFieldEnum | FgModifyPendingOrderByRelevanceFieldEnum[]
+    sort: SortOrder
+    search: string
+  }
+
+  export type FgModifyPendingCountOrderByAggregateInput = {
+    id?: SortOrder
+    flatId?: SortOrder
+    articleNumber?: SortOrder
+    env?: SortOrder
+    changes?: SortOrder
+    sapChanges?: SortOrder
+    status?: SortOrder
+    message?: SortOrder
+    attempts?: SortOrder
+    createdBy?: SortOrder
+    createdByUser?: SortOrder
+    createdAt?: SortOrder
+    checkedAt?: SortOrder
+    resolvedAt?: SortOrder
+    notifiedAt?: SortOrder
+  }
+
+  export type FgModifyPendingAvgOrderByAggregateInput = {
+    attempts?: SortOrder
+    createdBy?: SortOrder
+  }
+
+  export type FgModifyPendingMaxOrderByAggregateInput = {
+    id?: SortOrder
+    flatId?: SortOrder
+    articleNumber?: SortOrder
+    env?: SortOrder
+    status?: SortOrder
+    message?: SortOrder
+    attempts?: SortOrder
+    createdBy?: SortOrder
+    createdAt?: SortOrder
+    checkedAt?: SortOrder
+    resolvedAt?: SortOrder
+    notifiedAt?: SortOrder
+  }
+
+  export type FgModifyPendingMinOrderByAggregateInput = {
+    id?: SortOrder
+    flatId?: SortOrder
+    articleNumber?: SortOrder
+    env?: SortOrder
+    status?: SortOrder
+    message?: SortOrder
+    attempts?: SortOrder
+    createdBy?: SortOrder
+    createdAt?: SortOrder
+    checkedAt?: SortOrder
+    resolvedAt?: SortOrder
+    notifiedAt?: SortOrder
+  }
+
+  export type FgModifyPendingSumOrderByAggregateInput = {
+    attempts?: SortOrder
+    createdBy?: SortOrder
+  }
+
+  export type UuidWithAggregatesFilter<$PrismaModel = never> = {
+    equals?: string | StringFieldRefInput<$PrismaModel>
+    in?: string[] | ListStringFieldRefInput<$PrismaModel>
+    notIn?: string[] | ListStringFieldRefInput<$PrismaModel>
+    lt?: string | StringFieldRefInput<$PrismaModel>
+    lte?: string | StringFieldRefInput<$PrismaModel>
+    gt?: string | StringFieldRefInput<$PrismaModel>
+    gte?: string | StringFieldRefInput<$PrismaModel>
+    search?: string
+    mode?: QueryMode
+    not?: NestedUuidWithAggregatesFilter<$PrismaModel> | string
+    _count?: NestedIntFilter<$PrismaModel>
+    _min?: NestedStringFilter<$PrismaModel>
+    _max?: NestedStringFilter<$PrismaModel>
+  }
+
   export type EnumPoolBJobStatusFilter<$PrismaModel = never> = {
     equals?: $Enums.PoolBJobStatus | EnumPoolBJobStatusFieldRefInput<$PrismaModel>
     in?: $Enums.PoolBJobStatus[] | ListEnumPoolBJobStatusFieldRefInput<$PrismaModel>
@@ -122736,22 +124322,6 @@ export namespace Prisma {
     batchSize?: SortOrder
     successRows?: SortOrder
     failedRows?: SortOrder
-  }
-
-  export type UuidWithAggregatesFilter<$PrismaModel = never> = {
-    equals?: string | StringFieldRefInput<$PrismaModel>
-    in?: string[] | ListStringFieldRefInput<$PrismaModel>
-    notIn?: string[] | ListStringFieldRefInput<$PrismaModel>
-    lt?: string | StringFieldRefInput<$PrismaModel>
-    lte?: string | StringFieldRefInput<$PrismaModel>
-    gt?: string | StringFieldRefInput<$PrismaModel>
-    gte?: string | StringFieldRefInput<$PrismaModel>
-    search?: string
-    mode?: QueryMode
-    not?: NestedUuidWithAggregatesFilter<$PrismaModel> | string
-    _count?: NestedIntFilter<$PrismaModel>
-    _min?: NestedStringFilter<$PrismaModel>
-    _max?: NestedStringFilter<$PrismaModel>
   }
 
   export type EnumPoolBJobStatusWithAggregatesFilter<$PrismaModel = never> = {
@@ -127951,13 +129521,6 @@ export namespace Prisma {
     not?: NestedUuidFilter<$PrismaModel> | string
   }
 
-  export type NestedEnumPoolBJobStatusFilter<$PrismaModel = never> = {
-    equals?: $Enums.PoolBJobStatus | EnumPoolBJobStatusFieldRefInput<$PrismaModel>
-    in?: $Enums.PoolBJobStatus[] | ListEnumPoolBJobStatusFieldRefInput<$PrismaModel>
-    notIn?: $Enums.PoolBJobStatus[] | ListEnumPoolBJobStatusFieldRefInput<$PrismaModel>
-    not?: NestedEnumPoolBJobStatusFilter<$PrismaModel> | $Enums.PoolBJobStatus
-  }
-
   export type NestedUuidWithAggregatesFilter<$PrismaModel = never> = {
     equals?: string | StringFieldRefInput<$PrismaModel>
     in?: string[] | ListStringFieldRefInput<$PrismaModel>
@@ -127971,6 +129534,13 @@ export namespace Prisma {
     _count?: NestedIntFilter<$PrismaModel>
     _min?: NestedStringFilter<$PrismaModel>
     _max?: NestedStringFilter<$PrismaModel>
+  }
+
+  export type NestedEnumPoolBJobStatusFilter<$PrismaModel = never> = {
+    equals?: $Enums.PoolBJobStatus | EnumPoolBJobStatusFieldRefInput<$PrismaModel>
+    in?: $Enums.PoolBJobStatus[] | ListEnumPoolBJobStatusFieldRefInput<$PrismaModel>
+    notIn?: $Enums.PoolBJobStatus[] | ListEnumPoolBJobStatusFieldRefInput<$PrismaModel>
+    not?: NestedEnumPoolBJobStatusFilter<$PrismaModel> | $Enums.PoolBJobStatus
   }
 
   export type NestedEnumPoolBJobStatusWithAggregatesFilter<$PrismaModel = never> = {

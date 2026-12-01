@@ -63,6 +63,12 @@ router.post('/items/:id/validate-modify', h(ApproverController.validateModify));
 // Modify an already-created (SAP-synced) article: pushes attribute changes to
 // SAP via patch-bulk, then persists locally only on success.
 router.post('/items/:id/modify', requireModifyRights, h(ApproverController.modifyItem));
+// Modify that timed out at the RFC proxy → checked against SAP later (2026-12-01)
+router.post('/items/:id/modify-pending', requireModifyRights, h(ApproverController.createModifyPending));
+router.get('/items/:id/modify-pending', h(ApproverController.getModifyPending));
+// GRC lock for MRP / vendor (2026-12-01)
+router.get('/items/:id/grc', h(ApproverController.getGrcLock));
+router.get('/modify-pending/notifications', h(ApproverController.takeModifyPendingNotifications));
 
 // FINAL submit — creates the article in SAP.
 router.post('/approve', requireApprovalRights, requireArticleType('FG'), h(ApproverController.approveItems));

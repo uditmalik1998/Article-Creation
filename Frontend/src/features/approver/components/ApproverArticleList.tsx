@@ -267,7 +267,24 @@ const CARD_LABEL_OVERRIDES: Record<string, string> = {
 
 // BUYING_TYPE (FG OTH GRID-1 card, below M_IMP_ATBT): fixed options, always shown,
 // mandatory for Save & Submit. Saved to extraction_results_flat.buying_type only — not sent to SAP.
+// Row of /approver/precise-body-article/search; `attributes` keyed by table column (m_collar_type, body_style …).
+type PreciseBodyRow = {
+  macroBodyDescription: string | null;
+  microBodyArticleNumber: string | null;
+  attributes?: Record<string, string | null>;
+};
 const BUYING_TYPE_OPTIONS = ['PLANNED', 'READY'];
+// FG Created (Modify): ADMIN + APPROVER may change RATE / MRP / SEGMENT (2026-11-30).
+// SAP keys: NORMT / FREE_CHAR / PLGTP (patch FM). Segment values as stored (E/V/P/SP).
+const PRICE_EDIT_ROLES = new Set(['ADMIN', 'APPROVER']);
+const SEGMENT_OPTIONS = ['E', 'V', 'P', 'SP'];
+const canStoredUserEditPrice = (): boolean => {
+  try {
+    return PRICE_EDIT_ROLES.has(String(JSON.parse(localStorage.getItem('user') || '{}')?.role ?? ''));
+  } catch {
+    return false;
+  }
+};
 
 // M_FAB_VDR (FG FAB card): fixed options, always shown, mandatory; empty → NON-NOMINATED.
 const FAB_VDR_OPTIONS = ['NOMINATED', 'NON-NOMINATED'];
@@ -686,11 +703,11 @@ const ArticleCard = React.memo(
         item.stitchingBgtPrVal, item.stitchingActPrVal, item.stitchingVendorPrVal, item.stitchingFinalPrVal,
         item.ironingBgtPrVal, item.ironingActPrVal, item.ironingVendorPrVal, item.ironingFinalPrVal,
         item.finishingBgtPrVal, item.finishingActPrVal, item.finishingVendorPrVal, item.finishingFinalPrVal]);
-    const [preciseBodyResults, setPreciseBodyResults] = useState<{ macroBodyDescription: string | null; microBodyArticleNumber: string | null }[]>([]);
+    const [preciseBodyResults, setPreciseBodyResults] = useState<PreciseBodyRow[]>([]);
     const [preciseBodyLoading, setPreciseBodyLoading] = useState(false);
     const [preciseBodySearched, setPreciseBodySearched] = useState(false);
     const [preciseBodyNoQuery, setPreciseBodyNoQuery] = useState('');
-    const [preciseBodyNoResults, setPreciseBodyNoResults] = useState<{ macroBodyDescription: string | null; microBodyArticleNumber: string | null }[]>([]);
+    const [preciseBodyNoResults, setPreciseBodyNoResults] = useState<PreciseBodyRow[]>([]);
     const [preciseBodyNoLoading, setPreciseBodyNoLoading] = useState(false);
     const [preciseBodyNoSearched, setPreciseBodyNoSearched] = useState(false);
     const [bodyNoQuery, setBodyNoQuery] = useState('');
@@ -1521,6 +1538,24 @@ const ArticleCard = React.memo(
           continue;
         }
 
+        // SEGMENT on FG Created (Modify) for ADMIN / APPROVER: fixed dropdown (→ SAP PLGTP).
+        // Elsewhere it stays the read-only value computed from MRP.
+        if (af.schemaKey === 'segment' && isModifyMode && canStoredUserEditPrice()) {
+          mandatory.add(af.schemaKey);
+          visible.push({
+            field: af.field,
+            label: af.label,
+            schemaKey: af.schemaKey,
+            group: af.group,
+            groupColor: af.groupColor,
+            values: SEGMENT_OPTIONS.map((v) => ({ shortForm: v, fullForm: v })),
+            freeText: false,
+            isMandatory: true,
+            mandatory: true,
+          });
+          continue;
+        }
+
         // BUYING_TYPE: FG cards only (not Body Article), always visible + mandatory, two fixed values.
         if (af.schemaKey === 'buying_type') {
           if (allowGroups) continue;
@@ -1849,14 +1884,35 @@ const ArticleCard = React.memo(
         return false;
       }
     }, []);
+    const canEditPrice = useMemo(() => canStoredUserEditPrice(), []);
+    // GRC lock (2026-12-01, Buying Portal rule): once goods are received for the article
+    // or a variant, MRP and vendor can't change here (MDM does it in SAP). This read is the
+    // hourly v2srm table, only to grey out; the backend re-checks SAP before saving.
+    // RATE is greyed too — on this page a RATE edit rewrites MRP.
+    const [grcLock, setGrcLock] = useState<{ locked: boolean; message?: string } | null>(null);
+    useEffect(() => {
+      if (!isModifyMode || !item.id) { setGrcLock(null); return; }
+      let stop = false;
+      fetch(`${APP_CONFIG.api.baseURL}/approver/items/${item.id}/grc`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('authToken')}` },
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => { if (!stop) setGrcLock(d); })
+        .catch(() => { if (!stop) setGrcLock(null); });
+      return () => { stop = true; };
+    }, [isModifyMode, item.id]);
+    const grcLocked = !!grcLock?.locked;
     const MODIFY_LOCKED_FIELDS = new Set<string>([
+      ...(grcLocked ? ['mrp', 'rate', 'vendorCode', 'vendorName'] : []),
       ...(isAdminUser ? [] : ['vendorCode', 'vendorName']),
-      'mrp', 'rate', 'colour',
-      'designNumber', 'division', 'subDivision', 'majorCategory', 'segment',
+      // ADMIN + APPROVER may change RATE / MRP / SEGMENT (→ SAP NORMT / FREE_CHAR / PLGTP), 2026-11-30
+      ...(canEditPrice ? [] : ['mrp', 'rate', 'segment']),
+      'colour',
+      'designNumber', 'division', 'subDivision', 'majorCategory',
     ]);
     // Body & Construction fields are read-only in FG article context — values
    const isFieldLocked = (field: string) =>
-    field === 'segment' ||
+    (field === 'segment' && !(isModifyMode && canEditPrice)) ||
     field === 'mainMvgr' || // auto-filled from M_FAB_MAIN_MVGR_2
     isLocked ||
     (isModifyMode && MODIFY_LOCKED_FIELDS.has(field));
@@ -4045,6 +4101,34 @@ const ArticleCard = React.memo(
                                   localValues['fabricArticleNumber'] !== undefined
                                     ? localValues['fabricArticleNumber']
                                     : (item as any)['fabricArticleNumber'];
+                                // Picking a fabric article (FABRIC ARTICLE NO. or DESC search) fills number / desc
+                                // AND the FAB grid (M_FAB_DIV, M_YARN, …) from that fabric article. All fields are
+                                // included (even null) so old values are cleared when the fabric article has none.
+                                // AUTO-BGT = its rate; M_FAB_VDR = NOMINATED → the rate also overwrites ACT-V2.
+                                // DESC fills the FAB grid too since 2026-12-01 (user) — before, only NO. did.
+                                const fabPickUpdates = (r: (typeof fabNoResults)[number] | (typeof fabDescResults)[number]) => {
+                                  const gridUpdates: Record<string, string | null> = {
+                                    fabricArticleNumber:      r.fabricArticleNumber,
+                                    fabricArticleDescription: r.fabricArticleDescription,
+                                    fabDiv:                   r.mFabDiv,
+                                    yarn1:                    r.mYarn,
+                                    mainMvgr:                 r.mFabMainMvgr1,
+                                    fabricMainMvgr:           r.mFabMainMvgr2,
+                                    fConstruction:            r.mConstruction,
+                                    fOunce:                   r.mOunz,
+                                    fWidth:                   r.mWidth,
+                                    weave:                    r.mWeave01,
+                                    mFab2:                    r.mWeave02,
+                                    fCount:                   r.mCount,
+                                    composition:              r.mComposition,
+                                    finish:                   r.mFinish,
+                                    gsm:                      r.mGsm,
+                                    lycra:                    r.mLycra,
+                                  };
+                                  if (r.fabricRate != null) gridUpdates.autoBgt = String(r.fabricRate);
+                                  if (isFabVdrNominated && r.fabricRate != null) gridUpdates.roughV2 = String(r.fabricRate);
+                                  return gridUpdates;
+                                };
 
                                 return (
                                   <>
@@ -4135,35 +4219,7 @@ const ArticleCard = React.memo(
                                                     className="flex w-full flex-col gap-0.5 px-3 py-1.5 text-left hover:bg-[#FF6F61]/10"
                                                     onMouseDown={(e) => {
                                                       e.preventDefault();
-                                                      // Picking a row fills number / desc AND the FAB grid (M_FAB_DIV, M_YARN, …)
-                                                      // from that fabric article. All fields are included (even null) so old
-                                                      // values are cleared when the fabric article has none.
-                                                      const gridUpdates: Record<string, string | null> = {
-                                                        fabricArticleNumber:    r.fabricArticleNumber,
-                                                        fabricArticleDescription: r.fabricArticleDescription,
-                                                        fabDiv:                 r.mFabDiv,
-                                                        yarn1:                  r.mYarn,
-                                                        mainMvgr:               r.mFabMainMvgr1,
-                                                        fabricMainMvgr:         r.mFabMainMvgr2,
-                                                        fConstruction:          r.mConstruction,
-                                                        fOunce:                 r.mOunz,
-                                                        fWidth:                 r.mWidth,
-                                                        weave:                  r.mWeave01,
-                                                        mFab2:                  r.mWeave02,
-                                                        fCount:                 r.mCount,
-                                                        composition:            r.mComposition,
-                                                        finish:                 r.mFinish,
-                                                        gsm:                    r.mGsm,
-                                                        lycra:                  r.mLycra,
-                                                      };
-                                                      // AUTO-BGT = the picked fabric article's rate (as the DESC pick does), 2026-11-19.
-                                                      if (r.fabricRate != null) {
-                                                        gridUpdates.autoBgt = String(r.fabricRate);
-                                                      }
-                                                      // M_FAB_VDR = NOMINATED: the picked fabric article's rate overwrites ACT-V2.
-                                                      if (isFabVdrNominated && r.fabricRate != null) {
-                                                        gridUpdates.roughV2 = String(r.fabricRate);
-                                                      }
+                                                      const gridUpdates = fabPickUpdates(r);
                                                       setLocalValues((prev) => ({ ...prev, ...gridUpdates }));
                                                       setEditingField(null);
                                                       setFabNoResults([]);
@@ -4384,17 +4440,9 @@ const ArticleCard = React.memo(
                                                           className="flex w-full flex-col gap-0.5 px-3 py-1.5 text-left hover:bg-[#FF6F61]/10"
                                                           onMouseDown={(e) => {
                                                             e.preventDefault();
-                                                            // Picking a row fills only number / desc / AUTO-BGT — the FAB
-                                                            // attributes (M_FAB_DIV, M_YARN, …) stay as the user set them.
-                                                            const gridUpdates: Record<string, string | null> = {
-                                                              fabricArticleNumber:      r.fabricArticleNumber,
-                                                              fabricArticleDescription: r.fabricArticleDescription,
-                                                              autoBgt:                  r.fabricRate != null ? String(r.fabricRate) : null,
-                                                            };
-                                                            // M_FAB_VDR = NOMINATED: the rate also overwrites ACT-V2.
-                                                            if (isFabVdrNominated && r.fabricRate != null) {
-                                                              gridUpdates.roughV2 = String(r.fabricRate);
-                                                            }
+                                                            // Same as FABRIC ARTICLE NO.: number / desc / AUTO-BGT AND the
+                                                            // FAB attributes from the picked fabric article (2026-12-01).
+                                                            const gridUpdates = fabPickUpdates(r);
                                                             setLocalValues((prev) => ({ ...prev, ...gridUpdates }));
                                                             setEditingField(null);
                                                             setFabDescResults([]);
@@ -4551,10 +4599,30 @@ const ArticleCard = React.memo(
                                     .catch(() => { setPreciseBodyResults([]); setPreciseBodySearched(true); })
                                     .finally(() => setPreciseBodyLoading(false));
                                 };
-                                const applyPreciseBodyResult = (r: { macroBodyDescription: string | null; microBodyArticleNumber: string | null }) => {
-                                  const updates: Record<string, string> = {
-                                    bodyArticle: r.microBodyArticleNumber || '',
-                                  };
+                                // Picking a body article (NO. or DESC search) also fills the BODY attributes
+                                // from that body article, and rebuilds BODY ARTICLE DESC from them (2026-12-01).
+                                // Same rule as applyBodyArticleRow: an attribute the body article has no value
+                                // for is cleared, so no stale FG value is left behind. M_SET is not in the table.
+                                const buildPreciseBodyUpdates = (r: PreciseBodyRow): Record<string, string> => {
+                                  const updates: Record<string, string> = { bodyArticle: r.microBodyArticleNumber || '' };
+                                  if (r.attributes) {
+                                    Object.entries(SMART_ATTR_PARAM_MAP).forEach(([field, col]) => {
+                                      const v = r.attributes?.[col];
+                                      const str = v != null ? String(v).trim() : '';
+                                      updates[field] = /^-+$/.test(str) ? '' : str;
+                                    });
+                                    const desc = buildBodyDescription((field) => {
+                                      const v = updates[field] !== undefined
+                                        ? updates[field]
+                                        : (localValues[field] !== undefined ? localValues[field] : (item as any)[field]);
+                                      return v ? String(v).trim() : null;
+                                    });
+                                    updates.bodyArticleDescription = desc || r.macroBodyDescription || '';
+                                  }
+                                  return updates;
+                                };
+                                const applyPreciseBodyResult = (r: PreciseBodyRow) => {
+                                  const updates = buildPreciseBodyUpdates(r);
                                   setLocalValues((prev) => ({ ...prev, ...updates }));
                                   setEditingField(null);
                                   setPreciseBodyResults([]);
@@ -4586,10 +4654,8 @@ const ArticleCard = React.memo(
                                     .catch(() => { setPreciseBodyNoResults([]); setPreciseBodyNoSearched(true); })
                                     .finally(() => setPreciseBodyNoLoading(false));
                                 };
-                                const applyPreciseBodyNoResult = (r: { macroBodyDescription: string | null; microBodyArticleNumber: string | null }) => {
-                                  const updates: Record<string, string> = {
-                                    bodyArticle: r.microBodyArticleNumber || '',
-                                  };
+                                const applyPreciseBodyNoResult = (r: PreciseBodyRow) => {
+                                  const updates = buildPreciseBodyUpdates(r);
                                   setLocalValues((prev) => ({ ...prev, ...updates }));
                                   setEditingField(null);
                                   setPreciseBodyNoResults([]);
@@ -4737,7 +4803,7 @@ const ArticleCard = React.memo(
                                                 onClick={(e) => e.stopPropagation()}
                                               >
                                                 <div className="border-b border-border bg-slate-50 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                                                  Smart match — fills article no. only
+                                                  Smart match — fills article no. + body attributes
                                                 </div>
                                                 <div className="max-h-56 overflow-y-auto py-1">
                                                   {preciseBodyNoLoading ? (
@@ -4837,7 +4903,7 @@ const ArticleCard = React.memo(
                                                 onClick={(e) => e.stopPropagation()}
                                               >
                                                 <div className="border-b border-border bg-slate-50 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                                                  Smart match — fills article no. only
+                                                  Smart match — fills article no. + body attributes
                                                 </div>
                                                 <div className="max-h-56 overflow-y-auto py-1">
                                                   {preciseBodyLoading ? (
@@ -4909,6 +4975,12 @@ const ArticleCard = React.memo(
                   >
                     {renderCollapsibleHeader('BOM', isBodyArticle ? 'ROUGH CONSUMPTION' : 'OTH GRID-1')}
                     <div className={cn('space-y-0 p-1', isGroupCollapsed('BOM') && 'hidden')}>
+                      {grcLocked && isModifyMode && !allowGroups && (
+                        <div role="note" className="mx-1 mb-1 mt-0.5 rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[12px] leading-snug text-slate-700">
+                          <span className="font-semibold">GRC lock: </span>
+                          {grcLock?.message || 'Goods are already received for this article. MRP and vendor are locked. Ask MDM to raise it in SAP.'}
+                        </div>
+                      )}
                       {(allowGroups?.includes('BODY')
                         ? [
                             { label: 'Gsm',               field: 'gsm',              editable: true, mandatory: false, isDropdown: false, isColor: false, isMarkdown: false },

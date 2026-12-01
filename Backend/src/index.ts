@@ -600,6 +600,17 @@ app.use(errorHandler);
       console.log('[VariantQueue Cron] enabled — running every 60s');
       setTimeout(queuedVariantTick, 20000);
       setInterval(queuedVariantTick, 60_000);
+
+      // Modify pending check (2026-12-01): a Modify that timed out at the RFC proxy is
+      // read back from SAP every 5 min (from 10 min, up to 30 min) and then saved.
+      const modifyPendingTick = () => {
+        if (isDbCircuitOpen()) return;
+        ApproverController.runModifyPendingTick()
+          .catch((err) => console.error('[ModifyPending Cron] Unhandled error:', err?.message));
+      };
+      console.log('[ModifyPending Cron] enabled — running every 5 min');
+      setTimeout(modifyPendingTick, 30000);
+      setInterval(modifyPendingTick, 5 * 60_000);
     } else {
       console.log('[ApprovalSync Cron] Disabled — ENABLE_CRON is not "true" and NODE_ENV is not "production".');
     }
