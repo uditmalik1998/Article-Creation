@@ -1504,6 +1504,31 @@ enum PoolBBatchStatus {
   @@schema("public")
 }
 
+/// FG Created Modify that timed out at the RFC proxy; checked against SAP later (2026-12-01).
+model FgModifyPending {
+  id            String    @id @default(uuid()) @db.Uuid
+  flatId        String    @map("flat_id")
+  articleNumber String    @map("article_number") @db.VarChar(40)
+  env           String    @default("prod") @db.VarChar(10)
+  changes       Json
+  sapChanges    Json      @map("sap_changes")
+  status        String    @default("PENDING") @db.VarChar(12)
+  message       String?
+  attempts      Int       @default(0)
+  createdBy     Int?      @map("created_by")
+  createdByUser Json?     @map("created_by_user")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  checkedAt     DateTime? @map("checked_at") @db.Timestamptz(6)
+  resolvedAt    DateTime? @map("resolved_at") @db.Timestamptz(6)
+  notifiedAt    DateTime? @map("notified_at") @db.Timestamptz(6)
+
+  @@index([status])
+  @@index([flatId])
+  @@index([createdBy, notifiedAt])
+  @@map("fg_modify_pending")
+  @@schema("public")
+}
+
 model PoolBJob {
   id           String         @id @default(uuid()) @db.Uuid
   status       PoolBJobStatus @default(QUEUED)

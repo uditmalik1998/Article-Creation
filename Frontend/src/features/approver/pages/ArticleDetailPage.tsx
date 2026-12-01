@@ -31,6 +31,7 @@ import { getLivePkgSaved, useLivePkgSavedVersion } from '../components/PkgCostCa
 import { guardLeave, registerLeaveGuard } from '../../../shared/utils/leaveGuard';
 import type { ApproverItem } from '../types';
 import { APP_CONFIG } from '../../../constants/app/config';
+import { addNotification } from '../../../shared/services/notifications/notificationStore';
 import { getMcCodeByMajorCategory } from '../../../data/majorCategoryMcCodeMap';
 import {
   SAP_NAME_TO_SCHEMA_KEY,
@@ -257,6 +258,12 @@ const MODIFY_FIELDS: { field: string; sapName: string }[] = [
   { field: 'impAtrbt2',         sapName: 'M_IMP_ATBT' },
   // ARTICLE FASHION TYPE (OTH GRID-1) — MARA header field, patch FM key FASHGRD
   { field: 'articleFashionType', sapName: 'FASHGRD' },
+  // Admin only (2026-11-30): MARA keys of the patch FM. FREE_CHAR also updates the
+  // VK12 (VKP0) selling price of the generic + all its variants in SAP.
+  { field: 'rate',              sapName: 'NORMT' },
+  { field: 'mrp',               sapName: 'FREE_CHAR' },
+  // Segment is not typed by hand: it follows MRP, so it changes with RATE / MRP.
+  { field: 'segment',           sapName: 'PLGTP' },
   { field: 'weight',            sapName: 'M_FAB_WEIGHT' },
 ];
 
@@ -556,6 +563,34 @@ export default function ArticleDetailPage({
       if (r.ok) { const saved = await r.json(); updateItemInList(saved); }
     } catch { message.error('Failed to refresh'); }
   };
+
+  // Modify that timed out at the RFC proxy and is waiting for SAP confirmation (2026-12-01).
+  type ModifyPendingRow = { id: string; status: 'PENDING' | 'DONE' | 'FAILED'; message?: string | null; createdAt: string; resolvedAt?: string | null };
+  const [modifyPending, setModifyPending] = useState<ModifyPendingRow | null>(null);
+  const modifyPendingRef = useRef<ModifyPendingRow | null>(null);
+  const modifyPendingItemId = pathType === 'created' ? currentItem?.id : undefined;
+  useEffect(() => {
+    if (!modifyPendingItemId) { setModifyPending(null); return; }
+    let stop = false;
+    let timer: number | undefined;
+    const load = async () => {
+      try {
+        const token = localStorage.getItem('authToken');
+        const r = await fetch(`${APP_CONFIG.api.baseURL}/approver/items/${modifyPendingItemId}/modify-pending`, { headers: { Authorization: `Bearer ${token}` } });
+        if (!r.ok || stop) return;
+        const row: ModifyPendingRow | null = (await r.json())?.data ?? null;
+        const prevStatus = modifyPendingRef.current?.status;
+        modifyPendingRef.current = row;
+        setModifyPending(row);
+        // SAP confirmed while the page was open → show the saved values.
+        if (prevStatus === 'PENDING' && row?.status === 'DONE') void refetchCurrentItem();
+        if (row?.status === 'PENDING' && !stop) timer = window.setTimeout(load, 60_000);
+      } catch { /* banner is best-effort */ }
+    };
+    void load();
+    return () => { stop = true; if (timer) window.clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modifyPendingItemId, modifyPending?.id]);
 
   // After an async approval, the SAP create runs in the background worker. Poll the
   // article until its sync resolves so the SAP number / failure shows without a
@@ -1371,6 +1406,30 @@ export default function ArticleDetailPage({
         </div>
       )}
 
+      {/* Modify waiting for SAP confirmation (timed out at the proxy) — slate, not coral */}
+      {modifyPending && (modifyPending.status === 'PENDING'
+        || (modifyPending.resolvedAt && Date.now() - new Date(modifyPending.resolvedAt).getTime() < 6 * 3600_000)) && (
+        <div
+          role="status"
+          className={`mx-4 mt-3 flex items-start gap-2 rounded-md border px-3 py-2 text-[13px] ${
+            modifyPending.status === 'FAILED'
+              ? 'border-red-300 bg-red-50 text-red-800'
+              : 'border-slate-300 bg-slate-50 text-slate-800'
+          }`}
+        >
+          {modifyPending.status === 'PENDING' && <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" />}
+          <div>
+            <span className="font-semibold">
+              {modifyPending.status === 'PENDING' ? 'Modify waiting for SAP' : modifyPending.status === 'DONE' ? 'Modify confirmed' : 'Modify not applied'}
+            </span>
+            {' — '}
+            {modifyPending.status === 'PENDING'
+              ? `sent at ${new Date(modifyPending.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}. SAP took longer than usual; we check SAP after 10 minutes and save the change once it is confirmed (up to 30 min). Don't send it again.`
+              : modifyPending.message}
+          </div>
+        </div>
+      )}
+
       {/* Article detail */}
       {loadingItem ? (
         <div className="flex h-64 items-center justify-center">
@@ -1413,8 +1472,13 @@ export default function ArticleDetailPage({
             }
 
             const ivMatnr = String(row.articleNumber ?? '').padStart(18, '0');
+            // RATE / MRP / SEGMENT go to SAP only when the value really changed:
+            // FREE_CHAR rewrites the VK12 price of every variant, so never resend it idly.
+            const PRICE_FIELDS = new Set(['rate', 'mrp', 'segment']);
             const ivChanges = MODIFY_FIELDS
               .filter(({ field }) => field in changes)
+              .filter(({ field }) => !PRICE_FIELDS.has(field)
+                || String(changes[field] ?? '').trim() !== String((row as any)[field] ?? '').trim())
               .map(({ field, sapName }) => {
                 const val = changes[field];
                 return `${sapName}=${val != null ? String(val).trim() : ''}`;
@@ -1467,19 +1531,58 @@ export default function ArticleDetailPage({
                 throw new Error(errMsg);
               }
 
-              const r = await fetch('https://sap-api.v2retail.net/api/rfc/proxy?env=prod', {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'X-RFC-Key': 'v2-rfc-proxy-2026',
-                },
-                body: JSON.stringify({
-                  bapiname: 'Z_ART_PATCH_RFC_V69',
-                  IV_MATNR: ivMatnr,
-                  IV_CHANGES: ivChanges,
-                  IV_TEST_MODE: '',
-                }),
-              });
+              // SAP can take longer than Cloudflare's 100 s (524) while it still finishes the
+              // change (MRP rewrites VK12 for every variant). A timeout is NOT a failure:
+              // the change is parked and the backend confirms it from SAP later (2026-12-01).
+              const sapCtrl = new AbortController();
+              const sapTimer = window.setTimeout(() => sapCtrl.abort(), 115_000);
+              let r: Response | null = null;
+              let sapTimedOut = false;
+              try {
+                r = await fetch('https://sap-api.v2retail.net/api/rfc/proxy?env=prod', {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'X-RFC-Key': 'v2-rfc-proxy-2026',
+                  },
+                  body: JSON.stringify({
+                    bapiname: 'Z_ART_PATCH_RFC_V69',
+                    IV_MATNR: ivMatnr,
+                    IV_CHANGES: ivChanges,
+                    IV_TEST_MODE: '',
+                  }),
+                  signal: sapCtrl.signal,
+                });
+                if (r.status === 524 || r.status === 504) sapTimedOut = true;
+              } catch {
+                // Aborted, or Cloudflare's 524 page (no CORS headers → "Failed to fetch").
+                sapTimedOut = true;
+              } finally {
+                window.clearTimeout(sapTimer);
+              }
+              if (sapTimedOut || !r) {
+                const pendRes = await fetch(`${APP_CONFIG.api.baseURL}/approver/items/${row.id}/modify-pending`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                  body: JSON.stringify({ changes, ivChanges }),
+                });
+                const pend = await pendRes.json().catch(() => ({}));
+                if (!pendRes.ok) {
+                  const errMsg = pend?.error || 'SAP did not answer in time, and the change could not be queued for checking';
+                  message.error(errMsg);
+                  throw new Error(errMsg);
+                }
+                const artNo = row.sapArticleId || row.articleNumber || '';
+                message.info(`SAP is still processing ${artNo}. We will check SAP in about 10 minutes and save the change once SAP confirms it — you'll get a notification.`);
+                addNotification({
+                  type: 'info',
+                  title: `Modify ${artNo}: SAP still processing`,
+                  description: 'SAP is taking longer than usual. The change will be saved here once SAP confirms it (10–30 min).',
+                });
+                modifyPendingRef.current = pend;
+                setModifyPending(pend);
+                return;
+              }
               const body = await r.json().catch(() => ({}));
               // Some RFC proxy versions return non-2xx for RFCs without an EX_RETURN
               // parameter, even when the RFC executed successfully in SAP. Detect this

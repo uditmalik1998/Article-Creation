@@ -60,8 +60,10 @@ import {
   markAllRead,
   markRead,
   clearNotifications,
+  addNotification,
   type NotificationItem,
 } from '../../services/notifications/notificationStore';
+import { APP_CONFIG } from '../../../constants/app/config';
 import { resetExtractionSession } from '../../hooks/extraction/useImageExtraction';
 import { NotificationsPanel } from './NotificationsPanel';
 import { getMyExpenseAccess } from '../../../services/adminApi';
@@ -130,6 +132,36 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ collapsed, onCollapsedCh
       window.removeEventListener('notifications:updated', load);
       window.removeEventListener('storage', load);
     };
+  }, [userData?.id]);
+
+  // FG Modify that timed out at SAP: the backend confirms it later (2026-12-01).
+  // Ask once a minute for finished checks; each is returned only once → bell item.
+  useEffect(() => {
+    if (!userData?.id) return;
+    let stop = false;
+    const poll = async () => {
+      try {
+        const token = localStorage.getItem('authToken');
+        if (!token) return;
+        const r = await fetch(`${APP_CONFIG.api.baseURL}/approver/modify-pending/notifications`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!r.ok || stop) return;
+        const rows: Array<{ articleNumber: string; status: string; message?: string | null }> = (await r.json())?.data ?? [];
+        for (const row of rows) {
+          addNotification({
+            type: row.status === 'DONE' ? 'success' : 'error',
+            title: row.status === 'DONE'
+              ? `Modify ${row.articleNumber}: confirmed in SAP and saved`
+              : `Modify ${row.articleNumber}: not applied in SAP`,
+            description: row.message ?? undefined,
+          });
+        }
+      } catch { /* offline / logged out — try next minute */ }
+    };
+    void poll();
+    const t = window.setInterval(poll, 60_000);
+    return () => { stop = true; window.clearInterval(t); };
   }, [userData?.id]);
 
   // PD_DESIGNER is a single-purpose role — only Model Generation, no other nav.

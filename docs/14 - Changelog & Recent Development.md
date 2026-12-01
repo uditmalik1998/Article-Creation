@@ -5,6 +5,84 @@
 
 ---
 
+## 2026-12-01 — GRC lock: no MRP / vendor change after goods receipt (Buying Portal rule)
+
+Request from Shubham: once goods are received (GRC) for an article, its MRP and vendor can't be changed from the portal; MDM raises it in SAP.
+- `services/grcLockService.ts`:
+  - `grcFromTable` reads v2srm `public.article_last_grc` over REST with `SRM_SUPABASE_SERVICE_KEY` (anon has no SELECT; hourly refresh; some non-apparel articles missing).
+  - `grcFromSap` reads MARA (SATNR = generic) to get the variants, then EKBE `VGABE = '1'` with RFC_READ_TABLE: 8 numbers per call, ROWCOUNT 1, stopping at the first hit.
+  - `grcLockMessage` builds the exact text from the mail.
+- **Backend:**
+  - `grcBlockForChanges` runs in `validateModify` (just before the page calls the RFC) and in the server-side `modifyItem` SAP path. It returns 409 when MRP or vendor really changes and SAP has a GRC.
+  - Fail-closed: if SAP can't be read, the change is blocked with "try again in a minute".
+  - New `GET /approver/items/:id/grc` (table only) is used for greying out.
+- **FG Created page** (ApproverArticleList, Modify mode): if the table shows a GRC, MRP, RATE (a RATE edit rewrites MRP), vendor code and vendor name are locked, with a slate "GRC lock" note at the top of OTH GRID-1.
+- Tested on PROD, read-only:
+  - 1132125213: table 24-Dec-2025; SAP first hit 1132125213002, 10-Feb-2026, PO 5800647224 (locked).
+  - 1110145341 and 2138002353: none (free).
+  - 2110014088 (PAPER): missing in the table, but SAP catches it (29-Mar-2025, PO 5800468478).
+  - Each check takes about 1–2 s.
+- Prod needs `SRM_SUPABASE_SERVICE_KEY` set. Without it there is no greying out, but the SAP check still blocks.
+- Mail note: V69 now writes VKP0 for every variant at about 10 s per number in PROD. A 10-variant article is therefore about 100 s, so the fg_modify_pending timeout path will be common.
+
+## 2026-12-01 — FG FAB card: FABRIC ARTICLE DESC pick also fills the FAB attributes
+
+- FABRIC ARTICLE NO. already filled M_FAB_DIV … M_LYCRA from the picked fabric_article_data row. FABRIC ARTICLE DESC filled only number / desc / AUTO-BGT, on purpose since 2026-11-12. Both now use one helper, `fabPickUpdates`, in ApproverArticleList.
+- The helper fills number, desc and the 14 FAB attributes; null clears the field. AUTO-BGT = the fabric rate; if M_FAB_VDR = NOMINATED, ACT-V2 = the rate.
+- Small change: a DESC pick with no rate no longer blanks AUTO-BGT; it is left as is, same as NO.
+- Frontend only.
+
+## 2026-12-01 — FG BODY card: picking a body article fills the body attributes
+
+- Before: BODY ARTICLE NO. / DESC smart search (precise_body_article_consumption) filled only `bodyArticle`.
+- `searchPreciseBodyArticle` now also returns `attributes`, the 16 columns m_neck_type … body_style, m_length, keyed by column name.
+- ApproverArticleList `buildPreciseBodyUpdates`: picking a result (NO. or DESC box) sets every BODY attribute from that row via SMART_ATTR_PARAM_MAP. An empty or `-` value clears the field, the same rule as applyBodyArticleRow, so no stale FG value is left. BODY ARTICLE DESC is then rebuilt with buildBodyDescription.
+- Works on New pages (saved at once) and Created pages (staged for Modify). M_SET isn't in the table, so it's left as is.
+- Data note: some precise rows have gaps or other codes. For example, 2176017722 has m_fit `REG` (not REG_FIT) and no body_style, so required M_FIT / M_BODY_STYLE may need fixing by hand.
+
+## 2026-12-01 — FG Created Modify: timed-out SAP calls are confirmed later (fg_modify_pending)
+
+Why: Z_ART_PATCH_RFC_V69 with FREE_CHAR (MRP) rewrites VK12 for the generic and every variant. It ran longer than Cloudflare's 100 s (524), but SAP still finished. Our DB was never saved, and each repeat click re-sent MRP and rewrote VK12 again (seen on 1110143882, 30-Nov).
+
+- **Page (ArticleDetailPage onModify):**
+  - The SAP proxy call has a 115 s abort.
+  - A 524/504, an abort, or "Failed to fetch" (Cloudflare's 524 page has no CORS headers) counts as a timeout, not an error.
+  - On timeout it posts `{changes, ivChanges}` to `POST /approver/items/:id/modify-pending`, shows an info toast, adds a bell item and shows a slate banner "Modify waiting for SAP".
+  - The banner polls `GET /items/:id/modify-pending` every 60 s and refetches the article when the row turns DONE.
+- **Backend:**
+  - New table `fg_modify_pending`; SQL in `prisma/migrations/20261201_add_fg_modify_pending.sql`, plus the Prisma model `FgModifyPending`.
+  - `runModifyPendingTick` (index.ts, every 5 min, ENABLE_CRON gate) checks PENDING rows from 10 min old, then every 5 min.
+  - `modifyPendingService.checkSapHasChanges` reads SAP with RFC_READ_TABLE (read-only). MARA keys (NORMT, FREE_CHAR, FASHGRD, PLGTP, EXTWG, BISMT) come from MARA; characteristics come from INOB (026, MARA), then AUSP, with names from CABN. Numbers are compared numerically; EXTWG/BISMT ignore leading zeros.
+  - **Match:** runs `modifyItem` with `skipSap: true` as the original user (History, modify_user, description and variant sync all as normal), then DONE.
+  - **No match after 30 min:** FAILED with the differing keys; the DB is unchanged.
+  - The RFC is **never** re-sent.
+- `validateModify` returns 409 while a PENDING row exists for the article, so nobody re-sends and VK12 isn't rewritten twice.
+- **Bell:** notifications are stored only in the browser, so AppSidebar polls `GET /approver/modify-pending/notifications` every 60 s. Each DONE/FAILED row is returned once (`notified_at`) to the user who created it.
+- Tested: the SAP read-back on 1110143882 matches 210/300/C/K/P and reports mismatches correctly.
+- Table applied to the DB 2026-12-01. **Deploy order:** backend first, then frontend.
+
+## 2026-11-30 — Image swap 1116137699 ↔ 1116137704 (data fix, no code change)
+
+The photos of the two articles (same vendor 201394 and PPT FT-70E376D4) had been swapped.
+- 1116137699 (design 4050, COF_BRWN) now has the photo that was on 1116137704; 1116137704 (design 4040, CHO_BRWN) has the photo that was on 1116137699.
+- The clean source was each article's unstamped variant image `<art>-<COLOR>.jpg`.
+- Generic `<art>.jpg` was re-stamped with the target article's own label and the original date 2026-10-20 (watermark.py takes a `date` key). Variant images stay unstamped.
+- No `_OLD` copies were made; old_image_url is unchanged.
+- `image_url` of both generics and all 16 variant rows got `?v=1796024764406` so the CDN and thumbnail caches refresh.
+- The live files were checked against the new files (md5 match).
+- Originals are backed up in the session scratchpad `imgswap/cur`.
+
+## 2026-11-30 — FG Created: admin can modify RATE / MRP (→ SAP NORMT / FREE_CHAR, segment → PLGTP)
+
+- FG Articles › Created, OTH GRID-1: RATE / COST and MRP are editable for **ADMIN** only (ApproverArticleList `MODIFY_LOCKED_FIELDS`). As on the New page, RATE recalculates MRP and MRP sets SEGMENT.
+- ArticleDetailPage `MODIFY_FIELDS`: `rate → NORMT`, `mrp → FREE_CHAR`, `segment → PLGTP`, sent through Z_ART_PATCH_RFC_V69. They are sent only when the value really changed.
+- In the FM (DEV source, Vaibhav, 26/30-Nov): NORMT = direct MARA update. FREE_CHAR = MARA free char via BAPI_MATERIAL_MAINTAINDATA_RT **plus** the VK12 VKP0 price (A073) of the generic and all variants. It fails with NO_VK12 if there is no current VKP0 record. PLGTP is checked against TWPT.
+- Backend: modifyItem unlocks rate/mrp/segment for admin, and the non-skipSap path sends NORMT/FREE_CHAR/PLGTP too. validateModify returns 403 for non-admin and 400 if the value isn't > 0.
+- User decision: allowed at any time (no 15:00–19:00 block), even though FREE_CHAR touches every store's price.
+- **PROD FM doesn't have these keys yet**: a test-mode call on 1111125803 returned UNKNOWN for FREE_CHAR, NORMT and PLGTP. The SAP team must transport V69 first; until then an admin price change fails with "attr not found" and nothing is saved.
+- Deploy: backend first, then frontend.
+- **Later the same day:** opened to **APPROVER** too (ADMIN + APPROVER). On FG Created (Modify), SEGMENT is now a hand-picked dropdown E / V / P / SP (→ PLGTP) for those roles; it still re-fills from MRP when RATE/MRP change. validateModify checks the role (403) and the segment value (400). ARTICLE FASHION TYPE (→ FASHGRD) was already editable on Modify; no change.
+
 ## 2026-11-30 — FG variant queue for older articles (SAP quiet window 15:00–19:00 IST)
 
 Why: SAP PROD locks every store (45,736 MBEW locks on 25-Nov) when **older** articles get new variants in the afternoon. Akash (SAP/PO Wise) asked that new articles keep going any time, but work on older articles wait until 19:00 without dropping anything.
