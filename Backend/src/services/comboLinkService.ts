@@ -62,6 +62,7 @@ export const COMBO_MIRRORED_FIELDS = [
     'embroidery', 'embroideryType', 'embPlacement', 'wash',
     // Business attributes
     'ageGroup', 'articleFashionType', 'articleDimension', 'mNoOfSize', 'mNoOfClr', 'impAtrbt2',
+    'buyingType', // M_BUYING_TYPE — set parent takes the Top part's value like the other attributes
     // Fabric / body article references
     'fabricArticleNumber', 'fabricArticleDescription', 'bodyArticle', 'bodyArticleDescription',
 ] as const;
