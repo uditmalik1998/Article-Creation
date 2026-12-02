@@ -108,12 +108,19 @@ export function resolveSetMc(
 
 export type SetMember = { label: string; majorCategory: string | null };
 
-/** Everything that stops a set from being created under its S- MCs. Empty = OK. */
+/**
+ * Everything that stops a set from being created under its S- MCs. Empty = OK.
+ * The set (parent) always needs an ACT PARENT row with an HSN code. Parts are only
+ * checked against the master when they go to SAP under S- MCs (SET_PARTS_USE_SET_MC);
+ * otherwise any part category may be in any set (decision 2-Dec-2026) — each part
+ * uses its normal maj cat MC, which the approve flow checks separately.
+ */
 export function setProblems(index: SetMcIndex, setCategory: string | null | undefined, parts: SetMember[]): string[] {
     const parent = index.parentMc(setCategory);
     if (!parent) return [notASet(setCategory)];
     const problems: string[] = [];
     if (!parent.hsnCode) problems.push(`${parent.mcDes} has no HSN code in the Set MC Master.`);
+    if (!SET_PARTS_USE_SET_MC) return problems;
     for (const p of parts) {
         const mc = index.partMc(setCategory, p.majorCategory);
         if (!mc) problems.push(`${p.label}: ${notAPart(index, setCategory, p.majorCategory)}`);
