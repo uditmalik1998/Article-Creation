@@ -75,15 +75,15 @@ test('setMcForArticle: a set part keeps its normal MC (parts do not use S- MCs)'
     assert.equal(await setMcForArticle({ comboRole: 'NONE', majorCategory: 'L_KURTI_FS' }), null);
 });
 
-test('setProblems lists every part that cannot be created, and a missing HSN', () => {
+test('setProblems: only the set itself is checked; any part category may be in any set', () => {
+    assert.equal(SET_PARTS_USE_SET_MC, false);
     assert.deepEqual(setProblems(IDX, 'S-JB_B_SUIT_SL', [{ label: 'KS-1-T', majorCategory: 'JB_TEES_SL' }]), []);
+    // A part not listed under this set, or listed without an HSN, no longer blocks the set
+    // (parts go to SAP under their normal maj cat MC — decision 2-Dec-2026).
     assert.deepEqual(setProblems(IDX, 'S-JB_B_SUIT_SL', [
         { label: 'KS-1-B', majorCategory: 'JB_H_BERMUDA' },
         { label: 'KS-1-O', majorCategory: 'L_LEGGING' },
-    ]), [
-        'KS-1-B: S-JB_H_BERMUDA has no HSN code in the Set MC Master.',
-        'KS-1-O: L_LEGGING is not a part of S-JB_B_SUIT_SL in the Set MC Master.',
-    ]);
+    ]), []);
     assert.deepEqual(setProblems(IDX, 'S-L_N_SUIT', []), ['S-L_N_SUIT is not an active set category in the Set MC Master.']);
 });
 
