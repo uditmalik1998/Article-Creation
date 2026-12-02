@@ -1349,6 +1349,9 @@ export class ApproverController {
                     embroideryType: true,
                     referenceArticleNumber: true,
                     referenceArticleDescription: true,
+                    // Body / fabric article numbers linked to the FG article (Excel columns)
+                    bodyArticle: true,
+                    fabricArticleNumber: true,
                     mcCode: true,
                     mcDescription: true,
                     segment: true,
@@ -1514,6 +1517,9 @@ export class ApproverController {
                 embroideryType: true,
                 referenceArticleNumber: true,
                 referenceArticleDescription: true,
+                // Body / fabric article numbers linked to the FG article (Excel columns)
+                bodyArticle: true,
+                fabricArticleNumber: true,
                 mcCode: true,
                 segment: true,
                 season: true,
