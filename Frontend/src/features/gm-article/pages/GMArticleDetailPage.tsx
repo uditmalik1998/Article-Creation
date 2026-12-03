@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   CheckCircle2, XCircle, FileText, LayoutGrid, Sparkles,
-  ChevronLeft, ChevronRight, ArrowLeft, Loader2, RotateCw,
+  ChevronLeft, ChevronRight, ArrowLeft, Loader2, RotateCw, RotateCcw,
 } from 'lucide-react';
 import {
   Button,
@@ -105,6 +105,7 @@ const MODIFY_FIELDS: { field: string; sapName: string }[] = [
 type ConfirmDialog =
   | { kind: 'approve'; count: number }
   | { kind: 'reject'; count: number }
+  | { kind: 'revert'; item: ApproverItem }
   | { kind: 'createFabric'; item: ApproverItem }
   | { kind: 'createBody'; item: ApproverItem }
   | null;
@@ -547,6 +548,23 @@ export default function ArticleDetailPage({
     } catch { message.error(isFGMode ? 'Failed to delete fabric article' : 'Failed to reject items'); }
   };
 
+  // ADMIN only: a mistakenly rejected GM article goes back to PENDING (GM New Articles), like FG.
+  const doRevert = async (item: ApproverItem) => {
+    try {
+      const token = localStorage.getItem('authToken');
+      const r = await fetch(`${APP_CONFIG.api.baseURL}/approver/gm-articles/${item.id}/revert`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!r.ok) {
+        const p = await r.json().catch(() => null);
+        throw new Error(p?.error || 'Revert failed');
+      }
+      message.success('Article moved back to New Articles (pending)');
+      await refetchCurrentItem();
+    } catch (e) { message.error(e instanceof Error ? e.message : 'Revert failed'); }
+  };
+
   const doCreateFabric = async (item: ApproverItem) => {
     try {
       const token = localStorage.getItem('authToken');
@@ -668,6 +686,14 @@ export default function ArticleDetailPage({
                 <span className="flex h-7 items-center gap-1 rounded-md bg-green-100 px-2.5 text-[12px] font-medium text-green-700">
                   <CheckCircle2 className="h-3.5 w-3.5" /> Confirmed
                 </span>
+              )}
+              {user?.role === 'ADMIN' && currentItem?.approvalStatus === 'REJECTED' && (
+                <Button size="sm" variant="outline"
+                  onClick={() => setConfirmDialog({ kind: 'revert', item: currentItem })}
+                  title="Move this rejected article back to New Articles (pending)"
+                  className="h-7 border-amber-300/60 bg-transparent px-2.5 text-[12px] font-semibold text-amber-200 hover:bg-amber-500/15 hover:text-amber-100">
+                  <RotateCcw /> Revert
+                </Button>
               )}
               <Tooltip title={!canApprove ? 'Only Approver, Sub-Division Head, Category Head or Admin can reject articles' : undefined}>
                 {/* span wrapper: disabled <button> swallows pointer events; span keeps hover alive */}
@@ -912,6 +938,21 @@ export default function ArticleDetailPage({
               <DialogFooter>
                 <Button variant="outline" onClick={() => setConfirmDialog(null)}>Cancel</Button>
                 <Button variant="destructive" onClick={async () => { setConfirmDialog(null); await doReject(); }}>Reject</Button>
+              </DialogFooter>
+            </>
+          )}
+          {confirmDialog?.kind === 'revert' && (
+            <>
+              <DialogHeader><DialogTitle>Revert rejection</DialogTitle></DialogHeader>
+              <p className="m-0">
+                Move "{confirmDialog.item.articleNumber || confirmDialog.item.designNumber || confirmDialog.item.id}" back to pending?
+                It will show in GM New Articles again.
+              </p>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setConfirmDialog(null)}>Cancel</Button>
+                <Button onClick={async () => { const item = confirmDialog.item; setConfirmDialog(null); await doRevert(item); }}>
+                  <RotateCcw /> Revert
+                </Button>
               </DialogFooter>
             </>
           )}

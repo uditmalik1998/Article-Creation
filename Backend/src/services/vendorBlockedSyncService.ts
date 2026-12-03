@@ -7,16 +7,26 @@
  * - v2srm codes are mostly 10-digit with leading zeros ("0000200370"); ours have none
  *   ("200370"), so both sides are matched on ltrim(code, '0'). v2srm has a few codes
  *   twice (with and without zeros) — they always agree; a blocked one wins if not.
- * - Only updates existing rows — the DAB vendor sync (02:00) owns inserting vendors and
- *   never touches purchasing_blocked.
+ * - Only updates existing rows. Since 2026-12-03 the vendor master sync (vendorMasterSyncService)
+ *   also reads v2srm `vendors`, inserts new vendors and sets purchasing_blocked too.
  * - A vendor not found in v2srm is set back to NULL (= unknown), never false.
- * - Raw SQL on purpose: Prisma's @updatedAt would otherwise bump synced_at (the DAB sync time).
+ * - Raw SQL on purpose: Prisma's @updatedAt would otherwise bump synced_at (the vendor sync time).
  */
 
 import { prismaClient as prisma } from '../utils/prisma';
 
-const SRM_SUPABASE_URL = 'https://pymdqnnwwxrgeolvgvgv.supabase.co';
+export const SRM_SUPABASE_URL = 'https://pymdqnnwwxrgeolvgvgv.supabase.co';
 const PAGE_SIZE = 1000;
+
+/**
+ * Key for reading v2srm REST. NOTE (2026-12-03): the public anon key now gets 401 on
+ * `vendors` — production needs SRM_SUPABASE_SERVICE_KEY for both vendor syncs.
+ */
+export function srmSupabaseKey(): string {
+  return process.env.SRM_SUPABASE_SERVICE_KEY
+    || process.env.SRM_SUPABASE_ANON_KEY
+    || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB5bWRxbm53d3hyZ2VvbHZndmd2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTMzMzU0NzYsImV4cCI6MjA2ODkxMTQ3Nn0.jUrb0jIg6qjj2Rlh9DxYesSnbstoD4uoDCswqOqAkUM';
+}
 
 export interface VendorBlockedSyncResult {
   fetched: number;
@@ -38,12 +48,7 @@ const normCode = (code: unknown): string => String(code ?? '').trim().replace(/^
 
 /** All v2srm vendors → Map(normalised code → purchasing_blocked). */
 export async function fetchV2srmBlockedFlags(): Promise<Map<string, boolean>> {
-  // Same key order as articleModelSourceService: service key, then anon key, then the public
-  // v2srm anon key also hard-coded in srmSyncService — so prod needs no new setting
-  // (the anon key can read v2srm `vendors`, checked 2026-11-24).
-  const key = process.env.SRM_SUPABASE_SERVICE_KEY
-    || process.env.SRM_SUPABASE_ANON_KEY
-    || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB5bWRxbm53d3hyZ2VvbHZndmd2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTMzMzU0NzYsImV4cCI6MjA2ODkxMTQ3Nn0.jUrb0jIg6qjj2Rlh9DxYesSnbstoD4uoDCswqOqAkUM';
+  const key = srmSupabaseKey();
 
   const flags = new Map<string, boolean>();
   for (let offset = 0; ; offset += PAGE_SIZE) {

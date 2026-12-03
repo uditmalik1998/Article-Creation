@@ -3280,9 +3280,9 @@ export default function Admin() {
                         : 'Never'}
                     </strong>
                   </div>
-                  <div className="flex min-w-0 flex-col" title="https://my-dab-app.azurewebsites.net/api/DY_SUPPLIER_MST">
+                  <div className="flex min-w-0 flex-col" title="v2srm Supabase · public.vendors (from SAP) — 02:00 and 15:00 IST">
                     <span className="text-[12px] text-muted-foreground">Source</span>
-                    <span className="truncate font-mono text-[12.5px]">DY_SUPPLIER_MST (DAB API)</span>
+                    <span className="truncate font-mono text-[12.5px]">v2srm vendors</span>
                   </div>
                 </>
               ) : (
@@ -3298,7 +3298,7 @@ export default function Admin() {
                 </Button>
                 <Popconfirm
                   title="Trigger Vendor Master Sync?"
-                  description="Fetch all vendors from the DAB API and upsert into master_vendor_details. This may take a minute."
+                  description="Fetch all vendors from v2srm and upsert into master_vendor_details. This may take a minute."
                   onConfirm={runVendorSync}
                   okText="Yes, sync now"
                   cancelText="Cancel"

@@ -1942,7 +1942,7 @@ export const getVendorMasterSyncStatus = async (req: Request, res: Response): Pr
 
 /**
  * POST /api/admin/vendor-master/sync
- * Triggers an immediate full sync from the DAB API.
+ * Triggers an immediate full sync from v2srm `vendors` (was the DAB API before 2026-12-03).
  * Runs in the background — responds immediately with 202 Accepted.
  */
 export const triggerVendorMasterSync = async (req: Request, res: Response): Promise<void> => {

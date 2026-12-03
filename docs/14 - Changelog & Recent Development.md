@@ -5,6 +5,31 @@
 
 ---
 
+## 2026-12-03 — Vendor master now syncs from v2srm `vendors` (not the DAB API)
+
+- **Why:** vendor 0000204385 (NAPOLEON INTERNATIONAL) was created in SAP on 02-12-2026 and reached v2srm `vendors` the next day. It never reached the DAB API (`DY_SUPPLIER_MST`), so it was missing from `master_vendor_details` and the vendor search.
+  - Our table matched DAB exactly: 10,389 vendors each.
+  - v2srm had all 10,389 plus 6 newer ones: 204385, 204388, 204391, 607134, 607146 and 607163.
+- **`vendorMasterSyncService.ts`** now reads v2srm REST `vendors`, 1,000 rows per page, and upserts into `master_vendor_details`.
+  - **Vendor codes:** stored without leading zeros, as before. The ~66 codes that appear twice in v2srm (with and without zeros, same data) become one row each.
+  - **`merge_vendor_code`:** "0" or empty is stored as null. DAB used "0" for "not merged"; v2srm uses null.
+  - **Purchasing block:** the sync also sets `purchasing_blocked` and `purchasing_blocked_synced_at`.
+  - **Safety:** if v2srm returns fewer than 1,000 vendors, the sync stops and changes nothing. It never deletes a vendor.
+- **Schedule (`index.ts`):** the sync now runs at **02:00 and 15:00 IST**; before, it ran only at 02:00. v2srm loads new SAP vendors around 14:00 IST, so the 15:00 run picks them up the same day.
+- **Shared helpers:** `SRM_SUPABASE_URL` and the new `srmSupabaseKey()` are exported from `vendorBlockedSyncService.ts` and used by both vendor syncs.
+- **Key needed:** the public anon key now gets **401** on v2srm `vendors`. Production must have **`SRM_SUPABASE_SERVICE_KEY`**, or both this sync and the purchasing-blocked sync fail.
+- **Admin page wording:** the Vendor master card now shows source "v2srm vendors", and the Sync Now text and the Vendor Master table title no longer say "DAB".
+
+## 2026-12-02 — GM Rejected page: Revert (ADMIN), same as FG
+
+- **Backend:** `ApproverController.revertGmRejected` with two routes, both `requireAdmin`: `POST /approver/gm-articles/revert` takes `{ ids }`, and `POST /approver/gm-articles/:id/revert` takes one id.
+  - It moves `gm_article_data` rows from REJECTED to PENDING. It resets `sap_sync_status` to NOT_SYNCED and clears `sap_sync_message`, `approved_by` and `approved_at`.
+  - Any REJECTED `gm_variants_article_data` rows of those generics go back to PENDING too.
+  - Rows that aren't REJECTED are skipped. A single-id call on a row that isn't REJECTED returns 400.
+- **GM dashboard (`GMArticleDashboard.tsx`):** on the Rejected tab, ADMIN gets "Revert selected" in the shared `ArticleListHeader`, with a confirm dialog, like FG.
+- **GM detail page (`GMArticleDetailPage.tsx`):** ADMIN gets an amber "Revert" button on a REJECTED article, with a confirm dialog.
+- There is no GM history table, so nothing is logged (FG writes to `history_fg_article`).
+
 ## 2026-12-01 — Snowflake sync fixed: B TRIM columns added; old Windows task removed
 
 - The sync failed with "Supabase has columns the Snowflake table lacks". The failing run was the Windows task `sync_flat.py`.

@@ -692,8 +692,8 @@ export const EXPENSE_TABLE_CONFIGS: Record<string, ExpenseTableConfig> = {
     ],
   },
   'vendor-master': {
-    title: 'Vendor Master (DAB Sync)',
-    description: 'All rows currently stored in master_vendor_details. Read-only — synced automatically from the DAB vendor master, so edits here would just be overwritten by the next sync.',
+    title: 'Vendor Master (v2srm Sync)',
+    description: 'All rows currently stored in master_vendor_details. Read-only — synced automatically from v2srm vendors (SAP), so edits here would just be overwritten by the next sync.',
     rowKey: 'id',
     defaultSortBy: 'syncedAt',
     defaultSortDir: 'desc',
