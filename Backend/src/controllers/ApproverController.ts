@@ -1349,6 +1349,9 @@ export class ApproverController {
                     embroideryType: true,
                     referenceArticleNumber: true,
                     referenceArticleDescription: true,
+                    // Body / fabric article numbers linked to the FG article (Excel columns)
+                    bodyArticle: true,
+                    fabricArticleNumber: true,
                     mcCode: true,
                     mcDescription: true,
                     segment: true,
@@ -1514,6 +1517,9 @@ export class ApproverController {
                 embroideryType: true,
                 referenceArticleNumber: true,
                 referenceArticleDescription: true,
+                // Body / fabric article numbers linked to the FG article (Excel columns)
+                bodyArticle: true,
+                fabricArticleNumber: true,
                 mcCode: true,
                 segment: true,
                 season: true,
@@ -3484,18 +3490,24 @@ export class ApproverController {
                             parent.majorCategory,
                             children.map((c) => ({ label: c.designNumber || c.majorCategory || c.id, majorCategory: c.majorCategory })),
                         );
+                        // Parts keep their normal maj cat MC unless SET_PARTS_USE_SET_MC; any
+                        // part category may be in any set, but it must have an ACT MC to be created.
+                        const partMcs: { id: string; mc: { mcCode: string; hsnCode: string | null } }[] = [];
+                        for (const c of children) {
+                            const partMc = SET_PARTS_USE_SET_MC
+                                ? setIndex.partMc(parent.majorCategory, c.majorCategory)
+                                : await normalMcForCategory(c.majorCategory);
+                            if (partMc) partMcs.push({ id: c.id, mc: partMc });
+                            else if (!SET_PARTS_USE_SET_MC) {
+                                problems.push(`${c.designNumber || c.majorCategory || c.id}: ${c.majorCategory || '(no category)'} has no active MC code in the major category master.`);
+                            }
+                        }
                         if (problems.length > 0) {
                             setProblemList.push(...problems.map((p) => `${parent.designNumber || parentId}: ${p}`));
                         } else {
                             const setMc = setIndex.parentMc(parent.majorCategory)!;
                             setMcWrites.push({ id: parentId, mcCode: setMc.mcCode, hsnCode: setMc.hsnCode });
-                            for (const c of children) {
-                                // Parts keep their normal maj cat MC unless SET_PARTS_USE_SET_MC.
-                                const partMc = SET_PARTS_USE_SET_MC
-                                    ? setIndex.partMc(parent.majorCategory, c.majorCategory)!
-                                    : await normalMcForCategory(c.majorCategory);
-                                if (partMc) setMcWrites.push({ id: c.id, mcCode: partMc.mcCode, hsnCode: partMc.hsnCode });
-                            }
+                            for (const { id, mc } of partMcs) setMcWrites.push({ id, mcCode: mc.mcCode, hsnCode: mc.hsnCode });
                         }
                     }
                     await recomputeComboParent(parentId);
