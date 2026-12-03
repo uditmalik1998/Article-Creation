@@ -40,7 +40,7 @@ export const TABLE_META: Record<string, { section: SectionKey; table: string; us
   'body-fabric-consumption': { section: 'BODY', table: 'body_fabric_consumption', usedFor: 'Fab cons / width / GSM per major category' },
   'precise-body-article': { section: 'BODY', table: 'precise_body_article_consumption', usedFor: 'Exact consumption — re-upload the Excel to refresh' },
   'raw-articles': { section: 'OTHERS', table: 'raw_articles', usedFor: 'SRM pipeline staging' },
-  'vendor-master': { section: 'OTHERS', table: 'master_vendor_details', usedFor: 'Synced from the DAB vendor master' },
+  'vendor-master': { section: 'OTHERS', table: 'master_vendor_details', usedFor: 'Synced from v2srm vendors (SAP)' },
 };
 
 /** Tables left off the Expense Data cards page (asked 2026-11-23). The

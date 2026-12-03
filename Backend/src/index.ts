@@ -434,17 +434,19 @@ app.use(errorHandler);
     //   console.error('[SRM Recovery] Startup recovery error:', err?.message)
     // );
 
-    // Vendor Master Sync Scheduler — fires once daily at 2:00 AM IST (UTC+5:30).
+    // Vendor Master Sync Scheduler (source: v2srm `vendors` since 2026-12-03) — daily at
+    // 02:00 and 15:00 IST. v2srm loads new SAP vendors around 14:00 IST, so the 15:00 run
+    // makes a vendor created yesterday searchable the same afternoon.
     let lastVendorSyncKey = '';
     setInterval(() => {
       const istNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
       const h = istNow.getUTCHours();
       const m = istNow.getUTCMinutes();
-      if (m === 0 && h === 2) {
-        const key = istNow.toISOString().slice(0, 10); // one run per calendar day
+      if (m === 0 && (h === 2 || h === 15)) {
+        const key = `${istNow.toISOString().slice(0, 10)}-${h}`; // one run per slot per day
         if (key !== lastVendorSyncKey) {
           lastVendorSyncKey = key;
-          console.log('[VendorMaster Cron] Starting scheduled sync at IST 02:00');
+          console.log(`[VendorMaster Cron] Starting scheduled sync at IST ${String(h).padStart(2, '0')}:00`);
           syncVendorMaster()
             .then(r => console.log(`[VendorMaster Cron] Sync complete — upserted:${r.upserted} pages:${r.pages} duration:${r.durationMs}ms`))
             .catch(err => console.error('[VendorMaster Cron] Sync failed:', err?.message));
@@ -453,7 +455,7 @@ app.use(errorHandler);
     }, 60_000);
 
     // Vendor purchasing_blocked from v2srm `vendors` — daily at 06:00 and 12:00 IST (2026-11-24).
-    // Updates master_vendor_details.purchasing_blocked only; the 02:00 DAB sync is unchanged.
+    // Updates master_vendor_details.purchasing_blocked only (the vendor master sync sets it too).
     let lastVendorBlockedKey = '';
     setInterval(() => {
       const istNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000);

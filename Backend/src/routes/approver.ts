@@ -216,6 +216,9 @@ router.get('/gm-sizes-for-majcat/:majCat', h(ApproverController.getGmSizesForMaj
 
 // Reject GM articles — sets approvalStatus to REJECTED in gm_article_data
 router.post('/gm-articles/reject', requireGMApprovalRights, requireArticleType('GM'), h(ApproverController.rejectGmArticles));
+// Revert rejected GM articles back to PENDING — ADMIN only (like FG /revert)
+router.post('/gm-articles/revert', requireAdmin, h(ApproverController.revertGmRejected));
+router.post('/gm-articles/:id/revert', requireAdmin, h(ApproverController.revertGmRejected));
 
 // Submit GM articles to SAP via ZMM_ART_CRT_V3 — synchronous, returns { results: [...] }
 router.post('/gm-articles/submit', requireGMApprovalRights, requireArticleType('GM'), h(ApproverController.submitGmArticles));

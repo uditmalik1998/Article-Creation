@@ -6197,6 +6197,35 @@ export class ApproverController {
         return res.json({ success: true, rejected: result.count });
     };
 
+    // ADMIN only, GM Rejected page: REJECTED → PENDING (back to GM New Articles), like FG revert.
+    // Works for one id (POST /gm-articles/:id/revert) or many ({ ids }). Non-REJECTED ids are skipped.
+    static revertGmRejected = async (req: Request, res: Response) => {
+        const ids: string[] = req.params.id ? [req.params.id] : ((req.body as { ids?: string[] })?.ids ?? []);
+        if (!Array.isArray(ids) || ids.length === 0) {
+            return res.status(400).json({ error: 'No items selected' });
+        }
+        const revertData = {
+            approvalStatus: 'PENDING',
+            sapSyncStatus: 'NOT_SYNCED',
+            sapSyncMessage: null,
+            approvedBy: null,
+            approvedAt: null,
+        };
+        const result = await prisma.gmArticleData.updateMany({
+            where: { id: { in: ids }, approvalStatus: 'REJECTED' },
+            data: revertData,
+        });
+        if (req.params.id && result.count === 0) {
+            return res.status(400).json({ error: 'Only rejected articles can be reverted' });
+        }
+        // Any variants that were rejected too go back with the generic.
+        await prisma.gmVariantArticleData.updateMany({
+            where: { genericArticleId: { in: ids }, approvalStatus: 'REJECTED' },
+            data: revertData,
+        });
+        return res.json({ success: true, count: result.count, skipped: ids.length - result.count });
+    };
+
     static updateGmArticleData = async (req: Request, res: Response) => {
         const { id } = req.params;
         const body = req.body as Record<string, unknown>;
