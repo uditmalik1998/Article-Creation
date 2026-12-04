@@ -41,7 +41,6 @@ import testApiRoutes from './routes/testApi';
 import ksmlRoutes from './routes/ksml';
 import poolBRoutes from './routes/poolB';
 import { syncVendorMaster } from './services/vendorMasterSyncService';
-import { syncVendorPurchasingBlocked } from './services/vendorBlockedSyncService';
 import { syncFlatToSnowflake, isSnowflakeSyncConfigured } from './services/snowflakeFlatSyncService';
 import { runRawArticleExtraction, isExtractionRunning } from './services/rawArticleExtractionService';
 import { runFabricRawDataProcessing, isFabricRawRunning } from './services/fabricRawDataService';
@@ -435,14 +434,14 @@ app.use(errorHandler);
     // );
 
     // Vendor Master Sync Scheduler (source: v2srm `vendors` since 2026-12-03) — daily at
-    // 02:00 and 15:00 IST. v2srm loads new SAP vendors around 14:00 IST, so the 15:00 run
-    // makes a vendor created yesterday searchable the same afternoon.
+    // 11:00 and 15:00 IST (user's choice, 2026-12-04). It also sets purchasing_blocked, so
+    // the separate 06:00 / 12:00 purchasing-blocked cron was removed the same day.
     let lastVendorSyncKey = '';
     setInterval(() => {
       const istNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
       const h = istNow.getUTCHours();
       const m = istNow.getUTCMinutes();
-      if (m === 0 && (h === 2 || h === 15)) {
+      if (m === 0 && (h === 11 || h === 15)) {
         const key = `${istNow.toISOString().slice(0, 10)}-${h}`; // one run per slot per day
         if (key !== lastVendorSyncKey) {
           lastVendorSyncKey = key;
@@ -450,22 +449,6 @@ app.use(errorHandler);
           syncVendorMaster()
             .then(r => console.log(`[VendorMaster Cron] Sync complete — upserted:${r.upserted} pages:${r.pages} duration:${r.durationMs}ms`))
             .catch(err => console.error('[VendorMaster Cron] Sync failed:', err?.message));
-        }
-      }
-    }, 60_000);
-
-    // Vendor purchasing_blocked from v2srm `vendors` — daily at 06:00 and 12:00 IST (2026-11-24).
-    // Updates master_vendor_details.purchasing_blocked only (the vendor master sync sets it too).
-    let lastVendorBlockedKey = '';
-    setInterval(() => {
-      const istNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
-      const h = istNow.getUTCHours();
-      if ((h === 6 || h === 12) && istNow.getUTCMinutes() === 0) {
-        const key = `${istNow.toISOString().slice(0, 10)}-${h}`; // one run per slot per day
-        if (key !== lastVendorBlockedKey) {
-          lastVendorBlockedKey = key;
-          console.log(`[VendorBlocked Cron] Starting scheduled sync at IST ${String(h).padStart(2, '0')}:00`);
-          syncVendorPurchasingBlocked().catch(() => { /* logged in the service */ });
         }
       }
     }, 60_000);

@@ -3264,7 +3264,7 @@ export default function Admin() {
             <div className="flex flex-wrap items-center gap-x-7 gap-y-3">
               <div className="flex min-w-[180px] flex-col">
                 <h2 className="m-0 text-[17px] font-bold">Vendor master sync</h2>
-                <span className="text-[12.5px] text-muted-foreground">Daily at 2:00 AM IST</span>
+                <span className="text-[12.5px] text-muted-foreground">Daily at 11:00 AM and 3:00 PM IST</span>
               </div>
               {vendorStatus ? (
                 <>
@@ -3280,7 +3280,7 @@ export default function Admin() {
                         : 'Never'}
                     </strong>
                   </div>
-                  <div className="flex min-w-0 flex-col" title="v2srm Supabase · public.vendors (from SAP) — 02:00 and 15:00 IST">
+                  <div className="flex min-w-0 flex-col" title="v2srm Supabase · public.vendors (from SAP) — 11:00 and 15:00 IST">
                     <span className="text-[12px] text-muted-foreground">Source</span>
                     <span className="truncate font-mono text-[12.5px]">v2srm vendors</span>
                   </div>

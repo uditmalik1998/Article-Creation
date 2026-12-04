@@ -728,9 +728,9 @@ model MasterVendorDetail {
   mergeVendorCity  String?  @map("merge_vendor_city") @db.VarChar(100)
   mergeVendorRegion String? @map("merge_vendor_region") @db.VarChar(50)
   syncedAt         DateTime @default(now()) @updatedAt @map("synced_at")
-  // From v2srm vendors.purchasing_blocked (2026-11-24); null = not synced yet. Set by both vendor syncs.
+  // From v2srm vendors.purchasing_blocked (2026-11-24); null = not synced yet. Set by the vendor master sync.
   purchasingBlocked          Boolean?  @map("purchasing_blocked")
-  // When the 06:00 / 12:00 v2srm sync last checked this vendor's flag.
+  // When the vendor master sync (11:00 / 15:00 IST) last checked this vendor's flag.
   purchasingBlockedSyncedAt  DateTime? @map("purchasing_blocked_synced_at") @db.Timestamptz(6)
 
   @@index([vendorName])

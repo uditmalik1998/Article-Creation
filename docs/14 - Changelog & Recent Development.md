@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-04 — Vendor master sync at 11:00 + 15:00 IST; purchasing-blocked cron removed
+
+- **New schedule (`index.ts`):** the vendor master sync (v2srm `vendors`) now runs at **11:00 and 15:00 IST**. Before, it ran at 02:00 and 15:00.
+- **Removed:** the separate 06:00 / 12:00 IST purchasing-blocked cron, at the user's request. The vendor master sync already sets `purchasing_blocked` and `purchasing_blocked_synced_at` for every vendor.
+- **`vendorBlockedSyncService.ts`** now keeps only `SRM_SUPABASE_URL`, `srmSupabaseKey()` and `blockedVendorSubmitMessage()`. The Save & Submit block on purchasing-blocked vendors and the hiding of blocked vendors in vendor search both still work.
+- **Admin card:** now reads "Daily at 11:00 AM and 3:00 PM IST".
+- **Side effect:** a vendor that disappears from v2srm keeps its last blocked flag. The removed cron used to reset it to NULL. On 2026-12-03 no vendor of ours was missing from v2srm.
+
 ## 2026-12-03 — Vendor master now syncs from v2srm `vendors` (not the DAB API)
 
 - **Why:** vendor 0000204385 (NAPOLEON INTERNATIONAL) was created in SAP on 02-12-2026 and reached v2srm `vendors` the next day. It never reached the DAB API (`DY_SUPPLIER_MST`), so it was missing from `master_vendor_details` and the vendor search.
@@ -18,6 +26,7 @@
 - **Schedule (`index.ts`):** the sync now runs at **02:00 and 15:00 IST**; before, it ran only at 02:00. v2srm loads new SAP vendors around 14:00 IST, so the 15:00 run picks them up the same day.
 - **Shared helpers:** `SRM_SUPABASE_URL` and the new `srmSupabaseKey()` are exported from `vendorBlockedSyncService.ts` and used by both vendor syncs.
 - **Key needed:** the public anon key now gets **401** on v2srm `vendors`. Production must have **`SRM_SUPABASE_SERVICE_KEY`**, or both this sync and the purchasing-blocked sync fail.
+- 2026-12-04: the card label now reads "Daily at 2:00 AM and 3:00 PM IST" (it still said 2:00 AM only). The first v2srm run, at 02:00 IST on 04-12, synced 10,401 vendors, including 204385.
 - **Admin page wording:** the Vendor master card now shows source "v2srm vendors", and the Sync Now text and the Vendor Master table title no longer say "DAB".
 
 ## 2026-12-02 — GM Rejected page: Revert (ADMIN), same as FG
