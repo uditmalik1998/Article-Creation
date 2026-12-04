@@ -5472,7 +5472,7 @@ export class ApproverController {
             return res.json({ success: true, data: [] });
         }
 
-        // Purchasing-blocked vendors (v2srm flag, synced 06:00/12:00) are never offered —
+        // Purchasing-blocked vendors (v2srm flag, set by the vendor master sync 11:00/15:00 IST) are never offered —
         // FG, Fabric and GM pages all pick vendors from here. NULL = not synced yet → shown.
         const notBlocked = { OR: [{ purchasingBlocked: false }, { purchasingBlocked: null }] };
         const results = await prisma.masterVendorDetail.findMany({

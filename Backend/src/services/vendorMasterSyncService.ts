@@ -139,7 +139,7 @@ export async function syncVendorMaster(): Promise<VendorSyncResult> {
             mergeVendorName:   toStr(row.merge_vendor_name),
             mergeVendorCity:   toStr(row.merge_vendor_city),
             mergeVendorRegion: toStr(row.merge_vendor_region),
-            // null = unknown (same rule as the purchasing-blocked sync)
+            // null = unknown → Save & Submit allowed
             purchasingBlocked: row.purchasing_blocked ?? null,
             purchasingBlockedSyncedAt: row.purchasing_blocked == null ? null : now,
           };
