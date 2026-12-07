@@ -173,7 +173,7 @@ export const getImages = async (req: Request, res: Response): Promise<void> => {
 /**
  * POST /api/admin/weave-wise-mc/images — multipart: majorCategory, weave,
  * mvgr, and one or more "images" files. Each file goes to R2 at
- * <MAJ_CAT>/<WEAVE>-<MVGR>-<MAJ_CAT>/<file>, then into weave_wise_image.
+ * weave-wise-mc/<MAJ_CAT>/<WEAVE>-<MVGR>-<MAJ_CAT>/<file>, then into weave_wise_image.
  */
 export const uploadImages = async (req: Request, res: Response): Promise<void> => {
     try {

@@ -1,7 +1,7 @@
 /**
  * Admin > Expenses > Weave Wise MC.
  * Major category folders -> WEAVE x MVGR-2 folders (<WEAVE>-<MVGR>-<MAJ_CAT>)
- * -> images. Images live in R2 bucket weave-wise-mc under the same path.
+ * -> images. Images live in the app's R2 bucket under weave-wise-mc/<same path>.
  * Masters come from WEAVE WISE REPORT.xlsx (sheets MAJ CAT MASTER, WEAVE01, MVGR02).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';

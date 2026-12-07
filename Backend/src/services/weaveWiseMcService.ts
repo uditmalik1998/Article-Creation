@@ -7,8 +7,8 @@
  * report's FOLDER NAME column, e.g. INT-PRT_ABST-M_TEES_HS).
  *
  * Folders are not stored: they are the cross product of the masters. Only the
- * images are, in R2 (bucket weave-wise-mc, key <MAJ_CAT>/<folder>/<file>) and
- * indexed in weave_wise_image. See prisma/migrations/20261207_create_weave_wise_mc.sql.
+ * images are, in the app's R2 bucket (articlecreation) under the folder
+ * weave-wise-mc/<MAJ_CAT>/<folder>/<file>, and indexed in weave_wise_image. See prisma/migrations/20261207_create_weave_wise_mc.sql.
  */
 import { Prisma } from '../generated/prisma';
 import { prismaClient as prisma } from '../utils/prisma';
@@ -83,10 +83,13 @@ export function safeFileName(original: string): string {
     return ext ? `${base}.${ext}` : base;
 }
 
-/** R2 key: <MAJ_CAT>/<WEAVE>-<MVGR>-<MAJ_CAT>/<yyyymmddHHMMSS>-<id>-<file>. */
+/** Top folder of every Weave Wise image in the app's R2 bucket. */
+export const WEAVE_WISE_R2_PREFIX = 'weave-wise-mc';
+
+/** R2 key: weave-wise-mc/<MAJ_CAT>/<WEAVE>-<MVGR>-<MAJ_CAT>/<yyyymmddHHMMSS>-<id>-<file>. */
 export function imageKey(majorCategory: string, weave: string, mvgr: string, originalName: string, id: string, at = new Date()): string {
     const stamp = at.toISOString().replace(/[-:T]/g, '').slice(0, 14);
-    return `${majorCategory}/${folderName(weave, mvgr, majorCategory)}/${stamp}-${id}-${safeFileName(originalName)}`;
+    return `${WEAVE_WISE_R2_PREFIX}/${majorCategory}/${folderName(weave, mvgr, majorCategory)}/${stamp}-${id}-${safeFileName(originalName)}`;
 }
 
 /** True when the error is "table does not exist" (migration not applied yet). */

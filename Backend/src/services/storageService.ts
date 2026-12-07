@@ -59,8 +59,6 @@ export class StorageService {
     private modelImagesS3Client: S3Client;
     private modelImagesBucket: string;
     private modelImagesPublicUrlBase: string | undefined;
-    private weaveWiseS3Client: S3Client;
-    private weaveWiseBucket: string;
 
     private normalizeEnv(value?: string | null): string | undefined {
         const v = String(value || '').trim();
@@ -149,22 +147,6 @@ export class StorageService {
             credentials: {
                 accessKeyId: modelAccessKeyId || '',
                 secretAccessKey: modelSecretAccessKey || '',
-            },
-        });
-
-        // Weave Wise MC reference photos (Admin > Expenses > Weave Wise MC).
-        // Own bucket; same R2 account and keys unless WEAVE_WISE_R2_* are set.
-        this.weaveWiseBucket = this.normalizeEnv(process.env.WEAVE_WISE_R2_BUCKET_NAME) || 'weave-wise-mc';
-        this.weaveWiseS3Client = new S3Client({
-            region: 'auto',
-            endpoint: `https://${this.normalizeAccountId(process.env.WEAVE_WISE_R2_ACCOUNT_ID) || accountId}.r2.cloudflarestorage.com`,
-            forcePathStyle: true,
-            requestChecksumCalculation: 'WHEN_REQUIRED',
-            responseChecksumValidation: 'WHEN_REQUIRED',
-            requestHandler: s3RequestHandler,
-            credentials: {
-                accessKeyId: this.normalizeEnv(process.env.WEAVE_WISE_R2_ACCESS_KEY_ID) || accessKeyId || '',
-                secretAccessKey: this.normalizeEnv(process.env.WEAVE_WISE_R2_SECRET_ACCESS_KEY) || secretAccessKey || '',
             },
         });
     }
@@ -910,11 +892,11 @@ export class StorageService {
         return getSignedUrl(this.s3Client, new GetObjectCommand({ Bucket: this.bucket, Key: key }), { expiresIn: 604800 });
     }
 
-    // ─── Weave Wise MC bucket ────────────────────────────────────────────────
+    // ─── Weave Wise MC (primary bucket, keys under weave-wise-mc/) ─────────────
 
     async putWeaveWiseImage(key: string, buffer: Buffer, mimeType: string): Promise<void> {
-        await this.weaveWiseS3Client.send(new PutObjectCommand({
-            Bucket: this.weaveWiseBucket,
+        await this.s3Client.send(new PutObjectCommand({
+            Bucket: this.bucket,
             Key: key,
             Body: buffer,
             ContentType: mimeType,
@@ -923,12 +905,12 @@ export class StorageService {
 
     /** A signed GET URL for one image (private bucket). */
     async weaveWiseImageUrl(key: string, expiresIn = 3600): Promise<string> {
-        return getSignedUrl(this.weaveWiseS3Client, new GetObjectCommand({ Bucket: this.weaveWiseBucket, Key: key }), { expiresIn });
+        return getSignedUrl(this.s3Client, new GetObjectCommand({ Bucket: this.bucket, Key: key }), { expiresIn });
     }
 
     async deleteWeaveWiseImage(key: string): Promise<void> {
-        await this.weaveWiseS3Client.send(new DeleteObjectsCommand({
-            Bucket: this.weaveWiseBucket,
+        await this.s3Client.send(new DeleteObjectsCommand({
+            Bucket: this.bucket,
             Delete: { Objects: [{ Key: key }], Quiet: true },
         }));
     }

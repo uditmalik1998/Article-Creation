@@ -51,10 +51,10 @@ test('parseMasterLists rejects a code that would break the folder path', () => {
     assert.match(r.errors[0], /M_TEES\/HS/);
 });
 
-test('folderName and imageKey follow <MAJ_CAT>/<WEAVE>-<MVGR>-<MAJ_CAT>/<file>', () => {
+test('folderName and imageKey follow weave-wise-mc/<MAJ_CAT>/<WEAVE>-<MVGR>-<MAJ_CAT>/<file>', () => {
     assert.equal(folderName('INT', 'PRT_ABST', 'M_TEES_HS'), 'INT-PRT_ABST-M_TEES_HS');
     const key = imageKey('M_TEES_HS', 'INT', 'PRT_ABST', 'front view.JPG', 'ab12cd34', new Date('2026-12-07T10:00:00Z'));
-    assert.equal(key, 'M_TEES_HS/INT-PRT_ABST-M_TEES_HS/20261207100000-ab12cd34-front_view.jpg');
+    assert.equal(key, 'weave-wise-mc/M_TEES_HS/INT-PRT_ABST-M_TEES_HS/20261207100000-ab12cd34-front_view.jpg');
 });
 
 test('safeFileName keeps a readable name and drops path parts and odd characters', () => {

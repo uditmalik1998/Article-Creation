@@ -3,8 +3,8 @@
 -- Source: "WEAVE WISE REPORT.xlsx" (sheets MAJ CAT MASTER, WEAVE01, MVGR02).
 -- Admin > Expenses > Weave Wise MC shows a folder per major category; inside it,
 -- one folder per WEAVE x MVGR-2 combination, named <WEAVE>-<MVGR>-<MAJ_CAT>
--- (e.g. INT-PRT_ABST-M_TEES_HS). Images go to the R2 bucket weave-wise-mc at
--- <MAJ_CAT>/<WEAVE>-<MVGR>-<MAJ_CAT>/<file>; this table indexes them.
+-- (e.g. INT-PRT_ABST-M_TEES_HS). Images go to the app's R2 bucket (articlecreation)
+-- at weave-wise-mc/<MAJ_CAT>/<WEAVE>-<MVGR>-<MAJ_CAT>/<file>; this table indexes them.
 --
 -- Apply to the MDM project (hgdftqswlvkspzjtlrll) before deploying the code.
 
@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS public.weave_wise_image (
   weave           VARCHAR(100) NOT NULL,
   mvgr            VARCHAR(100) NOT NULL,
   folder_name     VARCHAR(310) NOT NULL,      -- <WEAVE>-<MVGR>-<MAJ_CAT>
-  r2_key          TEXT         NOT NULL,      -- <MAJ_CAT>/<folder_name>/<file>
+  r2_key          TEXT         NOT NULL,      -- weave-wise-mc/<MAJ_CAT>/<folder_name>/<file>
   file_name       TEXT         NOT NULL,      -- name as uploaded
   mime_type       VARCHAR(100),
   size_bytes      INTEGER,
