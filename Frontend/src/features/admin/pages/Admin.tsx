@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { JumpNav, MasterDataCard, MasterGroup, PipelineRow, SectionHeading, SLATE_PRIMARY_BTN } from '../components/DashboardParts';
 import { useNavigate } from 'react-router-dom';
+import { WeaveWiseMcSection } from '../components/WeaveWiseMcSection';
 import dayjs, { type Dayjs } from 'dayjs';
 import {
   CheckCircle2,
@@ -2994,6 +2995,7 @@ export default function Admin() {
             { id: 'snowflake', label: 'Snowflake sync' },
             { id: 'masters', label: 'Master data', count: MASTER_DATA_COUNT },
             { id: 'analytics', label: 'Analytics' },
+            { id: 'weave-wise-mc', label: 'Weave Wise MC' },
           ]}
         />
         <div className="flex flex-wrap gap-2">
@@ -5826,6 +5828,8 @@ export default function Admin() {
         </Card>
 
         </section>
+
+        <WeaveWiseMcSection />
           </div>
         </div>
       </Spinner>

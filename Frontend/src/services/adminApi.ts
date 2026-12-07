@@ -1281,3 +1281,106 @@ export async function downloadFgFabricMapping(search: string): Promise<Blob> {
   const res = await expenseApi.get(`/fg-fabric-mapping/export?${q.toString()}`, { responseType: 'blob', timeout: 5 * 60 * 1000 });
   return res.data as Blob;
 }
+
+// ═══════════════════════════════════════════════════════
+// WEAVE WISE MC — photos per major category x weave x MVGR-2 (ADMIN)
+// ═══════════════════════════════════════════════════════
+
+export interface WeaveWiseStatus {
+  majorCategories: number;
+  weaves: number;
+  mvgrs: number;
+  images: number;
+  foldersWithImages: number;
+}
+
+export interface WeaveWiseMajorCategory {
+  code: string;
+  images: number;
+  folders: number;
+}
+
+export interface WeaveWiseFolder {
+  weave: string;
+  mvgr: string;
+  folderName: string;
+  images: number;
+}
+
+export interface WeaveWiseImage {
+  id: number;
+  majorCategory: string;
+  weave: string;
+  mvgr: string;
+  folderName: string;
+  r2Key: string;
+  fileName: string;
+  mimeType: string | null;
+  sizeBytes: number | null;
+  uploadedBy: string | null;
+  createdAt: string;
+  url: string;
+}
+
+export const getWeaveWiseStatus = async (): Promise<WeaveWiseStatus> => {
+  const response = await adminApi.get('/weave-wise-mc/status');
+  return response.data.data;
+};
+
+export const getWeaveWiseMasters = async (): Promise<{ MAJ_CAT: string[]; WEAVE: string[]; MVGR: string[] }> => {
+  const response = await adminApi.get('/weave-wise-mc/masters');
+  return response.data.data;
+};
+
+export const uploadWeaveWiseMasters = async (file: File): Promise<{ message: string }> => {
+  const form = new FormData();
+  form.append('file', file);
+  const response = await adminApi.post('/weave-wise-mc/masters/upload', form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return response.data;
+};
+
+export const getWeaveWiseMajorCategories = async (): Promise<WeaveWiseMajorCategory[]> => {
+  const response = await adminApi.get('/weave-wise-mc/major-categories');
+  return response.data.data;
+};
+
+export const getWeaveWiseFolders = async (params: {
+  majorCategory: string;
+  search?: string;
+  weave?: string;
+  mvgr?: string;
+  withImages?: boolean;
+  page?: number;
+  pageSize?: number;
+}): Promise<{ total: number; folders: WeaveWiseFolder[]; page: number; pageSize: number }> => {
+  const response = await adminApi.get('/weave-wise-mc/folders', {
+    params: { ...params, withImages: params.withImages ? '1' : undefined },
+  });
+  return response.data.data;
+};
+
+export const getWeaveWiseImages = async (majorCategory: string, weave: string, mvgr: string): Promise<WeaveWiseImage[]> => {
+  const response = await adminApi.get('/weave-wise-mc/images', { params: { majorCategory, weave, mvgr } });
+  return response.data.data;
+};
+
+export const uploadWeaveWiseImages = async (
+  folder: { majorCategory: string; weave: string; mvgr: string },
+  files: File[],
+): Promise<{ uploaded: WeaveWiseImage[]; failed: { fileName: string; error: string }[] }> => {
+  const form = new FormData();
+  form.append('majorCategory', folder.majorCategory);
+  form.append('weave', folder.weave);
+  form.append('mvgr', folder.mvgr);
+  for (const f of files) form.append('images', f);
+  const response = await adminApi.post('/weave-wise-mc/images', form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return response.data.data;
+};
+
+export const deleteWeaveWiseImage = async (id: number): Promise<void> => {
+  await adminApi.delete(`/weave-wise-mc/images/${id}`);
+};

@@ -6,6 +6,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import * as adminController from '../controllers/adminController';
 import * as expenseAccessController from '../controllers/expenseAccessController';
 import * as setMcMasterController from '../controllers/setMcMasterController';
+import * as weaveWiseMcController from '../controllers/weaveWiseMcController';
 import * as gmSizeMasterController from '../controllers/gmSizeMasterController';
 import * as expenseAuditLogController from '../controllers/expenseAuditLogController';
 import { hierarchyService } from '../services/hierarchyService';
@@ -199,6 +200,27 @@ router.get('/set-mc-master/status', h(setMcMasterController.getSetMcMasterStatus
 router.get('/set-mc-master/template', h(setMcMasterController.downloadSetMcMasterTemplate));
 router.get('/set-mc-master/download', h(setMcMasterController.downloadSetMcMasterData));
 router.post('/set-mc-master/upload', excelUpload.single('file'), h(setMcMasterController.uploadSetMcMaster));
+
+// ═══════════════════════════════════════════════════════
+// WEAVE WISE MC (ADMIN) — reference photos per major category x weave x MVGR-2
+// ═══════════════════════════════════════════════════════
+// Up to 10 images (20 MB each) per request; the page sends big selections 5 at a time.
+const weaveWiseImageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 20 * 1024 * 1024, files: 10 },
+  fileFilter: (_req, file, cb) => {
+    if (file.mimetype.startsWith('image/')) cb(null, true);
+    else cb(new Error(`Only image files are allowed (${file.originalname} is ${file.mimetype}).`));
+  },
+});
+router.get('/weave-wise-mc/status', h(weaveWiseMcController.getStatus));
+router.get('/weave-wise-mc/masters', h(weaveWiseMcController.getMasters));
+router.post('/weave-wise-mc/masters/upload', excelUpload.single('file'), h(weaveWiseMcController.uploadMasters));
+router.get('/weave-wise-mc/major-categories', h(weaveWiseMcController.getMajorCategories));
+router.get('/weave-wise-mc/folders', h(weaveWiseMcController.getFolders));
+router.get('/weave-wise-mc/images', h(weaveWiseMcController.getImages));
+router.post('/weave-wise-mc/images', weaveWiseImageUpload.array('images', 10), h(weaveWiseMcController.uploadImages));
+router.delete('/weave-wise-mc/images/:id', h(weaveWiseMcController.deleteImage));
 
 router.get('/gm-size-master/status',   h(gmSizeMasterController.getGmSizeMasterStatus));
 router.get('/gm-size-master/template', h(gmSizeMasterController.downloadGmSizeMasterTemplate));
