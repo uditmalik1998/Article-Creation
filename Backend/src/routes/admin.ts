@@ -217,7 +217,7 @@ router.get('/weave-wise-mc/status', h(weaveWiseMcController.getStatus));
 router.get('/weave-wise-mc/masters', h(weaveWiseMcController.getMasters));
 router.post('/weave-wise-mc/masters/upload', excelUpload.single('file'), h(weaveWiseMcController.uploadMasters));
 router.get('/weave-wise-mc/major-categories', h(weaveWiseMcController.getMajorCategories));
-router.get('/weave-wise-mc/folders', h(weaveWiseMcController.getFolders));
+router.get('/weave-wise-mc/folder-counts', h(weaveWiseMcController.getFolderCounts));
 router.get('/weave-wise-mc/images', h(weaveWiseMcController.getImages));
 router.post('/weave-wise-mc/images', weaveWiseImageUpload.array('images', 10), h(weaveWiseMcController.uploadImages));
 router.delete('/weave-wise-mc/images/:id', h(weaveWiseMcController.deleteImage));

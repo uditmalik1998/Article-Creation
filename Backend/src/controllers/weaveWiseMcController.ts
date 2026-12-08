@@ -15,7 +15,7 @@ import {
     readMasters,
     readStatus,
     listMajorCategories,
-    listFolders,
+    folderCounts,
     isKnownFolder,
     listImages,
     getImage,
@@ -129,27 +129,17 @@ export const getMajorCategories = async (_req: Request, res: Response): Promise<
     }
 };
 
-/** GET /api/admin/weave-wise-mc/folders?majorCategory=&search=&weave=&mvgr=&withImages=1&page=1&pageSize=120 */
-export const getFolders = async (req: Request, res: Response): Promise<void> => {
+/** GET /api/admin/weave-wise-mc/folder-counts?majorCategory= — photos per weave x MVGR folder. */
+export const getFolderCounts = async (req: Request, res: Response): Promise<void> => {
     try {
         const majorCategory = normalizeCode(req.query.majorCategory);
         if (!majorCategory) {
             res.status(400).json({ success: false, error: 'majorCategory is required.' });
             return;
         }
-        const pageSize = Math.min(Math.max(parseInt(str(req.query.pageSize), 10) || 120, 1), 500);
-        const page = Math.max(parseInt(str(req.query.page), 10) || 1, 1);
-        const result = await listFolders(majorCategory, {
-            search: str(req.query.search).trim() || undefined,
-            weave: normalizeCode(req.query.weave) || undefined,
-            mvgr: normalizeCode(req.query.mvgr) || undefined,
-            withImages: req.query.withImages === '1' || req.query.withImages === 'true',
-            offset: (page - 1) * pageSize,
-            limit: pageSize,
-        });
-        res.json({ success: true, data: { ...result, page, pageSize } });
+        res.json({ success: true, data: await folderCounts(majorCategory) });
     } catch (error: any) {
-        fail(res, 'Folders', error);
+        fail(res, 'Folder counts', error);
     }
 };
 

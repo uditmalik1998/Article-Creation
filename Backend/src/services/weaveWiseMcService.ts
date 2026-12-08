@@ -152,53 +152,14 @@ export async function listMajorCategories(): Promise<{ code: string; images: num
     return rows.map((r) => ({ code: r.code, images: Number(r.images ?? 0), folders: Number(r.folders ?? 0) }));
 }
 
-export type FolderQuery = {
-    search?: string;
-    weave?: string;
-    mvgr?: string;
-    withImages?: boolean;
-    offset: number;
-    limit: number;
-};
-
-/**
- * One page of a major category's WEAVE x MVGR folders. Folders that have
- * images come first, then the sheet order of weave and MVGR.
- */
-export async function listFolders(majorCategory: string, q: FolderQuery): Promise<{
-    total: number;
-    folders: { weave: string; mvgr: string; folderName: string; images: number }[];
-}> {
-    const where: Prisma.Sql[] = [Prisma.sql`w.kind = 'WEAVE'`, Prisma.sql`v.kind = 'MVGR'`];
-    if (q.weave) where.push(Prisma.sql`w.code = ${q.weave}`);
-    if (q.mvgr) where.push(Prisma.sql`v.code = ${q.mvgr}`);
-    if (q.withImages) where.push(Prisma.sql`c.n IS NOT NULL`);
-    if (q.search) {
-        const like = `%${q.search.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
-        where.push(Prisma.sql`(w.code || '-' || v.code || '-' || ${majorCategory}) ILIKE ${like}`);
-    }
-    const rows = await prisma.$queryRaw<{ weave: string; mvgr: string; n: bigint | null; total: bigint }[]>`
-        SELECT w.code AS weave, v.code AS mvgr, c.n, COUNT(*) OVER () AS total
-        FROM public.weave_wise_master w
-        CROSS JOIN public.weave_wise_master v
-        LEFT JOIN (
-            SELECT weave, mvgr, COUNT(*) AS n
-            FROM public.weave_wise_image
-            WHERE major_category = ${majorCategory}
-            GROUP BY weave, mvgr
-        ) c ON c.weave = w.code AND c.mvgr = v.code
-        WHERE ${Prisma.join(where, ' AND ')}
-        ORDER BY (c.n IS NULL), w.sort_order, v.sort_order
-        OFFSET ${q.offset} LIMIT ${q.limit}`;
-    return {
-        total: Number(rows[0]?.total ?? 0),
-        folders: rows.map((r) => ({
-            weave: r.weave,
-            mvgr: r.mvgr,
-            folderName: folderName(r.weave, r.mvgr, majorCategory),
-            images: Number(r.n ?? 0),
-        })),
-    };
+/** Photo count of every WEAVE x MVGR folder of one major category that has photos. */
+export async function folderCounts(majorCategory: string): Promise<{ weave: string; mvgr: string; images: number }[]> {
+    const rows = await prisma.$queryRaw<{ weave: string; mvgr: string; n: bigint }[]>`
+        SELECT weave, mvgr, COUNT(*) AS n
+        FROM public.weave_wise_image
+        WHERE major_category = ${majorCategory}
+        GROUP BY weave, mvgr`;
+    return rows.map((r) => ({ weave: r.weave, mvgr: r.mvgr, images: Number(r.n) }));
 }
 
 /** True when all three codes are in the masters. */

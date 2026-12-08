@@ -1300,13 +1300,6 @@ export interface WeaveWiseMajorCategory {
   folders: number;
 }
 
-export interface WeaveWiseFolder {
-  weave: string;
-  mvgr: string;
-  folderName: string;
-  images: number;
-}
-
 export interface WeaveWiseImage {
   id: number;
   majorCategory: string;
@@ -1346,18 +1339,8 @@ export const getWeaveWiseMajorCategories = async (): Promise<WeaveWiseMajorCateg
   return response.data.data;
 };
 
-export const getWeaveWiseFolders = async (params: {
-  majorCategory: string;
-  search?: string;
-  weave?: string;
-  mvgr?: string;
-  withImages?: boolean;
-  page?: number;
-  pageSize?: number;
-}): Promise<{ total: number; folders: WeaveWiseFolder[]; page: number; pageSize: number }> => {
-  const response = await adminApi.get('/weave-wise-mc/folders', {
-    params: { ...params, withImages: params.withImages ? '1' : undefined },
-  });
+export const getWeaveWiseFolderCounts = async (majorCategory: string): Promise<{ weave: string; mvgr: string; images: number }[]> => {
+  const response = await adminApi.get('/weave-wise-mc/folder-counts', { params: { majorCategory } });
   return response.data.data;
 };
 
