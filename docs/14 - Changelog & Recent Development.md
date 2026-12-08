@@ -5,6 +5,51 @@
 
 ---
 
+## 2026-12-08 — Fabric variants: NET_PRICE = MRP = rate
+
+- Cause: Add Color saved fabric variants with `mrp` = parent rate but `rate` NULL, so `ZMM_VAR_ART_CRT_V8` got an empty NET_PRICE → SAP info record net price 0.00 (e.g. 2111084778001).
+- `zmmFabArtCreationService.submitFabricVariants`: one price (variant rate → variant mrp → parent rate) is sent as both NET_PRICE and MRP_TYPE, and saved back to the variant's `rate` only.
+- `ApproverController` Add Color (fabric): new variants get `rate` = parent rate; `mrp` stays empty in the DB from now on (still sent to SAP as MRP_TYPE).
+- Data: `fabric_variants_article_data` backfilled `rate = mrp` for all 60 rows (all had rate NULL). Variants already in SAP keep net price 0 there until fixed in SAP.
+
+## 2026-12-08 — Fabric article create: rate also sent as MRP_CHAR_VAL
+
+- `zmmFabArtCreationService.buildImData` now fills `MRP_CHAR_VAL` with the row's `rate` (was blank) in the `ZMM_FAB_ART_CREATION_RFC` call. Rate keeps going where it went before.
+- This is the shared create function, so the Fabric New page submit and FG "Create Fabric Article" (button hidden) both send it. Backend-only change.
+
+## 2026-12-08 — GM articles: MRP markdown must be 15–50% (like FG)
+
+- `GMArticleList.tsx` BOM card: a typed MRP is refused when the markdown ((MRP − rate) ÷ MRP) is below 15% or above 50%. The error names the allowed range for the current rate and the box goes back to the old value.
+- The allowed range (₹min – ₹max) shows in small grey text under the MRP box whenever a rate is set.
+- Rate → MRP auto-fill is unchanged (rate × 1.3 = 23.1% markdown, inside the range). No snap to 25 (FG-only).
+- Applies on New and Created (Modify) pages; frontend only.
+
+## 2026-12-08 — GM Created page: Modify works (like FG)
+
+- **What was broken:** the GM Modify handler was an old copy of FG's. It sent FG characteristics (M_COLLAR_TYPE …) to SAP and saved through the FG endpoints (`/approver/items/:id/...`), which can't find GM ids.
+- **What can be edited now** (the user's choice):
+  - All GM_* attributes, Fashion type and BUYING_TYPE.
+  - COST/RATE and MRP, for ADMIN / APPROVER / GM_APPROVER. Segment follows them, as on the New page.
+  - Vendor, division, sub-division, major category and design number stay locked.
+- **SAP (`Z_ART_PATCH_RFC_V69`, only changed values):**
+  - GM_* go under their own name.
+  - Fashion type goes as FASHGRD, rate as NORMT, MRP as FREE_CHAR (SAP also rewrites VK12 for the generic and its variants), segment as PLGTP.
+  - BUYING_TYPE and the article description are DB only. V69 has no description (MAKTX) key, and an unknown key makes V69 reject the whole change. **Pending: the ABAP team adds MAKTX to V69.**
+- **New backend routes:**
+  - `POST /gm-articles/:id/validate-modify` checks:
+    - price rights;
+    - segment E/V/P/SP;
+    - no change still waiting for SAP;
+    - GRC lock (SAP EKBE, fail closed) when rate/MRP change;
+    - values in `gm_major_category_grid_values`.
+  - `POST /gm-articles/:id/modify` saves the DB and copies rate/MRP to `gm_variants_article_data`.
+  - `POST /gm-articles/:id/modify-pending` and `GET /gm-articles/:id/modify-pending`.
+  - `GET /gm-articles/:id/grc`.
+  - All write routes use the new middleware `requireGMModifyRights`: the FG modify roles plus GM_APPROVER and GM_CREATOR.
+- **Timeout (524):** parked in `fg_modify_pending` with `changes._articleType = 'GM'`. The existing worker confirms the change from SAP, then calls `modifyGmArticle`. The page shows the same banner and notification as FG. No DB change needed.
+- **Card (`GMArticleList`):** cost and MRP unlock for the price roles. A GRC hit (v2srm) greys them out and shows a slate "GRC lock" note in the BOM card.
+- **Deploy:** backend first, then frontend.
+
 ## 2026-12-04 — Vendor master sync at 11:00 + 15:00 IST; purchasing-blocked cron removed
 
 - **New schedule (`index.ts`):** the vendor master sync (v2srm `vendors`) now runs at **11:00 and 15:00 IST**. Before, it ran at 02:00 and 15:00.

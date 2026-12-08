@@ -36,7 +36,7 @@ function buildImData(
         HSN_CODE:            str(meta.hsnCode),
         VENDOR:              padVendor(row.vendorCode),
         VENDOR_ARTICLE:      str(row.fabricArticleNumber),
-        MRP_CHAR_VAL:        '',
+        MRP_CHAR_VAL:        str(row.rate), // rate also goes to the MRP characteristic (2026-12-08)
         SEASON:              '',
         YEAR:                '',
         ZUOM:                'KG',
@@ -114,6 +114,10 @@ export async function submitFabricVariants(
     const vendor = str(parentRow.vendorCode).replace(/\D/g, '').padStart(10, '0');
 
     for (const variant of variants) {
+        // Fabric: NET_PRICE and MRP_TYPE are the same value — the variant's rate, else its MRP,
+        // else the parent's rate (variants used to be saved with rate NULL → SAP net price 0).
+        // In the DB only `rate` is kept; `mrp` stays empty for fabric variants (2026-12-08).
+        const price = str(variant.rate) || str(variant.mrp) || str(parentRow.rate);
         const imData = {
             GENERIC_ARTICLE: sapArticleNumber,
             VAR1CHAR1:       'V2_COLOR',
@@ -121,8 +125,8 @@ export async function submitFabricVariants(
             VAR1CHAR2:       'V2_SIZE',
             VAR1VAL2:        'A',
             VENDOR:          vendor,
-            NET_PRICE:       str(variant.rate),
-            MRP_TYPE:        str(variant.mrp),
+            NET_PRICE:       price,
+            MRP_TYPE:        price,
             FROM_DATE:       fromDate,
             VARIANT_ARTICLE: '',
             SITE:            SAP_SITE,
@@ -169,6 +173,8 @@ export async function submitFabricVariants(
                     variantArticleNumber:ok ? sapArt   : null,
                     approvedAt:          ok ? new Date() : undefined,
                     genericArticleNumber:sapArticleNumber,
+                    // Save the price that was sent, so the row shows what SAP got.
+                    ...(price ? { rate: Number(price) } : {}),
                 },
             });
         } catch (err: any) {

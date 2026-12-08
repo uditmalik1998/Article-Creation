@@ -3861,8 +3861,11 @@ export class ApproverController {
                 status(c: number) { out.code = c; return this; },
                 json(b: any) { out.body = b; return this; },
             };
-            const fakeReq: any = { params: { id: row.flatId }, body: { changes: row.changes, skipSap: true }, user: row.createdByUser ?? undefined };
-            await ApproverController.modifyItem(fakeReq, fakeRes);
+            // GM rows (2026-12-08) carry _articleType 'GM' in changes → save to gm_article_data.
+            const { _articleType, ...rowChanges } = (row.changes ?? {}) as Record<string, unknown>;
+            const fakeReq: any = { params: { id: row.flatId }, body: { changes: rowChanges, skipSap: true }, user: row.createdByUser ?? undefined };
+            if (_articleType === 'GM') await ApproverController.modifyGmArticle(fakeReq, fakeRes);
+            else await ApproverController.modifyItem(fakeReq, fakeRes);
             const ok = out.code < 300;
             await prisma.fgModifyPending.update({
                 where: { id: row.id },
@@ -6264,6 +6267,194 @@ export class ApproverController {
         return res.json(ApproverController.gmArticleDataRowToItem(row));
     };
 
+    // ── GM Created page "Modify" (2026-12-08) ────────────────────────────────
+    // Same flow as FG: the page validates here, patches SAP with Z_ART_PATCH_RFC_V69
+    // (GM_* characteristics, FASHGRD, NORMT = rate, FREE_CHAR = MRP + VK12, PLGTP =
+    // segment), then saves the DB with /gm-articles/:id/modify. A 524 is parked in
+    // fg_modify_pending (changes carry _articleType 'GM') and confirmed from SAP later.
+    // Vendor, division, sub-division, major category, design number stay locked.
+    private static readonly GM_PRICE_ROLES = ['ADMIN', 'APPROVER', 'GM_APPROVER'];
+
+    /** Client keys a GM Modify may save. Price keys need GM_PRICE_ROLES. */
+    private static gmModifyKey(clientKey: string): boolean {
+        if (/^GM_[A-Z0-9_]+$/.test(clientKey)) return !!ApproverController.GM_ARTICLE_UPDATE_FIELDS[clientKey];
+        return ['articleFashionType', 'buyingType', 'rate', 'mrp', 'segment', 'fabricArticleDescription', 'gmArticleDescription'].includes(clientKey);
+    }
+
+    /** Shared checks for validate + save. Returns { code, body } to send, or null when fine. */
+    private static async gmModifyBlock(
+        existing: any, changes: Record<string, unknown>, role: string, opts: { grc: boolean },
+    ): Promise<{ code: number; body: any } | null> {
+        if (existing.approvalStatus !== 'APPROVED' || !existing.gmArticleNumber) {
+            return { code: 400, body: { error: 'Only created (approved) GM articles with an article number can be modified.' } };
+        }
+        const priceKeys = ['rate', 'mrp', 'segment'].filter((f) => changes[f] !== undefined);
+        if (priceKeys.length > 0 && !ApproverController.GM_PRICE_ROLES.includes(role)) {
+            return { code: 403, body: { error: 'Only an admin, approver or GM approver can change RATE / MRP / SEGMENT of a created GM article.' } };
+        }
+        if (changes.segment !== undefined && changes.segment !== null && String(changes.segment).trim() !== ''
+            && !['E', 'V', 'P', 'SP'].includes(String(changes.segment).trim())) {
+            return { code: 400, body: { error: 'SEGMENT must be E, V, P or SP.' } };
+        }
+        for (const f of ['rate', 'mrp']) {
+            if (changes[f] === undefined) continue;
+            const n = parseNumericValue(changes[f]);
+            if (n == null || !(Number(n) > 0)) {
+                return { code: 400, body: { error: `${f === 'rate' ? 'COST / RATE' : 'MRP'} must be a number greater than 0.` } };
+            }
+        }
+        const waiting = await prisma.fgModifyPending.findFirst({ where: { flatId: existing.id, status: 'PENDING' } });
+        if (waiting) {
+            const at = new Date(waiting.createdAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
+            return { code: 409, body: { error: `SAP is still processing an earlier change to this article (sent at ${at}). Wait until it is confirmed — up to 30 minutes.` } };
+        }
+        // GRC lock: no RATE / MRP change once goods are received (generic or a variant).
+        // SAP EKBE is read right before the page calls the RFC; fail closed.
+        if (opts.grc) {
+            const num = (v: unknown) => { const n = Number(String(v ?? '').replace(/,/g, '')); return Number.isFinite(n) ? n : NaN; };
+            const priceChanged = ['rate', 'mrp'].some((f) => changes[f] !== undefined && num(changes[f]) !== num(existing[f]));
+            if (priceChanged) {
+                try {
+                    const hit = await grcFromSap(String(existing.gmArticleNumber));
+                    if (hit) return { code: 409, body: { error: grcLockMessage(hit, String(existing.gmArticleNumber)), grcLocked: true } };
+                } catch (err: any) {
+                    console.error(`[GRC] SAP check failed for GM ${existing.gmArticleNumber}:`, err?.message);
+                    return { code: 409, body: { error: 'Could not check goods receipt (GRC) in SAP right now, so RATE / MRP cannot be changed. Try again in a minute.' } };
+                }
+            }
+        }
+        return null;
+    }
+
+    /** POST /approver/gm-articles/:id/validate-modify — run before the page calls SAP. */
+    static validateGmModify = async (req: Request, res: Response) => {
+        const changes = req.body?.changes;
+        if (!changes || typeof changes !== 'object' || Array.isArray(changes)) {
+            return res.status(400).json({ error: 'changes object is required' });
+        }
+        const existing = await prisma.gmArticleData.findUnique({ where: { id: req.params.id } });
+        if (!existing) return res.status(404).json({ error: 'Item not found' });
+        const block = await ApproverController.gmModifyBlock(existing, changes, String(req.user?.role || ''), { grc: true });
+        if (block) return res.status(block.code).json(block.body);
+
+        // GM grid: a value typed for a family that has grid values must be one of them.
+        const majCat = String(existing.majorCategory ?? '').trim();
+        const attrChanges = Object.entries(changes as Record<string, unknown>)
+            .filter(([k, v]) => /^GM_/.test(k) && v != null && String(v).trim() !== '');
+        if (majCat && attrChanges.length > 0) {
+            const rows = await prisma.$queryRaw<{ family_code: string; grid_val: string | null }[]>`
+                SELECT family_code, grid_val FROM public.gm_major_category_grid_values
+                WHERE UPPER(TRIM(maj_cat_nm)) = UPPER(${majCat}) AND COALESCE(status, 'ACT') = 'ACT'`;
+            const allowed = new Map<string, Set<string>>();
+            for (const r of rows) {
+                const v = String(r.grid_val ?? '').trim().toUpperCase();
+                if (!v) continue;
+                if (!allowed.has(r.family_code)) allowed.set(r.family_code, new Set());
+                allowed.get(r.family_code)!.add(v);
+            }
+            const details = attrChanges
+                .filter(([k, v]) => allowed.has(k) && !allowed.get(k)!.has(String(v).trim().toUpperCase()))
+                .map(([k, v]) => ({ field: k, message: `${k} = "${String(v)}" is not in the GM grid for ${majCat}` }));
+            if (details.length > 0) {
+                return res.status(422).json({ error: 'One or more attribute values are not allowed per the GM grid.', details });
+            }
+        }
+        return res.json({ valid: true });
+    };
+
+    /** POST /approver/gm-articles/:id/modify — DB save after SAP was patched (or confirmed). */
+    static modifyGmArticle = async (req: Request, res: Response) => {
+        const { id } = req.params;
+        const changes = req.body?.changes as Record<string, unknown> | undefined;
+        if (!changes || typeof changes !== 'object' || Array.isArray(changes) || Object.keys(changes).length === 0) {
+            return res.status(400).json({ error: 'No changes provided' });
+        }
+        const existing = await prisma.gmArticleData.findUnique({ where: { id } });
+        if (!existing) return res.status(404).json({ error: 'Item not found' });
+        // No pending / GRC re-check here: SAP is already patched when this runs
+        // (also called by the modify-pending worker once SAP confirmed).
+        if (existing.approvalStatus !== 'APPROVED' || !existing.gmArticleNumber) {
+            return res.status(400).json({ error: 'Only created (approved) GM articles with an article number can be modified.' });
+        }
+        const role = String(req.user?.role || '');
+        const data: Record<string, unknown> = {};
+        for (const [clientKey, value] of Object.entries(changes)) {
+            if (!ApproverController.gmModifyKey(clientKey)) continue; // vendor, division, … stay locked
+            if (['rate', 'mrp', 'segment'].includes(clientKey) && !ApproverController.GM_PRICE_ROLES.includes(role)) {
+                return res.status(403).json({ error: 'Only an admin, approver or GM approver can change RATE / MRP / SEGMENT of a created GM article.' });
+            }
+            const dbKey = ApproverController.GM_ARTICLE_UPDATE_FIELDS[clientKey];
+            if (!dbKey) continue;
+            if (clientKey === 'rate' || clientKey === 'mrp') {
+                data[dbKey] = value === '' || value == null ? null : parseNumericValue(value);
+            } else {
+                data[dbKey] = value === undefined || value === '' ? null : String(value);
+            }
+        }
+        if (Object.keys(data).length === 0) {
+            return res.status(400).json({ error: 'Only GM attributes, fashion type, buying type, cost, MRP and segment can be modified on a created GM article.' });
+        }
+        const row = await prisma.gmArticleData.update({ where: { id }, data });
+        // Variants carry the generic's price (SAP's FREE_CHAR already rewrote their VK12).
+        const variantPrice: Record<string, unknown> = {};
+        if (data.rate !== undefined) variantPrice.rate = data.rate;
+        if (data.mrp !== undefined) variantPrice.mrp = data.mrp;
+        if (Object.keys(variantPrice).length > 0) {
+            await prisma.gmVariantArticleData.updateMany({ where: { genericArticleId: id }, data: variantPrice })
+                .catch((err: any) => console.error('[gm-modify] variant price sync failed:', err?.message));
+        }
+        console.log(`[gm-modify] ${existing.gmArticleNumber} by ${req.user?.email ?? '?'}: ${Object.keys(data).join(', ')}`);
+        return res.json(ApproverController.gmArticleDataRowToItem(row));
+    };
+
+    /** POST /approver/gm-articles/:id/modify-pending — park a timed-out GM Modify. */
+    static createGmModifyPending = async (req: Request, res: Response) => {
+        const { id } = req.params;
+        const changes = req.body?.changes;
+        const sapChanges = parseIvChanges(String(req.body?.ivChanges ?? ''));
+        if (!changes || typeof changes !== 'object' || Array.isArray(changes) || Object.keys(changes).length === 0) {
+            return res.status(400).json({ error: 'changes object is required' });
+        }
+        if (Object.keys(sapChanges).length === 0) return res.status(400).json({ error: 'ivChanges is required' });
+        if (['rate', 'mrp', 'segment'].some((f) => changes[f] !== undefined)
+            && !ApproverController.GM_PRICE_ROLES.includes(String(req.user?.role || ''))) {
+            return res.status(403).json({ error: 'Only an admin, approver or GM approver can change RATE / MRP / SEGMENT of a created GM article.' });
+        }
+        const item = await prisma.gmArticleData.findUnique({ where: { id }, select: { gmArticleNumber: true } });
+        if (!item?.gmArticleNumber) return res.status(404).json({ error: 'Article not found or has no SAP number' });
+        const open = await prisma.fgModifyPending.findFirst({ where: { flatId: id, status: 'PENDING' } });
+        if (open) return res.status(409).json({ error: 'A change for this article is already waiting for SAP.', pending: open });
+        const u = req.user;
+        const row = await prisma.fgModifyPending.create({
+            data: {
+                flatId: id,
+                articleNumber: String(item.gmArticleNumber),
+                env: 'prod',
+                changes: { ...changes, _articleType: 'GM' },
+                sapChanges,
+                createdBy: u?.id ?? null,
+                createdByUser: u ? { id: u.id, email: u.email, name: u.name, role: u.role, division: u.division ?? null, subDivision: u.subDivision ?? null } : Prisma.DbNull,
+                message: 'SAP is still processing. Checking after 10 minutes.',
+            },
+        });
+        console.log(`[MODIFY_PENDING] GM ${item.gmArticleNumber}: parked ${Object.keys(sapChanges).join(',')} by ${u?.email ?? 'unknown'}`);
+        return res.status(202).json(row);
+    };
+
+    /** GET /approver/gm-articles/:id/grc — fast GRC state from v2srm article_last_grc (greying out only). */
+    static getGmGrcLock = async (req: Request, res: Response) => {
+        const item = await prisma.gmArticleData.findUnique({ where: { id: req.params.id }, select: { gmArticleNumber: true } });
+        const art = item?.gmArticleNumber;
+        if (!art) return res.json({ locked: false });
+        try {
+            const hit = await grcFromTable(String(art));
+            return res.json(hit ? { locked: true, date: hit.date, message: grcLockMessage(hit, String(art)) } : { locked: false });
+        } catch (err: any) {
+            console.warn(`[GRC] table read failed for GM ${art}:`, err?.message);
+            return res.json({ locked: false, unknown: true });
+        }
+    };
+
     // FAB card attribute → precise_fabric_article_data column, for ?byAttrs=1 searches.
     private static readonly FABRIC_ATTR_COLUMNS = [
         'mFabDiv', 'mYarn', 'mFabMainMvgr1', 'mFabMainMvgr2', 'mConstruction', 'mOunz', 'mWidth',
@@ -7549,7 +7740,8 @@ export class ApproverController {
                         vendorName:           parent.vendorName ?? null,
                         vendorCode:           parent.vendorCode ?? null,
                         designNumber:         parent.designNumber ?? null,
-                        mrp:                  parent.rate ?? null,
+                        // Fabric: rate = parent's rate (sent to SAP as NET_PRICE and MRP); mrp stays empty in the DB.
+                        rate:                 parent.rate ?? null,
                         imageUrl:             colorImages?.[color] ?? parent.imageUrl ?? null,
                         userName:             parent.userName ?? null,
                     },

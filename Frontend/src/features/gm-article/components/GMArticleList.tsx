@@ -38,7 +38,7 @@ import {
   Tooltip,
   type AutocompleteOption,
 } from '@/shared/components/ui-tw';
-import { message } from '@/lib/message';
+import { message, notification } from '@/lib/message';
 import { cn } from '@/lib/utils';
 import type { ApproverItem } from '../types';
 import {
@@ -66,9 +66,17 @@ import { ImagePreviewDialog } from '@/shared/components/articles/ArticleSpecCard
 const GM_COST_FIELDS = new Set(['roughV2', 'vdrCost', 'finalCost']);
 
 // GM MRP rule (BOM card), same as FG OTH GRID-1: RATE fills MRP = rate + 30%;
-// the user can change MRP freely.
+// a typed MRP must keep the markdown ((MRP − rate) ÷ MRP) between 15% and 50%, like FG.
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const calcGmMrpFromRate = (rate: number): number => round2(rate * 1.3);
+const GM_MARKDOWN_MIN = 15;
+const GM_MARKDOWN_MAX = 50;
+/** Allowed MRP for a rate: markdown 15% (min MRP, rounded up to the paisa) to 50% (max MRP). */
+const gmMrpRange = (rate: number) => ({
+  min: Math.ceil((rate / (1 - GM_MARKDOWN_MIN / 100)) * 100) / 100,
+  max: round2(rate / (1 - GM_MARKDOWN_MAX / 100)),
+});
+const fmtRs = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
 type SegmentRange = { segment_type: string; min: number; max: number };
 const segmentRangeCache = new Map<string, SegmentRange[]>();
@@ -540,9 +548,32 @@ const ArticleCard = React.memo(
     // Created-article identity/price fields are LOCKED even in modify mode — they
     // are fixed at creation time and must never be edited afterward (so they can
     // neither reach SAP nor change the local DB). The user cannot open these fields.
+    // GM Modify (2026-12-08): COST/RATE + MRP open for ADMIN / APPROVER / GM_APPROVER
+    // (segment follows them); vendor always locked. GRC lock: once goods are received
+    // (v2srm article_last_grc, only to grey out — the backend re-checks SAP EKBE).
+    const canEditPrice = useMemo(() => {
+      try {
+        const u = JSON.parse(localStorage.getItem('user') || 'null');
+        return ['ADMIN', 'APPROVER', 'GM_APPROVER'].includes(String(u?.role || ''));
+      } catch { return false; }
+    }, []);
+    const [grcLock, setGrcLock] = useState<{ locked: boolean; message?: string } | null>(null);
+    useEffect(() => {
+      if (!isModifyMode || !item.id || !canEditPrice) { setGrcLock(null); return; }
+      let stop = false;
+      fetch(`${APP_CONFIG.api.baseURL}/approver/gm-articles/${item.id}/grc`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('authToken')}` },
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => { if (!stop) setGrcLock(j); })
+        .catch(() => { if (!stop) setGrcLock(null); });
+      return () => { stop = true; };
+    }, [isModifyMode, item.id, canEditPrice]);
+    const grcLocked = !!grcLock?.locked;
     const MODIFY_LOCKED_FIELDS = new Set<string>([
-      'vendorCode', 'vendorName', 'mrp', 'rate', 'colour',
+      'vendorCode', 'vendorName', 'colour',
       'designNumber', 'division', 'subDivision', 'majorCategory', 'segment',
+      ...(canEditPrice && !grcLocked ? [] : ['mrp', 'rate']),
     ]);
     const isFieldLocked = (field: string) =>
       isLocked || (isModifyMode && MODIFY_LOCKED_FIELDS.has(field));
@@ -835,7 +866,7 @@ const ArticleCard = React.memo(
     const renderTextField = (
       field: string,
       label: React.ReactNode,
-      opts: { value?: string; disabled?: boolean; placeholder?: string; mono?: boolean; invalid?: boolean } = {},
+      opts: { value?: string; disabled?: boolean; placeholder?: string; mono?: boolean; invalid?: boolean; hint?: string } = {},
     ) => {
       const current = opts.value ?? readField(field);
       return (
@@ -864,9 +895,36 @@ const ArticleCard = React.memo(
                 e.target.value = current;
                 return;
               }
+              // MRP typed by hand: markdown ((MRP − rate) ÷ MRP) must be 15–50%, same as FG.
+              if (field === 'mrp' && next) {
+                const mrp = parseFloat(next);
+                const rate = parseFloat(String(getValue('rate') ?? ''));
+                if (isNaN(mrp)) {
+                  message.error('Enter a valid MRP');
+                  e.target.value = current;
+                  return;
+                }
+                if (!isNaN(rate) && rate > 0) {
+                  const md = mrp > 0 ? ((mrp - rate) / mrp) * 100 : -Infinity;
+                  if (md < GM_MARKDOWN_MIN || md > GM_MARKDOWN_MAX) {
+                    const { min, max } = gmMrpRange(rate);
+                    notification.error({
+                      message: `MRP ${fmtRs(mrp)} not saved — markdown ${isFinite(md) ? md.toFixed(1) : '—'}% is too ${md > GM_MARKDOWN_MAX ? 'high' : 'low'}`,
+                      description:
+                        `Markdown must be between ${GM_MARKDOWN_MIN}% (min) and ${GM_MARKDOWN_MAX}% (max). `
+                        + `For Rate ${fmtRs(rate)}, enter an MRP from ${fmtRs(min)} to ${fmtRs(max)}.`,
+                    });
+                    e.target.value = current;
+                    return;
+                  }
+                }
+              }
               handleSave(field, next || null);
             }}
           />
+          {opts.hint && (
+            <span className="text-[12.5px] font-normal tabular-nums text-slate-500">{opts.hint}</span>
+          )}
         </label>
       );
     };
@@ -1192,7 +1250,12 @@ const ArticleCard = React.memo(
           invalid: missing,
         });
       }
-      return renderTextField(bom.field, label, { value, disabled: locked, invalid: missing, placeholder: 'Type value' });
+      // MRP: the range that will be accepted for the current rate, shown under the box.
+      const hint =
+        bom.field === 'mrp' && !isNaN(rateNum) && rateNum > 0
+          ? `${fmtRs(gmMrpRange(rateNum).min)} – ${fmtRs(gmMrpRange(rateNum).max)}`
+          : undefined;
+      return renderTextField(bom.field, label, { value, disabled: locked, invalid: missing, placeholder: 'Type value', hint });
     };
 
     const CARD = 'overflow-hidden rounded-xl border border-slate-200 bg-white';
@@ -1541,6 +1604,12 @@ const ArticleCard = React.memo(
                   <h2 className="m-0 text-[18px] font-bold text-slate-900">BOM</h2>
                   {bomRequired.length > 0 && countPill(bomRequiredDone, bomRequired.length)}
                 </div>
+                {grcLocked && isModifyMode && (
+                  <div role="note" className="mx-4 mt-3 rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[12px] leading-snug text-slate-700">
+                    <span className="font-semibold">GRC lock: </span>
+                    {grcLock?.message || 'Goods are already received for this article. Cost and MRP are locked. Ask MDM to raise it in SAP.'}
+                  </div>
+                )}
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(110px,1fr))] gap-x-3 gap-y-3 px-4 py-3.5">
                   {BOM_FIELDS.map(renderBomField)}
                 </div>

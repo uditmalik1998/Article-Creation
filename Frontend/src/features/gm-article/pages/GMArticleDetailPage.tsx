@@ -23,6 +23,7 @@ import {
   getCachedGMGrid,
 } from '../../../services/articleConfigService';
 import { formatDivisionLabel } from '../../../shared/utils/ui/formatters';
+import { addNotification } from '../../../shared/services/notifications/notificationStore';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -40,65 +41,33 @@ function getMissingMandatoryFields(item: any, isFGMode = false): string[] {
 
 const PAGE_SIZE = 50;
 
-// DB field name → SAP characteristic name for every field visible in the Modify form.
-const MODIFY_FIELDS: { field: string; sapName: string }[] = [
-  // FAB
-  { field: 'fabDiv',             sapName: 'M_FAB_DIV' },
-  { field: 'yarn1',              sapName: 'M_YARN' },
-  { field: 'mainMvgr',          sapName: 'M_FAB_MAIN_MVGR_1' },
-  { field: 'fabricMainMvgr',    sapName: 'M_FAB_MAIN_MVGR_2' },
-  { field: 'fabVdr',            sapName: 'M_FAB_VDR' },
-  { field: 'weave',             sapName: 'M_WEAVE_01' },
-  { field: 'mFab2',             sapName: 'M_WEAVE_02' },
-  { field: 'fCount',            sapName: 'M_COUNT' },
-  { field: 'gsm',               sapName: 'M_GSM' },
-  { field: 'fOunce',            sapName: 'M_OUNZ' },
-  { field: 'fConstruction',     sapName: 'M_CONSTRUCTION' },
-  { field: 'composition',       sapName: 'M_COMPOSITION' },
-  { field: 'finish',            sapName: 'M_FINISH' },
-  { field: 'fWidth',            sapName: 'M_WIDTH' },
-  { field: 'lycra',             sapName: 'M_LYCRA' },
-  // BODY
-  { field: 'collar',            sapName: 'M_COLLAR_TYPE' },
-  { field: 'collarStyle',       sapName: 'M_COLLAR_STYLE' },
-  { field: 'neckDetails',       sapName: 'M_NECK_STYLE' },
-  { field: 'neck',              sapName: 'M_NECK_TYPE' },
-  { field: 'placket',           sapName: 'M_PLACKET' },
-  { field: 'fatherBelt',        sapName: 'M_BLT_TYPE' },
-  { field: 'childBelt',         sapName: 'M_BLT_STYLE' },
-  { field: 'sleeve',            sapName: 'M_SLEEVES_MAIN_STYLE' },
-  { field: 'sleeveFold',        sapName: 'M_SLEEVE_FOLD' },
-  { field: 'mSet',              sapName: 'M_SET' },
-  { field: 'bottomFold',        sapName: 'M_BTM_FOLD' },
-  { field: 'noOfPocket',        sapName: 'M_NO_OF_POCKET' },
-  { field: 'pocketType',        sapName: 'M_POCKET' },
-  { field: 'extraPocket',       sapName: 'M_EXTRA_POCKET' },
-  { field: 'fit',               sapName: 'M_FIT' },
-  { field: 'pattern',           sapName: 'M_BODY_STYLE' },
-  { field: 'length',            sapName: 'M_LENGTH' },
-  // VA ACC.
-  { field: 'drawcord',          sapName: 'M_DC_STYLE' },
-  { field: 'dcShape',           sapName: 'M_DC_SHAPE' },
-  { field: 'button',            sapName: 'M_BTN_TYPE' },
-  { field: 'btnColour',         sapName: 'M_BTN_CLR' },
-  { field: 'zipper',            sapName: 'M_ZIP_TYPE' },
-  { field: 'zipColour',         sapName: 'M_ZIP_COL' },
-  { field: 'patchesType',       sapName: 'M_PATCH_STYLE' },
-  { field: 'patches',           sapName: 'M_PATCHE_TYPE' },
-  { field: 'htrfType',          sapName: 'M_HTRF_TYPE' },
-  { field: 'htrfStyle',         sapName: 'M_HTRF_STYLE' },
-  // VA PRCS
-  { field: 'printType',         sapName: 'M_PRINT_TYPE' },
-  { field: 'printStyle',        sapName: 'M_PRINT_STYLE' },
-  { field: 'printPlacement',    sapName: 'M_PRINT_PLACEMENT' },
-  { field: 'embroidery',        sapName: 'M_EMB_TYPE' },
-  { field: 'embroideryType',    sapName: 'M_EMBROIDERY_STYLE' },
-  { field: 'embPlacement',      sapName: 'M_EMB_PLACEMENT' },
-  { field: 'wash',              sapName: 'M_WASH' },
-  // BUSINESS
-  { field: 'ageGroup',          sapName: 'M_AGE_GROUP' },
-  { field: 'impAtrbt2',         sapName: 'M_IMP_ATBT' },
-];
+// GM Created "Modify" (2026-12-08): page field → Z_ART_PATCH_RFC_V69 key. GM_* attributes go
+// under their own name (SAP characteristic = family code). Vendor / division / MC stay locked.
+// GM description has no V69 key yet (MAKTX) → saved in our DB only.
+const GM_MODIFY_MARA_KEYS: Record<string, string> = {
+  articleFashionType: 'FASHGRD',
+  rate: 'NORMT',       // cost
+  mrp: 'FREE_CHAR',    // SAP also rewrites the VK12 (VKP0) price of the generic + variants
+  segment: 'PLGTP',
+};
+const GM_PRICE_FIELDS = new Set(['rate', 'mrp']);
+
+/** IV_CHANGES for the fields that really changed ("K=V|K=V"). */
+function buildGmIvChanges(row: any, changes: Record<string, unknown>): string {
+  const norm = (f: string, v: unknown) => {
+    if (v == null) return '';
+    if (GM_PRICE_FIELDS.has(f)) { const n = Number(String(v).replace(/,/g, '')); return Number.isFinite(n) && String(v).trim() !== '' ? String(n) : String(v).trim(); }
+    return String(v).trim();
+  };
+  const parts: string[] = [];
+  for (const [field, value] of Object.entries(changes)) {
+    const key = /^GM_[A-Z0-9_]+$/.test(field) ? field : GM_MODIFY_MARA_KEYS[field];
+    if (!key) continue;
+    if (norm(field, value) === norm(field, row?.[field])) continue;
+    parts.push(`${key}=${norm(field, value)}`);
+  }
+  return parts.join('|');
+}
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -330,6 +299,33 @@ export default function ArticleDetailPage({
       if (r.ok) { const saved = await r.json(); updateItemInList(saved); }
     } catch { message.error('Failed to refresh'); }
   };
+
+  // Modify that timed out at the RFC proxy and is waiting for SAP confirmation (same as FG).
+  type ModifyPendingRow = { id: string; status: 'PENDING' | 'DONE' | 'FAILED'; message?: string | null; createdAt: string; resolvedAt?: string | null };
+  const [modifyPending, setModifyPending] = useState<ModifyPendingRow | null>(null);
+  const modifyPendingRef = useRef<ModifyPendingRow | null>(null);
+  const modifyPendingItemId = pathType === 'created' ? currentItem?.id : undefined;
+  useEffect(() => {
+    if (!modifyPendingItemId) { setModifyPending(null); return; }
+    let stop = false;
+    let timer: number | undefined;
+    const load = async () => {
+      try {
+        const token = localStorage.getItem('authToken');
+        const r = await fetch(`${APP_CONFIG.api.baseURL}${itemsBaseEndpoint}/${modifyPendingItemId}/modify-pending`, { headers: { Authorization: `Bearer ${token}` } });
+        if (!r.ok || stop) return;
+        const row: ModifyPendingRow | null = (await r.json())?.data ?? null;
+        const prevStatus = modifyPendingRef.current?.status;
+        modifyPendingRef.current = row;
+        setModifyPending(row);
+        if (prevStatus === 'PENDING' && row?.status === 'DONE') void refetchCurrentItem();
+        if (row?.status === 'PENDING' && !stop) timer = window.setTimeout(load, 60_000);
+      } catch { /* banner is best-effort */ }
+    };
+    void load();
+    return () => { stop = true; if (timer) window.clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modifyPendingItemId, modifyPending?.id]);
 
   // After an async approval, the SAP create runs in the background worker. Poll the
   // article until its sync resolves so the SAP number / failure shows without a
@@ -747,6 +743,30 @@ export default function ArticleDetailPage({
         </div>
       </div>
 
+      {/* Modify waiting for SAP confirmation (timed out at the proxy) — slate, not coral */}
+      {modifyPending && (modifyPending.status === 'PENDING'
+        || (modifyPending.resolvedAt && Date.now() - new Date(modifyPending.resolvedAt).getTime() < 6 * 3600_000)) && (
+        <div
+          role="status"
+          className={`mx-4 mt-3 flex items-start gap-2 rounded-md border px-3 py-2 text-[13px] ${
+            modifyPending.status === 'FAILED'
+              ? 'border-red-300 bg-red-50 text-red-800'
+              : 'border-slate-300 bg-slate-50 text-slate-800'
+          }`}
+        >
+          {modifyPending.status === 'PENDING' && <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" />}
+          <div>
+            <span className="font-semibold">
+              {modifyPending.status === 'PENDING' ? 'Modify waiting for SAP' : modifyPending.status === 'DONE' ? 'Modify confirmed' : 'Modify not applied'}
+            </span>
+            {' — '}
+            {modifyPending.status === 'PENDING'
+              ? `sent at ${new Date(modifyPending.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}. SAP took longer than usual; we check SAP after 10 minutes and save the change once it is confirmed (up to 30 min). Don't send it again.`
+              : modifyPending.message}
+          </div>
+        </div>
+      )}
+
       {/* Article detail */}
       {loadingItem ? (
         <div className="flex h-64 items-center justify-center">
@@ -765,7 +785,7 @@ export default function ArticleDetailPage({
           onModify={async (row, changes) => {
             if (!changes || Object.keys(changes).length === 0) return;
 
-            // Run the same mandatory-field validation as Save & Submit.
+            // Same mandatory checks as Save & Submit.
             const mergedItem = { ...row, ...(changes as any) };
             const missing = getMissingMandatoryFields(mergedItem, isFGMode);
             if (!mergedItem.vendorCode) missing.unshift('VENDOR CODE');
@@ -775,76 +795,24 @@ export default function ArticleDetailPage({
               throw new Error('Mandatory fields missing');
             }
 
-            const ivMatnr = String(row.articleNumber ?? '').padStart(18, '0');
-            const ivChanges = MODIFY_FIELDS
-              .map(({ field, sapName }) => {
-                const val = field in changes ? changes[field] : (row as any)[field];
-                return `${sapName}=${val != null ? String(val) : ''}`;
-              })
-              .join('|');
-            try {
-              // National Grid validation — must pass before SAP is touched.
-              const token = localStorage.getItem('authToken');
-              const valRes = await fetch(`${APP_CONFIG.api.baseURL}/approver/items/${row.id}/validate-modify`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                body: JSON.stringify({ changes }),
-              });
-              if (!valRes.ok) {
-                let errMsg = 'Validation failed';
-                try {
-                  const p = await valRes.json();
-                  if (p?.error) errMsg = p.error;
-                  if (p?.details?.length) {
-                    errMsg += ': ' + (p.details as any[]).map((d: any) => d.message).join('; ');
-                  }
-                } catch { /* skip */ }
-                message.error(errMsg);
-                throw new Error(errMsg);
-              }
+            const token = localStorage.getItem('authToken');
+            const authJson = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+            const readErr = async (r: Response, fallback: string) => {
+              try {
+                const p = await r.json();
+                let m = p?.error || fallback;
+                if (p?.details?.length) m += ': ' + (p.details as any[]).map((d: any) => d.message).join('; ');
+                return m;
+              } catch { return fallback; }
+            };
+            const fail = (m: string): never => { message.error(m); throw new Error(m); };
 
-              const r = await fetch('https://sap-api.v2retail.net/api/rfc/proxy?env=prod', {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'X-RFC-Key': 'v2-rfc-proxy-2026',
-                },
-                body: JSON.stringify({
-                  bapiname: 'Z_ART_PATCH_RFC_V69',
-                  IV_MATNR: ivMatnr,
-                  IV_CHANGES: ivChanges,
-                  IV_TEST_MODE: '',
-                }),
+            // DB save — after SAP was patched, or straight away when nothing goes to SAP.
+            const saveDb = async (successMsg: string) => {
+              const dbRes = await fetch(`${APP_CONFIG.api.baseURL}${itemsBaseEndpoint}/${row.id}/modify`, {
+                method: 'POST', headers: authJson, body: JSON.stringify({ changes }),
               });
-              if (!r.ok) {
-                let errMsg = 'Failed to modify article in SAP';
-                try { const p = await r.json(); if (p?.error) errMsg = p.error; } catch { /* skip */ }
-                message.error(errMsg);
-                throw new Error(errMsg);
-              }
-              const body = await r.json();
-              let evJson: any = body.EV_JSON ?? {};
-              if (typeof evJson === 'string') {
-                try { evJson = JSON.parse(evJson); } catch { evJson = {}; }
-              }
-              const exReturn = body.EX_RETURN ?? {};
-              if (evJson.ok === false || exReturn.TYPE === 'E' || exReturn.TYPE === 'A') {
-                const errMsg = exReturn.MESSAGE || 'SAP modification failed';
-                message.error(errMsg);
-                throw new Error(errMsg);
-              }
-              // SAP succeeded via RFC proxy — now persist the changes to the DB only.
-              const dbRes = await fetch(`${APP_CONFIG.api.baseURL}/approver/items/${row.id}/modify`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                body: JSON.stringify({ changes, skipSap: true }),
-              });
-              if (!dbRes.ok) {
-                let errMsg = 'SAP updated but failed to save to database';
-                try { const p = await dbRes.json(); if (p?.error) errMsg = p.error; } catch { /* skip */ }
-                message.error(errMsg);
-                throw new Error(errMsg);
-              }
+              if (!dbRes.ok) fail(await readErr(dbRes, 'SAP updated but failed to save to database'));
               const saved = await dbRes.json();
               setItems(prev => {
                 const idx = prev.findIndex(i => i.id === row.id);
@@ -853,10 +821,78 @@ export default function ArticleDetailPage({
                 copy[idx] = { ...copy[idx], ...saved, mcCode: saved.mcCode || inferMcCode(saved.majorCategory) || copy[idx].mcCode || '' };
                 return copy;
               });
-              message.success('Article modified in SAP and database');
-            } catch (err) {
-              throw err instanceof Error ? err : new Error('Failed to modify');
+              message.success(successMsg);
+            };
+
+            const ivMatnr = String(row.articleNumber ?? '').padStart(18, '0');
+            const ivChanges = buildGmIvChanges(row, changes as Record<string, unknown>);
+
+            // Checks before SAP is touched: price rights, GRC lock, GM grid, earlier change still waiting.
+            const valRes = await fetch(`${APP_CONFIG.api.baseURL}${itemsBaseEndpoint}/${row.id}/validate-modify`, {
+              method: 'POST', headers: authJson, body: JSON.stringify({ changes }),
+            });
+            if (!valRes.ok) fail(await readErr(valRes, 'Validation failed'));
+
+            // Only DB fields changed (buying type, description) → no SAP call.
+            if (!ivChanges) { await saveDb('Changes saved to database'); return; }
+
+            // SAP can outlive Cloudflare's 100 s (524) and still finish — park it, don't fail.
+            const sapCtrl = new AbortController();
+            const sapTimer = window.setTimeout(() => sapCtrl.abort(), 115_000);
+            let r: Response | null = null;
+            let sapTimedOut = false;
+            try {
+              r = await fetch('https://sap-api.v2retail.net/api/rfc/proxy?env=prod', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-RFC-Key': 'v2-rfc-proxy-2026' },
+                body: JSON.stringify({ bapiname: 'Z_ART_PATCH_RFC_V69', IV_MATNR: ivMatnr, IV_CHANGES: ivChanges, IV_TEST_MODE: '' }),
+                signal: sapCtrl.signal,
+              });
+              if (r.status === 524 || r.status === 504) sapTimedOut = true;
+            } catch {
+              sapTimedOut = true; // aborted, or Cloudflare's 524 page without CORS headers
+            } finally {
+              window.clearTimeout(sapTimer);
             }
+            if (sapTimedOut || !r) {
+              const pendRes = await fetch(`${APP_CONFIG.api.baseURL}${itemsBaseEndpoint}/${row.id}/modify-pending`, {
+                method: 'POST', headers: authJson, body: JSON.stringify({ changes, ivChanges }),
+              });
+              const pend = await pendRes.json().catch(() => ({}));
+              if (!pendRes.ok) fail(pend?.error || 'SAP did not answer in time, and the change could not be queued for checking');
+              const artNo = row.articleNumber || '';
+              message.info(`SAP is still processing ${artNo}. We will check SAP in about 10 minutes and save the change once SAP confirms it — you'll get a notification.`);
+              addNotification({
+                type: 'info',
+                title: `Modify ${artNo}: SAP still processing`,
+                description: 'SAP is taking longer than usual. The change will be saved here once SAP confirms it (10–30 min).',
+              });
+              modifyPendingRef.current = pend;
+              setModifyPending(pend);
+              return;
+            }
+
+            const body = await r.json().catch(() => ({}));
+            const proxyMsg: string = body?.message || body?.error || body?.MESSAGE || '';
+            if (!(r.ok || proxyMsg.toLowerCase().includes('rfc executed successfully'))) {
+              fail(body?.error || body?.message || 'Failed to modify article in SAP');
+            }
+            let evJson: any = body.EV_JSON ?? {};
+            if (typeof evJson === 'string') { try { evJson = JSON.parse(evJson); } catch { evJson = {}; } }
+            const exReturn = body.EX_RETURN ?? {};
+            if (evJson.ok === false && Array.isArray(evJson.plan)) {
+              const bad = (evJson.plan as any[]).filter((p) => p.status && p.status !== 'PLANNED');
+              if (bad.length > 0) {
+                fail(`SAP did not accept: ${bad.map((p) => `${p.fn} (${p.status === 'NOT_IN_CLASS' ? "not in the article's class" : p.msg || p.status})`).join(', ')}`);
+              }
+            }
+            if (evJson.ok === false && Array.isArray(evJson.bret) && evJson.bret.length > 0) {
+              fail(`SAP: ${(evJson.bret as any[]).map((b) => b.m).filter(Boolean).join('; ')}`);
+            }
+            if (exReturn.TYPE === 'E' || exReturn.TYPE === 'A' || (exReturn.TYPE !== 'S' && evJson.ok === false)) {
+              fail(exReturn.MESSAGE || evJson.err || evJson.message || 'SAP modification failed');
+            }
+            await saveDb('Article modified in SAP and database');
           }}
           onRefresh={refetchCurrentItem}
           pathType={pathType}
