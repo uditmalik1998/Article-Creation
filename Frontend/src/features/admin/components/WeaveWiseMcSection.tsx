@@ -355,6 +355,7 @@ export function WeaveWiseMcSection() {
   const [folder, setFolder] = useState<WeaveWiseFolder | null>(null);
   const [mastersUploading, setMastersUploading] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [majorCategories, setMajorCategories] = useState<string[]>([]);
   const mastersInput = useRef<HTMLInputElement>(null);
 
   const loadStatus = useCallback(async () => {
@@ -366,6 +367,13 @@ export function WeaveWiseMcSection() {
     }
   }, []);
   useEffect(() => { if (open) loadStatus(); }, [open, loadStatus, reloadKey]);
+  // Options of the Major category dropdown.
+  useEffect(() => {
+    if (!open) return;
+    getWeaveWiseMasters()
+      .then((m) => setMajorCategories(m.MAJ_CAT))
+      .catch(() => setMajorCategories([]));
+  }, [open, reloadKey]);
 
   const uploadMasters = async (file: File) => {
     setMastersUploading(true);
@@ -411,6 +419,18 @@ export function WeaveWiseMcSection() {
       {open && (
         <div className="flex flex-col gap-3 p-5">
           <div className="flex flex-wrap items-center gap-2">
+            <Select
+              value={majorCategory ?? ''}
+              onValueChange={(mc) => { setMajorCategory(mc); setFolder(null); }}
+              disabled={majorCategories.length === 0}
+            >
+              <SelectTrigger className="h-8 w-60 text-[13px]" title="Open a major category">
+                <SelectValue placeholder={majorCategories.length ? 'Select major category' : 'No major categories yet'} />
+              </SelectTrigger>
+              <SelectContent>
+                {majorCategories.map((mc) => <SelectItem key={mc} value={mc}>{mc}</SelectItem>)}
+              </SelectContent>
+            </Select>
             <Breadcrumb items={crumbs} />
             <div className="flex-1" />
             <input
