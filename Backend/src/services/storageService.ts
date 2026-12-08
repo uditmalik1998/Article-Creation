@@ -891,6 +891,29 @@ export class StorageService {
         }
         return getSignedUrl(this.s3Client, new GetObjectCommand({ Bucket: this.bucket, Key: key }), { expiresIn: 604800 });
     }
+
+    // ─── Weave Wise MC (primary bucket, keys under weave-wise-mc/) ─────────────
+
+    async putWeaveWiseImage(key: string, buffer: Buffer, mimeType: string): Promise<void> {
+        await this.s3Client.send(new PutObjectCommand({
+            Bucket: this.bucket,
+            Key: key,
+            Body: buffer,
+            ContentType: mimeType,
+        }));
+    }
+
+    /** A signed GET URL for one image (private bucket). */
+    async weaveWiseImageUrl(key: string, expiresIn = 3600): Promise<string> {
+        return getSignedUrl(this.s3Client, new GetObjectCommand({ Bucket: this.bucket, Key: key }), { expiresIn });
+    }
+
+    async deleteWeaveWiseImage(key: string): Promise<void> {
+        await this.s3Client.send(new DeleteObjectsCommand({
+            Bucket: this.bucket,
+            Delete: { Objects: [{ Key: key }], Quiet: true },
+        }));
+    }
 }
 
 export const storageService = new StorageService();
