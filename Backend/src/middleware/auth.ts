@@ -576,6 +576,32 @@ export const requireModifyRights = (
 };
 
 /**
+ * GM Created page "Modify" (2026-12-08): the FG modify roles plus the GM roles.
+ */
+export const GM_MODIFY_ROLES = ['ADMIN', 'APPROVER', 'CATEGORY_HEAD', 'SUB_DIVISION_HEAD', 'PO_COMMITTEE', 'PD', 'CREATOR', 'GM_APPROVER', 'GM_CREATOR'];
+export const requireGMModifyRights = (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): void => {
+  if (!req.user) {
+    res.status(401).json({ success: false, error: 'Authentication required.', code: 'NOT_AUTHENTICATED' });
+    return;
+  }
+  const role = String(req.user.role || '');
+  if (!GM_MODIFY_ROLES.includes(role)) {
+    res.status(403).json({
+      success: false,
+      error: 'You do not have permission to modify GM articles.',
+      code: 'INSUFFICIENT_PERMISSIONS',
+      userRole: role
+    });
+    return;
+  }
+  next();
+};
+
+/**
  * Require PD or ADMIN — the only roles allowed to do the FINAL submit that
  * creates the article in SAP. Approvers hand off to PD via /send-to-pd.
  * Must be used after authenticate middleware.

@@ -3,7 +3,7 @@ import multer from 'multer';
 import { ApproverController } from '../controllers/ApproverController';
 import { getMajorCategories, lookupVaacTotalValue } from '../controllers/adminController';
 import { getActiveSetCategories } from '../controllers/setMcMasterController';
-import { authenticate, requireAdmin, requireApprover, requireApprovalRights, requireRejectRights, requireModifyRights, requireBodyApprovalRights, requireFabricApprovalRights, requireGMApprovalRights, requireArticleType } from '../middleware/auth';
+import { authenticate, requireAdmin, requireApprover, requireApprovalRights, requireRejectRights, requireModifyRights, requireBodyApprovalRights, requireFabricApprovalRights, requireGMApprovalRights, requireGMModifyRights, requireArticleType } from '../middleware/auth';
 import { asyncHandler } from '../middleware/asyncHandler';
 
 const router = Router();
@@ -206,6 +206,14 @@ router.get('/gm-articles/export-all', requireArticleType('GM'), h(ApproverContro
 // Get / Update a single gm_article_data record
 router.get('/gm-articles/:id', h(ApproverController.getGmArticleById));
 router.put('/gm-articles/:id', h(ApproverController.updateGmArticleData));
+
+// GM Created page "Modify" (2026-12-08): validate → page patches SAP (V69) → DB save.
+// A 524 is parked in fg_modify_pending (same worker as FG). GRC greys out RATE / MRP.
+router.post('/gm-articles/:id/validate-modify', requireGMModifyRights, requireArticleType('GM'), h(ApproverController.validateGmModify));
+router.post('/gm-articles/:id/modify', requireGMModifyRights, requireArticleType('GM'), h(ApproverController.modifyGmArticle));
+router.post('/gm-articles/:id/modify-pending', requireGMModifyRights, requireArticleType('GM'), h(ApproverController.createGmModifyPending));
+router.get('/gm-articles/:id/modify-pending', h(ApproverController.getModifyPending));
+router.get('/gm-articles/:id/grc', h(ApproverController.getGmGrcLock));
 
 // GM variants (gm_variants_article_data, size × color) + GM sizes (gm_size_master)
 router.get('/gm-articles/:genericId/variants', h(ApproverController.getGmArticleVariants));
