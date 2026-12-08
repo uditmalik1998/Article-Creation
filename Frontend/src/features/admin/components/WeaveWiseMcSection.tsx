@@ -1,25 +1,21 @@
 /**
  * Admin > Expenses > Weave Wise MC.
- * Step by step: Major category -> Weave -> MVGR-2 -> images. The last folder is
- * <WEAVE>-<MVGR>-<MAJ_CAT>; its images live in the app's R2 bucket under
- * weave-wise-mc/<MAJ_CAT>/<WEAVE>-<MVGR>-<MAJ_CAT>/.
+ * Pick one or more major categories, weaves and MVGR-2s (searchable
+ * dropdowns); only the folders of those combinations are shown, each named
+ * <WEAVE>-<MVGR>-<MAJ_CAT>. Opening one shows its images, which live in the
+ * app's R2 bucket under weave-wise-mc/<MAJ_CAT>/<WEAVE>-<MVGR>-<MAJ_CAT>/.
  * Lists come from WEAVE WISE REPORT.xlsx (sheets MAJ CAT MASTER, WEAVE01, MVGR02).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, Folder, FolderOpen, ImagePlus, Trash2, Upload as UploadIcon, RotateCw } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight, Folder, FolderOpen, ImagePlus, Trash2, Upload as UploadIcon, RotateCw } from 'lucide-react';
 import {
   Alert,
   Badge,
-  Breadcrumb,
   Button,
   Empty,
   Input,
+  MultiSelect,
   Popconfirm,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Spinner,
   Switch,
 } from '@/shared/components/ui-tw';
@@ -28,7 +24,6 @@ import {
   deleteWeaveWiseImage,
   getWeaveWiseFolderCounts,
   getWeaveWiseImages,
-  getWeaveWiseMajorCategories,
   getWeaveWiseMasters,
   getWeaveWiseStatus,
   uploadWeaveWiseImages,
@@ -39,14 +34,17 @@ import {
 
 const UPLOAD_BATCH = 5;
 const MAX_IMAGE_MB = 20;
+/** Most folders drawn at once; narrow the selection to see the rest. */
+const MAX_FOLDERS_SHOWN = 600;
 
 type Masters = { MAJ_CAT: string[]; WEAVE: string[]; MVGR: string[] };
-type Tile = { code: string; images: number; sub?: string };
+type Tile = { code: string; images: number };
+type Combo = { majorCategory: string; weave: string; mvgr: string; name: string };
 
 const errorText = (err: any): string => err?.response?.data?.error || err?.message || 'Something went wrong';
 const folderName = (weave: string, mvgr: string, mc: string) => `${weave}-${mvgr}-${mc}`;
 
-function FolderTile({ name, count, sub, onOpen }: { name: string; count: number; sub?: string; onOpen: () => void }) {
+function FolderTile({ name, count, onOpen }: { name: string; count: number; onOpen: () => void }) {
   return (
     <button
       type="button"
@@ -55,48 +53,65 @@ function FolderTile({ name, count, sub, onOpen }: { name: string; count: number;
       className={`flex min-w-0 items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition hover:border-slate-400 hover:bg-muted/50 ${count > 0 ? 'border-amber-300 bg-amber-50/60 dark:bg-amber-950/20' : 'border-border bg-card'}`}
     >
       <Folder className={`h-5 w-5 shrink-0 ${count > 0 ? 'fill-amber-300 text-amber-500' : 'text-muted-foreground'}`} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] font-semibold">{name}</span>
-        {sub && <span className="block truncate text-[11px] text-muted-foreground">{sub}</span>}
-      </span>
+      <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{name}</span>
       {count > 0 && <Badge variant="secondary" className="shrink-0 text-[11px]">{count}</Badge>}
     </button>
   );
 }
 
-/** One step: a search box, an "only with photos" switch, and folder tiles (with-photos first). */
-function FolderStep({
-  tiles,
-  loading,
-  error,
-  noun,
-  hint,
-  onOpen,
-  columns = 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5',
-}: {
-  tiles: Tile[];
-  loading: boolean;
-  error: string | null;
-  noun: string;
-  hint?: string;
-  onOpen: (code: string) => void;
-  columns?: string;
-}) {
+// ─── Folders of the selected combinations ────────────────────────────────────
+
+/** Photo counts per folder for the selected major categories ("MC|WEAVE|MVGR" -> n). */
+function useFolderCounts(majorCategories: string[]) {
+  const [counts, setCounts] = useState<Map<string, number>>(new Map());
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const key = majorCategories.join(',');
+  useEffect(() => {
+    if (majorCategories.length === 0) {
+      setCounts(new Map());
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    Promise.all(
+      majorCategories.map((mc) =>
+        getWeaveWiseFolderCounts(mc).then((rows) => rows.map((r) => [`${mc}|${r.weave}|${r.mvgr}`, r.images] as const)),
+      ),
+    )
+      .then((all) => { if (!cancelled) setCounts(new Map(all.flat())); })
+      .catch((err) => { if (!cancelled) setError(errorText(err)); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return { counts, loading, error };
+}
+
+/** Folder tiles of the selected combinations, with search and "only with photos". */
+function SelectedFolders({ combos, onOpen }: { combos: Combo[]; onOpen: (c: Combo) => void }) {
+  const majorCategories = useMemo(() => [...new Set(combos.map((c) => c.majorCategory))], [combos]);
+  const { counts, loading, error } = useFolderCounts(majorCategories);
   const [search, setSearch] = useState('');
   const [withImages, setWithImages] = useState(false);
-  const q = search.trim().toUpperCase();
-  const shown = useMemo(() => {
-    const list = tiles.filter((t) => (!q || t.code.includes(q)) && (!withImages || t.images > 0));
+
+  const tiles = useMemo(() => {
+    const q = search.trim().toUpperCase();
+    const list = combos
+      .filter((c) => !q || c.name.includes(q))
+      .map((c) => ({ combo: c, images: counts.get(`${c.majorCategory}|${c.weave}|${c.mvgr}`) ?? 0 }))
+      .filter((t) => !withImages || t.images > 0);
     // Folders with photos first, otherwise the sheet order.
     return [...list.filter((t) => t.images > 0), ...list.filter((t) => t.images === 0)];
-  }, [tiles, q, withImages]);
+  }, [combos, counts, search, withImages]);
+  const shown = tiles.slice(0, MAX_FOLDERS_SHOWN);
 
   return (
     <div className="flex flex-col gap-3">
-      {hint && <div className="text-[13px] font-semibold">{hint}</div>}
       <div className="flex flex-wrap items-center gap-3">
         <Input
-          placeholder={`Search ${noun}`}
+          placeholder="Search folder"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="h-8 w-64"
@@ -105,16 +120,25 @@ function FolderStep({
           <Switch checked={withImages} onCheckedChange={setWithImages} />
           Only with photos
         </label>
-        <span className="text-[13px] text-muted-foreground">{shown.length} of {tiles.length} {noun}s</span>
+        <span className="text-[13px] text-muted-foreground">
+          {tiles.length.toLocaleString('en-IN')} of {combos.length.toLocaleString('en-IN')} folders
+        </span>
       </div>
+      {tiles.length > MAX_FOLDERS_SHOWN && (
+        <Alert
+          type="info"
+          showIcon
+          message={`Showing the first ${MAX_FOLDERS_SHOWN} of ${tiles.length.toLocaleString('en-IN')} folders. Pick fewer major categories, weaves or MVGR-2s, or search, to see the rest.`}
+        />
+      )}
       {error && <Alert type="error" showIcon message={error} />}
       <Spinner spinning={loading}>
         {shown.length === 0 && !loading ? (
-          <Empty description={tiles.length === 0 ? `No ${noun}s yet. Upload WEAVE WISE REPORT.xlsx.` : 'No match'} />
+          <Empty description="No folder matches" />
         ) : (
-          <div className={`grid gap-2 ${columns}`}>
-            {shown.map((t) => (
-              <FolderTile key={t.code} name={t.code} count={t.images} sub={t.sub} onOpen={() => onOpen(t.code)} />
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {shown.map((t: { combo: Combo; images: number }) => (
+              <FolderTile key={t.combo.name} name={t.combo.name} count={t.images} onOpen={() => onOpen(t.combo)} />
             ))}
           </div>
         )}
@@ -123,78 +147,7 @@ function FolderStep({
   );
 }
 
-// ─── Step 1: major categories ────────────────────────────────────────────────
-
-function MajorCategoryStep({ onOpen }: { onOpen: (mc: string) => void }) {
-  const [tiles, setTiles] = useState<Tile[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setLoading(true);
-    getWeaveWiseMajorCategories()
-      .then((rows) => setTiles(rows.map((r) => ({
-        code: r.code,
-        images: r.images,
-        sub: r.images > 0 ? `${r.folders} folder(s) with photos` : undefined,
-      }))))
-      .catch((err) => setError(errorText(err)))
-      .finally(() => setLoading(false));
-  }, []);
-
-  return <FolderStep tiles={tiles} loading={loading} error={error} noun="major category" hint="1. Choose a major category" onOpen={onOpen} />;
-}
-
-// ─── Steps 2 and 3: weaves of a major category, MVGRs of a weave ─────────────
-
-function useFolderCounts(majorCategory: string) {
-  const [counts, setCounts] = useState<{ weave: string; mvgr: string; images: number }[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    getWeaveWiseFolderCounts(majorCategory)
-      .then((c) => { if (!cancelled) setCounts(c); })
-      .catch((err) => { if (!cancelled) setError(errorText(err)); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
-  }, [majorCategory]);
-  return { counts, loading, error };
-}
-
-function WeaveStep({ majorCategory, weaves, onOpen }: { majorCategory: string; weaves: string[]; onOpen: (w: string) => void }) {
-  const { counts, loading, error } = useFolderCounts(majorCategory);
-  const tiles = useMemo(() => weaves.map((w) => {
-    const mine = counts.filter((c) => c.weave === w);
-    const images = mine.reduce((s, c) => s + c.images, 0);
-    return { code: w, images, sub: images > 0 ? `${mine.length} MVGR folder(s) with photos` : undefined };
-  }), [weaves, counts]);
-  return <FolderStep tiles={tiles} loading={loading} error={error} noun="weave" hint={`2. Choose a weave in ${majorCategory}`} onOpen={onOpen} />;
-}
-
-function MvgrStep({ majorCategory, weave, mvgrs, onOpen }: { majorCategory: string; weave: string; mvgrs: string[]; onOpen: (m: string) => void }) {
-  const { counts, loading, error } = useFolderCounts(majorCategory);
-  const tiles = useMemo(() => mvgrs.map((m) => ({
-    code: m,
-    images: counts.find((c) => c.weave === weave && c.mvgr === m)?.images ?? 0,
-    sub: folderName(weave, m, majorCategory),
-  })), [mvgrs, counts, weave, majorCategory]);
-  return (
-    <FolderStep
-      tiles={tiles}
-      loading={loading}
-      error={error}
-      noun="MVGR"
-      hint={`3. Choose an MVGR-2 in ${majorCategory} › ${weave}`}
-      onOpen={onOpen}
-      columns="grid-cols-2 sm:grid-cols-3 lg:grid-cols-4"
-    />
-  );
-}
-
-// ─── Step 4: images in one folder ────────────────────────────────────────────
+// ─── Images in one folder ────────────────────────────────────────────────────
 
 function ImageStep({ majorCategory, weave, mvgr }: { majorCategory: string; weave: string; mvgr: string }) {
   const [images, setImages] = useState<WeaveWiseImage[]>([]);
@@ -264,7 +217,7 @@ function ImageStep({ majorCategory, weave, mvgr }: { majorCategory: string; weav
   return (
     <div className="flex flex-col gap-3">
       <div className="text-[13px] font-semibold">
-        4. Images in <span className="rounded bg-muted px-1.5 py-0.5 font-mono">{name}</span>
+        Images in <span className="rounded bg-muted px-1.5 py-0.5 font-mono">{name}</span>
         <span className="ml-2 font-normal text-muted-foreground">{images.length} photo(s)</span>
       </div>
       <div
@@ -334,9 +287,10 @@ export function WeaveWiseMcSection() {
   const [status, setStatus] = useState<WeaveWiseStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [masters, setMasters] = useState<Masters>({ MAJ_CAT: [], WEAVE: [], MVGR: [] });
-  const [majorCategory, setMajorCategory] = useState<string | null>(null);
-  const [weave, setWeave] = useState<string | null>(null);
-  const [mvgr, setMvgr] = useState<string | null>(null);
+  const [selMc, setSelMc] = useState<string[]>([]);
+  const [selWeave, setSelWeave] = useState<string[]>([]);
+  const [selMvgr, setSelMvgr] = useState<string[]>([]);
+  const [folder, setFolder] = useState<Combo | null>(null);
   const [mastersUploading, setMastersUploading] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const mastersInput = useRef<HTMLInputElement>(null);
@@ -348,18 +302,23 @@ export function WeaveWiseMcSection() {
     getWeaveWiseMasters().then(setMasters).catch(() => setMasters({ MAJ_CAT: [], WEAVE: [], MVGR: [] }));
   }, [open, reloadKey]);
 
-  const goTo = (mc: string | null, w: string | null = null, m: string | null = null) => {
-    setMajorCategory(mc);
-    setWeave(w);
-    setMvgr(m);
-  };
+  // Every selected major category x weave x MVGR, in the sheet order of each list.
+  const combos = useMemo<Combo[]>(() => {
+    const pick = (all: string[], sel: string[]) => all.filter((v) => sel.includes(v));
+    const out: Combo[] = [];
+    for (const mc of pick(masters.MAJ_CAT, selMc))
+      for (const w of pick(masters.WEAVE, selWeave))
+        for (const m of pick(masters.MVGR, selMvgr))
+          out.push({ majorCategory: mc, weave: w, mvgr: m, name: folderName(w, m, mc) });
+    return out;
+  }, [masters, selMc, selWeave, selMvgr]);
 
   const uploadMasters = async (file: File) => {
     setMastersUploading(true);
     try {
       const res = await uploadWeaveWiseMasters(file);
       message.success(res.message);
-      goTo(null);
+      setFolder(null);
       setReloadKey((k) => k + 1);
     } catch (err: any) {
       const problems: string[] = err?.response?.data?.problems ?? [];
@@ -369,15 +328,13 @@ export function WeaveWiseMcSection() {
     }
   };
 
-  const crumb = (label: string, onClick: () => void) => (
-    <button type="button" className="hover:underline" onClick={onClick}>{label}</button>
-  );
-  const crumbs = [
-    { title: crumb('Weave Wise MC', () => goTo(null)) },
-    ...(majorCategory ? [{ title: crumb(majorCategory, () => goTo(majorCategory)) }] : []),
-    ...(majorCategory && weave ? [{ title: crumb(weave, () => goTo(majorCategory, weave)) }] : []),
-    ...(majorCategory && weave && mvgr ? [{ title: <span className="font-semibold">{mvgr}</span> }] : []),
-  ];
+  const opts = (list: string[]) => list.map((v) => ({ value: v, label: v }));
+  const pickFilter = (set: (v: string[]) => void) => (v: string[]) => { set(v); setFolder(null); };
+  const missing = [
+    selMc.length === 0 && 'major category',
+    selWeave.length === 0 && 'weave',
+    selMvgr.length === 0 && 'MVGR-2',
+  ].filter(Boolean) as string[];
 
   return (
     <section id="weave-wise-mc" className="scroll-mt-3 overflow-hidden rounded-xl border border-border bg-card">
@@ -398,32 +355,45 @@ export function WeaveWiseMcSection() {
 
       {open && (
         <div className="flex flex-col gap-4 p-5">
-          {/* Quick jump: pick all three to land straight in the image folder. */}
-          <div className="flex flex-wrap items-center gap-2">
-            <Select value={majorCategory ?? ''} onValueChange={(mc) => goTo(mc)} disabled={masters.MAJ_CAT.length === 0}>
-              <SelectTrigger className="h-8 w-56 text-[13px]" title="Major category">
-                <SelectValue placeholder={masters.MAJ_CAT.length ? 'Major category' : 'No major categories yet'} />
-              </SelectTrigger>
-              <SelectContent>
-                {masters.MAJ_CAT.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <Select value={weave ?? ''} onValueChange={(w) => goTo(majorCategory, w)} disabled={!majorCategory}>
-              <SelectTrigger className="h-8 w-44 text-[13px]" title="Weave">
-                <SelectValue placeholder="Weave" />
-              </SelectTrigger>
-              <SelectContent>
-                {masters.WEAVE.map((w) => <SelectItem key={w} value={w}>{w}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <Select value={mvgr ?? ''} onValueChange={(m) => goTo(majorCategory, weave, m)} disabled={!majorCategory || !weave}>
-              <SelectTrigger className="h-8 w-44 text-[13px]" title="MVGR-2">
-                <SelectValue placeholder="MVGR-2" />
-              </SelectTrigger>
-              <SelectContent>
-                {masters.MVGR.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}
-              </SelectContent>
-            </Select>
+          <div className="flex flex-wrap items-start gap-2">
+            <MultiSelect
+              className="w-72"
+              options={opts(masters.MAJ_CAT)}
+              value={selMc}
+              onChange={pickFilter(setSelMc)}
+              placeholder="Major category"
+              searchable
+              searchPlaceholder="Search major category"
+              maxDisplay={3}
+              disabled={masters.MAJ_CAT.length === 0}
+            />
+            <MultiSelect
+              className="w-60"
+              options={opts(masters.WEAVE)}
+              value={selWeave}
+              onChange={pickFilter(setSelWeave)}
+              placeholder="Weave"
+              searchable
+              searchPlaceholder="Search weave"
+              maxDisplay={3}
+              disabled={masters.WEAVE.length === 0}
+            />
+            <MultiSelect
+              className="w-60"
+              options={opts(masters.MVGR)}
+              value={selMvgr}
+              onChange={pickFilter(setSelMvgr)}
+              placeholder="MVGR-2"
+              searchable
+              searchPlaceholder="Search MVGR-2"
+              maxDisplay={3}
+              disabled={masters.MVGR.length === 0}
+            />
+            {(selMc.length > 0 || selWeave.length > 0 || selMvgr.length > 0) && (
+              <Button size="sm" variant="ghost" onClick={() => { setSelMc([]); setSelWeave([]); setSelMvgr([]); setFolder(null); }}>
+                Clear
+              </Button>
+            )}
             <div className="flex-1" />
             <input
               ref={mastersInput}
@@ -451,18 +421,30 @@ export function WeaveWiseMcSection() {
               Refresh
             </Button>
           </div>
-          <Breadcrumb items={crumbs} />
           {statusError && <Alert type="error" showIcon message={statusError} />}
 
           <div key={reloadKey}>
-            {!majorCategory ? (
-              <MajorCategoryStep onOpen={(mc) => goTo(mc)} />
-            ) : !weave ? (
-              <WeaveStep majorCategory={majorCategory} weaves={masters.WEAVE} onOpen={(w) => goTo(majorCategory, w)} />
-            ) : !mvgr ? (
-              <MvgrStep majorCategory={majorCategory} weave={weave} mvgrs={masters.MVGR} onOpen={(m) => goTo(majorCategory, weave, m)} />
+            {folder ? (
+              <div className="flex flex-col gap-3">
+                <div>
+                  <Button size="sm" variant="outline" onClick={() => setFolder(null)}>
+                    <ArrowLeft />
+                    Back to folders
+                  </Button>
+                </div>
+                <ImageStep majorCategory={folder.majorCategory} weave={folder.weave} mvgr={folder.mvgr} />
+              </div>
+            ) : missing.length > 0 ? (
+              <Empty
+                description={
+                  masters.MAJ_CAT.length === 0
+                    ? 'No major categories yet. Upload WEAVE WISE REPORT.xlsx.'
+                    : `Select at least one ${missing.join(', ')} above to see the folders.`
+                }
+                className="py-10"
+              />
             ) : (
-              <ImageStep majorCategory={majorCategory} weave={weave} mvgr={mvgr} />
+              <SelectedFolders combos={combos} onOpen={setFolder} />
             )}
           </div>
         </div>
