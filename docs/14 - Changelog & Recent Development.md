@@ -5,6 +5,18 @@
 
 ---
 
+## 2026-12-09 — MRP / vendor modify lock shared with PO Wise
+
+- Request: Shubham (PO Wise) — one article must never carry two MRPs or two vendors; the portal's Modify (Z_ART_PATCH_RFC_V69) follows the same rule as PO Wise.
+- Source: v2srm `public.po_mod_article_lock(p_article, p_root)` (the function PO Wise uses; service_role only) over `/rest/v1/rpc` with `SRM_SUPABASE_SERVICE_KEY`. Returns GRC date, stock pcs, open Pre-POs / SAP POs.
+- `grcLockService`: `articleLockFromSrm`, `modifyLockMessage` (order: 1 GRC — SAP EKBE or v2srm, 2 stock, 3 "Pre-PO created: PRE-PO-xxxx … raise it from PO Wise", 4 "PO created: 51xx … PO Modification in PO Wise"), `modifyLockBeforeSap` (SAP EKBE + v2srm in parallel, fail closed), `sapMrpOf` (MARA.FREE_CHAR), `vendorAccountGroup` (LFA1.KTOKK), `FG_BLOCKED_VENDOR_GROUPS` (env `FG_BLOCKED_VENDOR_ACCOUNT_GROUPS`, default `ZFCC`).
+- FG Created (`grcBlockForChanges` in validate-modify + modifyItem SAP path) and GM Created (`gmModifyBlock`, cost + MRP) run it right before SAP. `/items/:id/grc` and `/gm-articles/:id/grc` (greying out) now use the v2srm lock instead of `article_last_grc`.
+- MRP already in SAP: validate-modify returns `sapAlready: ['FREE_CHAR']`; the FG / GM pages drop FREE_CHAR from IV_CHANGES (DB-only save if nothing is left) — no second VKP0 set. modifyItem drops it server-side.
+- Vendor: new vendor must exist in SAP LFA1 and not be a blocked account group. V69 already writes EXTWG to the generic and every size (checked in prod on 1130167189 / 1134124903).
+- UI note label: "MRP / vendor locked:" (FG), "Cost / MRP locked:" (GM).
+- Tested read-only: 2111084778 free; 1210053573 → GRC; 1134123160 → "Pre-PO created: PRE-PO-2026-3498".
+- Deploy: backend first (validate response gains `sapAlready`; old frontend ignores it), then frontend. No SQL.
+
 ## 2026-12-08 — Fabric variants: NET_PRICE = MRP = rate
 
 - Cause: Add Color saved fabric variants with `mrp` = parent rate but `rate` NULL, so `ZMM_VAR_ART_CRT_V8` got an empty NET_PRICE → SAP info record net price 0.00 (e.g. 2111084778001).

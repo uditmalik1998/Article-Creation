@@ -1475,7 +1475,7 @@ export default function ArticleDetailPage({
             // RATE / MRP / SEGMENT go to SAP only when the value really changed:
             // FREE_CHAR rewrites the VK12 price of every variant, so never resend it idly.
             const PRICE_FIELDS = new Set(['rate', 'mrp', 'segment']);
-            const ivChanges = MODIFY_FIELDS
+            let ivChanges = MODIFY_FIELDS
               .filter(({ field }) => field in changes)
               .filter(({ field }) => !PRICE_FIELDS.has(field)
                 || String(changes[field] ?? '').trim() !== String((row as any)[field] ?? '').trim())
@@ -1529,6 +1529,36 @@ export default function ArticleDetailPage({
                 } catch { /* skip */ }
                 message.error(errMsg);
                 throw new Error(errMsg);
+              }
+              // SAP already holds the new MRP → leave FREE_CHAR out: every MRP write adds a
+              // new VKP0 price set, so a resend must never happen (2026-12-09).
+              const val = await valRes.json().catch(() => ({}));
+              const sapAlready: string[] = Array.isArray(val?.sapAlready) ? val.sapAlready : [];
+              if (sapAlready.length > 0) {
+                ivChanges = ivChanges.split('|').filter(t => !sapAlready.includes(t.split('=')[0])).join('|');
+              }
+              if (!ivChanges) {
+                const dbRes = await fetch(`${APP_CONFIG.api.baseURL}/approver/items/${row.id}/modify`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                  body: JSON.stringify({ changes, skipSap: true }),
+                });
+                if (!dbRes.ok) {
+                  let errMsg = 'Failed to save to database';
+                  try { const p = await dbRes.json(); if (p?.error) errMsg = p.error; } catch { /* skip */ }
+                  message.error(errMsg);
+                  throw new Error(errMsg);
+                }
+                const saved = await dbRes.json();
+                setItems(prev => {
+                  const idx = prev.findIndex(i => i.id === row.id);
+                  if (idx === -1) return prev;
+                  const copy = [...prev];
+                  copy[idx] = { ...copy[idx], ...saved, mcCode: saved.mcCode || inferMcCode(saved.majorCategory) || copy[idx].mcCode || '' };
+                  return copy;
+                });
+                message.success('SAP already has this MRP — saved to database');
+                return;
               }
 
               // SAP can take longer than Cloudflare's 100 s (524) while it still finishes the

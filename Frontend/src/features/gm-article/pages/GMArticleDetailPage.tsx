@@ -825,13 +825,20 @@ export default function ArticleDetailPage({
             };
 
             const ivMatnr = String(row.articleNumber ?? '').padStart(18, '0');
-            const ivChanges = buildGmIvChanges(row, changes as Record<string, unknown>);
+            let ivChanges = buildGmIvChanges(row, changes as Record<string, unknown>);
 
-            // Checks before SAP is touched: price rights, GRC lock, GM grid, earlier change still waiting.
+            // Checks before SAP is touched: price rights, GRC / stock / Pre-PO / PO lock, GM grid,
+            // earlier change still waiting.
             const valRes = await fetch(`${APP_CONFIG.api.baseURL}${itemsBaseEndpoint}/${row.id}/validate-modify`, {
               method: 'POST', headers: authJson, body: JSON.stringify({ changes }),
             });
             if (!valRes.ok) fail(await readErr(valRes, 'Validation failed'));
+            // SAP already holds the new MRP → leave FREE_CHAR out (each write adds a VKP0 set).
+            const val = await valRes.json().catch(() => ({}));
+            const sapAlready: string[] = Array.isArray(val?.sapAlready) ? val.sapAlready : [];
+            if (sapAlready.length > 0 && ivChanges) {
+              ivChanges = ivChanges.split('|').filter(t => !sapAlready.includes(t.split('=')[0])).join('|');
+            }
 
             // Only DB fields changed (buying type, description) → no SAP call.
             if (!ivChanges) { await saveDb('Changes saved to database'); return; }

@@ -4977,7 +4977,7 @@ const ArticleCard = React.memo(
                     <div className={cn('space-y-0 p-1', isGroupCollapsed('BOM') && 'hidden')}>
                       {grcLocked && isModifyMode && !allowGroups && (
                         <div role="note" className="mx-1 mb-1 mt-0.5 rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[12px] leading-snug text-slate-700">
-                          <span className="font-semibold">GRC lock: </span>
+                          <span className="font-semibold">MRP / vendor locked: </span>
                           {grcLock?.message || 'Goods are already received for this article. MRP and vendor are locked. Ask MDM to raise it in SAP.'}
                         </div>
                       )}

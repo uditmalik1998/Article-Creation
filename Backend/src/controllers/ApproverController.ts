@@ -13,7 +13,9 @@ import { syncGmVariantsToSap, type GmVariantSyncSummary } from '../services/zmmG
 import { buildHandoffArticle, sendHandoffToPoWise } from '../services/poWiseHandoffService';
 import { getQuietHours, isInQuietWindow, isOlderArticle, quietQueueMessage } from '../utils/sapQuietWindow';
 import { checkSapHasChanges, parseIvChanges } from '../services/modifyPendingService';
-import { grcFromSap, grcFromTable, grcLockMessage } from '../services/grcLockService';
+import {
+    articleLockFromSrm, modifyLockBeforeSap, modifyLockMessage, sapMrpOf, vendorAccountGroup, FG_BLOCKED_VENDOR_GROUPS,
+} from '../services/grcLockService';
 import { storageService, type WatermarkLabel } from '../services/storageService';
 import { ARTICLE_DESCRIPTION_SOURCE_FIELDS, buildArticleDescription } from '../utils/articleDescriptionBuilder';
 import { getExcludedDescriptionFields } from '../utils/categoryFieldVisibility';
@@ -3076,8 +3078,8 @@ export class ApproverController {
 
             // GRC lock (2026-12-01): no MRP / vendor change once goods are received for the
             // generic or any variant. SAP EKBE is checked here, right before the page calls the RFC.
-            const grcBlock = await ApproverController.grcBlockForChanges(req.params.id, changes);
-            if (grcBlock) return res.status(409).json({ error: grcBlock, grcLocked: true });
+            const lock = await ApproverController.grcBlockForChanges(req.params.id, changes);
+            if (lock.error) return res.status(409).json({ error: lock.error, grcLocked: true });
 
             // Build SAP key → value map (mirrors modifyItem logic)
             const attrMap: Record<string, string | null | undefined> = {};
@@ -3093,7 +3095,8 @@ export class ApproverController {
                     details: gridResult.errors,
                 });
             }
-            return res.json({ valid: true });
+            // sapAlready: SAP already holds these values — the page leaves them out of V69.
+            return res.json({ valid: true, sapAlready: lock.mrpAlreadyInSap ? ['FREE_CHAR'] : [] });
         } catch (err: any) {
             return res.status(500).json({ error: err?.message ?? 'Validation error' });
         }
@@ -3287,8 +3290,9 @@ export class ApproverController {
                 if (priceChanged('segment')) sapChanges.PLGTP = data.segment == null ? '' : String(data.segment);
 
                 // GRC lock — same check as validateModify (2026-12-01).
-                const grcBlock = await ApproverController.grcBlockForChanges(id, changes);
-                if (grcBlock) return res.status(409).json({ error: grcBlock, grcLocked: true });
+                const lock = await ApproverController.grcBlockForChanges(id, changes);
+                if (lock.error) return res.status(409).json({ error: lock.error, grcLocked: true });
+                if (lock.mrpAlreadyInSap) delete sapChanges.FREE_CHAR; // never resend an MRP SAP already has
 
                 // ── Call SAP FIRST. Only persist locally on success. ──
                 const result = await patchArticleAttributes(matnr, sapChanges);
@@ -3705,43 +3709,69 @@ export class ApproverController {
      * goods receipt (EKBE VGABE 1) for the generic or a variant; else null. If SAP can't be
      * read the change is blocked too (fail closed) — the lock must not be skipped silently.
      */
-    static async grcBlockForChanges(flatId: string, changes: Record<string, unknown>): Promise<string | null> {
+    /**
+     * MRP / vendor change rules on FG Created (2026-12-01 GRC, 2026-12-09 PO Wise rule):
+     *  - MRP already the same in SAP (MARA.FREE_CHAR) → not a change; `mrpAlreadyInSap`
+     *    tells the caller to leave FREE_CHAR out (every V69 MRP write adds a VKP0 set).
+     *  - New vendor: must be in SAP LFA1 and not a blocked account group (ZFCC fabric).
+     *  - Then GRC (SAP EKBE + v2srm), stock, open Pre-PO, open SAP PO block it — the same
+     *    v2srm po_mod_article_lock PO Wise uses. Fail closed.
+     */
+    static async grcBlockForChanges(flatId: string, changes: Record<string, unknown>): Promise<{ error: string | null; mrpAlreadyInSap: boolean }> {
+        const ok = { error: null, mrpAlreadyInSap: false };
         const touches = ['mrp', 'vendorCode', 'vendorName'].filter((f) => changes[f] !== undefined);
-        if (touches.length === 0) return null;
+        if (touches.length === 0) return ok;
         const item = await prisma.extractionResultFlat.findUnique({
             where: { id: flatId },
             select: { mrp: true, vendorCode: true, vendorName: true, sapArticleId: true, articleNumber: true },
         });
         const art = item?.sapArticleId || item?.articleNumber;
-        if (!item || !art) return null;
+        if (!item || !art) return ok;
         const norm = (f: string, v: unknown) => {
             if (v == null || v === '') return '';
             if (f === 'mrp') { const n = Number(String(v).replace(/,/g, '')); return Number.isFinite(n) ? String(n) : String(v).trim(); }
             if (f === 'vendorCode') return String(v).trim().replace(/^0+/, '');
             return String(v).trim().toUpperCase();
         };
-        const changed = touches.some((f) => norm(f, changes[f]) !== norm(f, (item as any)[f]));
-        if (!changed) return null;
+        const changed = new Set(touches.filter((f) => norm(f, changes[f]) !== norm(f, (item as any)[f])));
+        if (changed.size === 0) return ok;
+
+        let mrpAlreadyInSap = false;
         try {
-            const hit = await grcFromSap(String(art));
-            return hit ? grcLockMessage(hit, String(art)) : null;
+            if (changed.has('mrp')) {
+                const sapMrp = await sapMrpOf(String(art));
+                if (sapMrp != null && String(sapMrp) === norm('mrp', changes.mrp)) {
+                    mrpAlreadyInSap = true;
+                    changed.delete('mrp');
+                }
+            }
+            if (changed.has('vendorCode') && String(changes.vendorCode ?? '').trim() !== '') {
+                const group = await vendorAccountGroup(String(changes.vendorCode));
+                if (!group) return { error: `Vendor ${norm('vendorCode', changes.vendorCode)} was not found in SAP.`, mrpAlreadyInSap };
+                if (FG_BLOCKED_VENDOR_GROUPS.includes(group.toUpperCase())) {
+                    return { error: `Vendor ${norm('vendorCode', changes.vendorCode)} is in account group ${group}, which an apparel article cannot take.`, mrpAlreadyInSap };
+                }
+            }
         } catch (err: any) {
-            console.error(`[GRC] SAP check failed for ${art}:`, err?.message);
-            return 'Could not check goods receipt (GRC) in SAP right now, so MRP / vendor cannot be changed. Try again in a minute.';
+            console.error(`[MODIFY_LOCK] SAP read failed for ${art}:`, err?.message);
+            return { error: 'Could not read SAP right now, so MRP / vendor cannot be changed. Try again in a minute.', mrpAlreadyInSap };
         }
+        if (changed.size === 0) return { error: null, mrpAlreadyInSap };
+        return { error: await modifyLockBeforeSap(String(art), 'MRP and vendor'), mrpAlreadyInSap };
     }
 
-    /** GET /approver/items/:id/grc — fast lock state from v2srm article_last_grc (for greying out). */
+    /** GET /approver/items/:id/grc — lock state for greying out (v2srm po_mod_article_lock). */
     static async getGrcLock(req: Request, res: Response) {
         const item = await prisma.extractionResultFlat.findUnique({ where: { id: req.params.id }, select: { sapArticleId: true, articleNumber: true } });
         const art = item?.sapArticleId || item?.articleNumber;
         if (!art) return res.json({ locked: false });
         try {
-            const hit = await grcFromTable(String(art));
-            return res.json(hit ? { locked: true, date: hit.date, message: grcLockMessage(hit, String(art)) } : { locked: false });
+            const srm = await articleLockFromSrm(String(art));
+            const msg = modifyLockMessage(String(art), null, srm, 'MRP and vendor');
+            return res.json(msg ? { locked: true, date: srm.grc_date, message: msg } : { locked: false });
         } catch (err: any) {
-            // Greying out is only a hint — the SAP check before saving is the real lock.
-            console.warn(`[GRC] table read failed for ${art}:`, err?.message);
+            // Greying out is only a hint — the check before saving is the real lock.
+            console.warn(`[MODIFY_LOCK] v2srm read failed for ${art}:`, err?.message);
             return res.json({ locked: false, unknown: true });
         }
     }
@@ -6283,7 +6313,7 @@ export class ApproverController {
 
     /** Shared checks for validate + save. Returns { code, body } to send, or null when fine. */
     private static async gmModifyBlock(
-        existing: any, changes: Record<string, unknown>, role: string, opts: { grc: boolean },
+        existing: any, changes: Record<string, unknown>, role: string, opts: { grc: boolean; sapAlready?: string[] },
     ): Promise<{ code: number; body: any } | null> {
         if (existing.approvalStatus !== 'APPROVED' || !existing.gmArticleNumber) {
             return { code: 400, body: { error: 'Only created (approved) GM articles with an article number can be modified.' } };
@@ -6308,19 +6338,29 @@ export class ApproverController {
             const at = new Date(waiting.createdAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
             return { code: 409, body: { error: `SAP is still processing an earlier change to this article (sent at ${at}). Wait until it is confirmed — up to 30 minutes.` } };
         }
-        // GRC lock: no RATE / MRP change once goods are received (generic or a variant).
-        // SAP EKBE is read right before the page calls the RFC; fail closed.
+        // RATE / MRP lock (2026-12-01 GRC, 2026-12-09 PO Wise rule): an MRP SAP already has is
+        // not a change (FREE_CHAR left out — each write adds a VKP0 set); otherwise GRC (SAP
+        // EKBE + v2srm), stock, open Pre-PO, open SAP PO block it. Read right before the page
+        // calls the RFC; fail closed.
         if (opts.grc) {
+            const art = String(existing.gmArticleNumber);
             const num = (v: unknown) => { const n = Number(String(v ?? '').replace(/,/g, '')); return Number.isFinite(n) ? n : NaN; };
-            const priceChanged = ['rate', 'mrp'].some((f) => changes[f] !== undefined && num(changes[f]) !== num(existing[f]));
-            if (priceChanged) {
+            const changed = ['rate', 'mrp'].filter((f) => changes[f] !== undefined && num(changes[f]) !== num(existing[f]));
+            if (changed.includes('mrp')) {
                 try {
-                    const hit = await grcFromSap(String(existing.gmArticleNumber));
-                    if (hit) return { code: 409, body: { error: grcLockMessage(hit, String(existing.gmArticleNumber)), grcLocked: true } };
+                    const sapMrp = await sapMrpOf(art);
+                    if (sapMrp != null && sapMrp === num(changes.mrp)) {
+                        opts.sapAlready?.push('FREE_CHAR');
+                        changed.splice(changed.indexOf('mrp'), 1);
+                    }
                 } catch (err: any) {
-                    console.error(`[GRC] SAP check failed for GM ${existing.gmArticleNumber}:`, err?.message);
-                    return { code: 409, body: { error: 'Could not check goods receipt (GRC) in SAP right now, so RATE / MRP cannot be changed. Try again in a minute.' } };
+                    console.error(`[MODIFY_LOCK] SAP MRP read failed for GM ${art}:`, err?.message);
+                    return { code: 409, body: { error: 'Could not read SAP right now, so COST / MRP cannot be changed. Try again in a minute.' } };
                 }
+            }
+            if (changed.length > 0) {
+                const msg = await modifyLockBeforeSap(art, 'Cost and MRP');
+                if (msg) return { code: 409, body: { error: msg, grcLocked: true } };
             }
         }
         return null;
@@ -6334,7 +6374,8 @@ export class ApproverController {
         }
         const existing = await prisma.gmArticleData.findUnique({ where: { id: req.params.id } });
         if (!existing) return res.status(404).json({ error: 'Item not found' });
-        const block = await ApproverController.gmModifyBlock(existing, changes, String(req.user?.role || ''), { grc: true });
+        const sapAlready: string[] = [];
+        const block = await ApproverController.gmModifyBlock(existing, changes, String(req.user?.role || ''), { grc: true, sapAlready });
         if (block) return res.status(block.code).json(block.body);
 
         // GM grid: a value typed for a family that has grid values must be one of them.
@@ -6359,7 +6400,8 @@ export class ApproverController {
                 return res.status(422).json({ error: 'One or more attribute values are not allowed per the GM grid.', details });
             }
         }
-        return res.json({ valid: true });
+        // sapAlready: SAP already holds these values — the page leaves them out of V69.
+        return res.json({ valid: true, sapAlready });
     };
 
     /** POST /approver/gm-articles/:id/modify — DB save after SAP was patched (or confirmed). */
@@ -6447,10 +6489,11 @@ export class ApproverController {
         const art = item?.gmArticleNumber;
         if (!art) return res.json({ locked: false });
         try {
-            const hit = await grcFromTable(String(art));
-            return res.json(hit ? { locked: true, date: hit.date, message: grcLockMessage(hit, String(art)) } : { locked: false });
+            const srm = await articleLockFromSrm(String(art));
+            const msg = modifyLockMessage(String(art), null, srm, 'Cost and MRP');
+            return res.json(msg ? { locked: true, date: srm.grc_date, message: msg } : { locked: false });
         } catch (err: any) {
-            console.warn(`[GRC] table read failed for GM ${art}:`, err?.message);
+            console.warn(`[MODIFY_LOCK] v2srm read failed for GM ${art}:`, err?.message);
             return res.json({ locked: false, unknown: true });
         }
     };

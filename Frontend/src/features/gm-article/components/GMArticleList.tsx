@@ -1606,7 +1606,7 @@ const ArticleCard = React.memo(
                 </div>
                 {grcLocked && isModifyMode && (
                   <div role="note" className="mx-4 mt-3 rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[12px] leading-snug text-slate-700">
-                    <span className="font-semibold">GRC lock: </span>
+                    <span className="font-semibold">Cost / MRP locked: </span>
                     {grcLock?.message || 'Goods are already received for this article. Cost and MRP are locked. Ask MDM to raise it in SAP.'}
                   </div>
                 )}
