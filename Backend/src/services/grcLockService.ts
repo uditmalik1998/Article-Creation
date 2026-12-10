@@ -76,6 +76,97 @@ export async function grcFromSap(genericArticle: string): Promise<GrcHit | null>
     return null;
 }
 
+// ── Article modify lock, shared with PO Wise (2026-12-09, Shubham's mail) ──────────
+// v2srm public.po_mod_article_lock(p_article, p_root) is the same check PO Wise uses
+// before an article-level MRP / vendor change: GRC, stock in hand, open Pre-PO, open
+// SAP PO. service_role only (anon / authenticated have no EXECUTE).
+
+export type SrmArticleLock = {
+    article: string | null;
+    locked: boolean;
+    grc_date: string | null;
+    stock_pcs: number;
+    stock_date: string | null;
+    other_pos: { pre_po: string | null; pre_po_id: string | null; sap_po: string | null }[];
+    reasons: string[];
+    message: string | null;
+};
+
+/** v2srm po_mod_article_lock for a generic (10-digit). Throws when it can't be read. */
+export async function articleLockFromSrm(genericArticle: string): Promise<SrmArticleLock> {
+    const key = process.env.SRM_SUPABASE_SERVICE_KEY;
+    if (!key) throw new Error('SRM_SUPABASE_SERVICE_KEY is not set');
+    const res = await fetch(`${SRM_SUPABASE_URL}/rest/v1/rpc/po_mod_article_lock`, {
+        method: 'POST',
+        headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_article: strip(genericArticle), p_root: null }),
+        signal: AbortSignal.timeout(20_000),
+    });
+    if (!res.ok) throw new Error(`v2srm po_mod_article_lock HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    const body = (await res.json()) as SrmArticleLock | null;
+    if (!body || typeof body.locked !== 'boolean') throw new Error('v2srm po_mod_article_lock: empty answer');
+    if (body.article == null) throw new Error(`Not a valid article number: ${genericArticle}`);
+    return body;
+}
+
+/**
+ * The first reason that blocks an MRP / vendor change, in the order of the mail:
+ * 1 GRC (SAP EKBE, or v2srm), 2 stock, 3 Pre-PO, 4 SAP PO. null = change allowed.
+ * `what` names the locked fields in the message ("MRP and vendor", "Cost and MRP").
+ */
+export function modifyLockMessage(art: string, sapGrc: GrcHit | null, srm: SrmArticleLock, what: string): string | null {
+    const tail = `${what} cannot be changed here.`;
+    if (sapGrc) return grcLockMessage(sapGrc, art).replace('MRP and vendor are locked.', `${what} are locked.`);
+    if (srm.grc_date) {
+        return `Goods are already received (GRC) for article ${strip(art)} on ${fmtDate(srm.grc_date)}. `
+            + `${what} are locked. Need a change anyway? Ask MDM to raise it in SAP.`;
+    }
+    if (Number(srm.stock_pcs) > 0) {
+        return `Stock in hand: ${srm.stock_pcs} pcs (stock as of ${fmtDate(srm.stock_date)}). ${tail} Create a new article instead.`;
+    }
+    const prePos = [...new Set(srm.other_pos.map((p) => p.pre_po).filter(Boolean))] as string[];
+    if (prePos.length > 0) {
+        return `Pre-PO created: ${prePos.join(', ')}. ${tail} Raise the change from PO Wise on that Pre-PO.`;
+    }
+    const sapPos = [...new Set(srm.other_pos.flatMap((p) => String(p.sap_po || '').split(/,\s*/)).filter(Boolean))];
+    if (sapPos.length > 0) {
+        return `PO created: ${sapPos.join(', ')}. ${tail} Change it through PO Modification in PO Wise.`;
+    }
+    return srm.locked ? `${srm.message || 'Article is locked in PO Wise.'}` : null;
+}
+
+/**
+ * Full check right before SAP is written: SAP EKBE (catches receipts newer than the
+ * v2srm refresh, STO receipts included) + v2srm lock, in parallel. Fail closed.
+ */
+export async function modifyLockBeforeSap(genericArticle: string, what: string): Promise<string | null> {
+    try {
+        const [sapGrc, srm] = await Promise.all([grcFromSap(genericArticle), articleLockFromSrm(genericArticle)]);
+        return modifyLockMessage(genericArticle, sapGrc, srm, what);
+    } catch (err: any) {
+        console.error(`[MODIFY_LOCK] check failed for ${genericArticle}:`, err?.message);
+        return `Could not check GRC / stock / Pre-PO / PO for this article right now, so ${what} cannot be changed. Try again in a minute.`;
+    }
+}
+
+/** MARA.FREE_CHAR (MRP) of the generic in SAP, as a number; null when empty / not found. */
+export async function sapMrpOf(genericArticle: string): Promise<number | null> {
+    const rows = await readTable('MARA', ['FREE_CHAR'], [`MATNR = '${pad18(genericArticle)}'`], 1);
+    const n = Number(String(rows[0]?.[0] ?? '').replace(/,/g, ''));
+    return rows[0] && rows[0][0] !== '' && Number.isFinite(n) ? n : null;
+}
+
+/** LFA1.KTOKK (vendor account group). null when the vendor is not in SAP. */
+export async function vendorAccountGroup(vendorCode: string): Promise<string | null> {
+    const lifnr = String(vendorCode || '').trim().padStart(10, '0');
+    const rows = await readTable('LFA1', ['KTOKK'], [`LIFNR = '${lifnr}'`], 1);
+    return rows[0]?.[0] || null;
+}
+
+/** Account groups an apparel (FG) article must not take, e.g. ZFCC fabric vendors. */
+export const FG_BLOCKED_VENDOR_GROUPS = (process.env.FG_BLOCKED_VENDOR_ACCOUNT_GROUPS || 'ZFCC')
+    .split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
+
 const fmtDate = (iso: string | null) => {
     if (!iso) return 'an earlier date';
     const d = new Date(`${iso}T00:00:00Z`);

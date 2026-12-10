@@ -390,7 +390,9 @@ async function buildRfcPayload(
     mandatoryGrid: MandatoryGridCache,
     majCatVisible: MajCatVisibleFields,
 ): Promise<Record<string, string>> {
-    const majorCategory = toStr(item.majorCategory);
+    // Big Size copy (B- major category): the grids have no B- rows, so read them with the
+    // base article's major category (big_size_base_maj_cat, 2026-12-10).
+    const majorCategory = toStr(item.bigSizeBaseMajCat) || toStr(item.majorCategory);
 
     // Tier 1: SAP keys that are active (mandatory) for this major category
     const mandatoryKeys = mandatoryGrid.active.get(majorCategory) ?? new Set<string>();
@@ -464,7 +466,7 @@ export async function buildModifyChangesPayload(item: FlatItem): Promise<Record<
     const mandatoryGrid = await loadMandatoryGridForRfc();
     const majCatVisible = await loadMajCatVisibleFieldsForRfc();
 
-    const majorCategory = toStr(item.majorCategory);
+    const majorCategory = toStr(item.bigSizeBaseMajCat) || toStr(item.majorCategory); // Big Size: base MC's grids
     const mandatoryKeys = mandatoryGrid.active.get(majorCategory) ?? new Set<string>();
     const optionalKeys = majCatVisible.get(majorCategory) ?? new Set<string>();
     const visibleKeys = new Set<string>([...mandatoryKeys, ...optionalKeys]);

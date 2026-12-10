@@ -14,6 +14,10 @@ export interface MasterAttribute {
 }
 
 export interface ApproverItem {
+  /** Big Size copy only: base article id / its SAP article / base major category (segment + mandatory grid). */
+  bigSizeId?: string | null;
+  bigSizeGenericArticle?: string | null;
+  bigSizeBaseMajCat?: string | null;
   id: string;
   imageUrl: string | null;
   /** FG Created tab: the image a replace swapped out (<article>_OLD.jpg). */

@@ -949,9 +949,17 @@ const ArticleCard = React.memo(
     // A set (parent) article shows and requires the attributes of its Top part,
     // whose values it mirrors — not its own set category's grid, which also
     // carries lower-garment fields (e.g. M_BLT_STYLE).
+    // Big Size copy (B- major category): Segment Master, the mandatory / dropdown grids and the
+    // consumption / CMP presets have no B- rows, so they are read with the base article's
+    // major category (big_size_base_maj_cat, 2026-12-10). The page still shows the B- category.
+    const gridMajCat = useMemo(() => {
+      const base = String((item as any).bigSizeBaseMajCat ?? '').trim();
+      return base ? normalizeMajorCategory(base, item.division) : effectiveMajCat;
+    }, [(item as any).bigSizeBaseMajCat, item.division, effectiveMajCat]);
+
     const attrMajCat = useMemo(
-      () => (attributeMajorCategory ? normalizeMajorCategory(attributeMajorCategory, item.division) : effectiveMajCat),
-      [attributeMajorCategory, item.division, effectiveMajCat],
+      () => (attributeMajorCategory ? normalizeMajorCategory(attributeMajorCategory, item.division) : gridMajCat),
+      [attributeMajorCategory, item.division, gridMajCat],
     );
 
     // Segment ranges for the current major category — auto-filled when MRP or MC changes
@@ -960,25 +968,25 @@ const ArticleCard = React.memo(
     segmentRangesRef.current = segmentRanges;
 
     useEffect(() => {
-      if (!effectiveMajCat) return;
-      fetchSegmentRangesFor(effectiveMajCat).then((ranges) => setSegmentRanges(ranges));
-    }, [effectiveMajCat]);
+      if (!gridMajCat) return;
+      fetchSegmentRangesFor(gridMajCat).then((ranges) => setSegmentRanges(ranges));
+    }, [gridMajCat]);
 
     // Body fabric consumption options (width → consumption meter) — drives the width dropdown
     const [fabricConsumptionOptions, setFabricConsumptionOptions] = useState<
       { fabWidth: number; fabConsumption: number }[]
     >([]);
     useEffect(() => {
-      if (!isBodyArticle || !effectiveMajCat) return;
+      if (!isBodyArticle || !gridMajCat) return;
       const token = localStorage.getItem('authToken');
       fetch(
-        `${APP_CONFIG.api.baseURL}/approver/body-fabric-consumption?majorCategory=${encodeURIComponent(effectiveMajCat)}`,
+        `${APP_CONFIG.api.baseURL}/approver/body-fabric-consumption?majorCategory=${encodeURIComponent(gridMajCat)}`,
         { headers: { Authorization: `Bearer ${token}` } },
       )
         .then((r) => r.json())
         .then((d: { fabWidth: number; fabConsumption: number }[]) => setFabricConsumptionOptions(d ?? []))
         .catch(() => setFabricConsumptionOptions([]));
-    }, [isBodyArticle, effectiveMajCat]);
+    }, [isBodyArticle, gridMajCat]);
 
     // Auto-fill consumptionMeter from body_fabric_consumption using M_WIDTH (fWidth).
     // On load: only fills when consumptionMeter is null. On fWidth change: always fills.
@@ -987,7 +995,7 @@ const ArticleCard = React.memo(
     ).trim().replace(/"/g, '');
     const fWidthMountRef = React.useRef(true);
     useEffect(() => {
-      if (!isBodyArticle || !effectiveMajCat || !currentFWidth) return;
+      if (!isBodyArticle || !gridMajCat || !currentFWidth) return;
       // On mount: skip if consumptionMeter already has a value
       if (fWidthMountRef.current) {
         fWidthMountRef.current = false;
@@ -997,7 +1005,7 @@ const ArticleCard = React.memo(
         if (existingMeter !== '') return;
       }
       getJsonShared(
-        `${APP_CONFIG.api.baseURL}/approver/body-fabric-consumption/by-width?majorCategory=${encodeURIComponent(effectiveMajCat)}&fabWidth=${encodeURIComponent(currentFWidth)}`,
+        `${APP_CONFIG.api.baseURL}/approver/body-fabric-consumption/by-width?majorCategory=${encodeURIComponent(gridMajCat)}&fabWidth=${encodeURIComponent(currentFWidth)}`,
       )
         .then((d: { fabConsumption: number | null }) => {
           if (d.fabConsumption == null) return;
@@ -1014,7 +1022,7 @@ const ArticleCard = React.memo(
         })
         .catch(() => {});
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [currentFWidth, isBodyArticle, effectiveMajCat]);
+    }, [currentFWidth, isBodyArticle, gridMajCat]);
 
     // Auto-fill roughConsumptionMeter/Kg for FG articles when M_WIDTH (fWidth) changes.
     // gsm on FG items is stored as field "gsm" (Prisma maps db column gsm → mGsm, but item prop is "gsm").
@@ -1194,18 +1202,18 @@ const ArticleCard = React.memo(
     const currentBodyArticle = String(localValues['bodyArticle'] ?? item.bodyArticle ?? '').trim();
     const cmpBgtFetchedRef = React.useRef('');
     useEffect(() => {
-      if (isBodyArticle || !effectiveMajCat) return;
-      const key = `${effectiveMajCat}|${currentBodyArticle}`;
+      if (isBodyArticle || !gridMajCat) return;
+      const key = `${gridMajCat}|${currentBodyArticle}`;
       if (cmpBgtFetchedRef.current === key) return;
       cmpBgtFetchedRef.current = key;
       loadCmpStage(
         'BGT',
         async () => (currentBodyArticle ? await fetchCmpBodyBgtPreset(currentBodyArticle) : null)
-          ?? fetchCmpBgtPreset(effectiveMajCat),
+          ?? fetchCmpBgtPreset(gridMajCat),
         setCmpBgtPreset,
       );
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isBodyArticle, effectiveMajCat, currentBodyArticle]);
+    }, [isBodyArticle, gridMajCat, currentBodyArticle]);
 
     // fWidth effect: fetches on every genuine M_WIDTH change for rough consumption.
     // Uses a "last applied" ref so re-renders from onSave don't re-trigger the fetch.
@@ -1215,8 +1223,8 @@ const ArticleCard = React.memo(
     // picking a different body article re-runs it (the key includes the body article).
     const roughAppliedKeyRef = React.useRef('');
     useEffect(() => {
-      if (isBodyArticle || !effectiveMajCat || !currentFWidth) return;
-      const key = `${effectiveMajCat}:${currentFWidth}:${currentBodyArticle}`;
+      if (isBodyArticle || !gridMajCat || !currentFWidth) return;
+      const key = `${gridMajCat}:${currentFWidth}:${currentBodyArticle}`;
       const isFirstRun = roughAppliedKeyRef.current === '';
       if (isFirstRun) {
         roughAppliedKeyRef.current = key;
@@ -1250,7 +1258,7 @@ const ArticleCard = React.memo(
       const headers = { Authorization: `Bearer ${token}` };
       const fromMajorCategory = () =>
         getJsonShared(
-          `${APP_CONFIG.api.baseURL}/approver/body-fabric-consumption/by-width?majorCategory=${encodeURIComponent(effectiveMajCat)}&fabWidth=${encodeURIComponent(currentFWidth)}`,
+          `${APP_CONFIG.api.baseURL}/approver/body-fabric-consumption/by-width?majorCategory=${encodeURIComponent(gridMajCat)}&fabWidth=${encodeURIComponent(currentFWidth)}`,
         )
           .then((d: { fabConsumption: number | null }) => {
             if (d.fabConsumption != null) {
@@ -1259,7 +1267,7 @@ const ArticleCard = React.memo(
             }
             // No exact width match — fall back to lowest fab_consumption for this major category
             fetch(
-              `${APP_CONFIG.api.baseURL}/approver/body-fabric-consumption?majorCategory=${encodeURIComponent(effectiveMajCat)}`,
+              `${APP_CONFIG.api.baseURL}/approver/body-fabric-consumption?majorCategory=${encodeURIComponent(gridMajCat)}`,
               { headers },
             )
               .then((r2) => r2.json())
@@ -1279,7 +1287,7 @@ const ArticleCard = React.memo(
       // Body article picked: its precise consumption at this exact width (e.g. width48);
       // empty → the major-category rough value above.
       const preciseUrl = new URL(`${APP_CONFIG.api.baseURL}/approver/precise-body-article/by-width`, window.location.origin);
-      preciseUrl.searchParams.set('majorCategory', effectiveMajCat);
+      preciseUrl.searchParams.set('majorCategory', gridMajCat);
       preciseUrl.searchParams.set('fabWidth', currentFWidth);
       preciseUrl.searchParams.set('microBodyArticleNumber', currentBodyArticle);
       preciseUrl.searchParams.set('exact', '1');
@@ -1291,7 +1299,7 @@ const ArticleCard = React.memo(
         })
         .catch(() => fromMajorCategory());
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [currentFWidth, isBodyArticle, effectiveMajCat, currentBodyArticle]);
+    }, [currentFWidth, isBodyArticle, gridMajCat, currentBodyArticle]);
 
     // M_FAB_VDR defaults to NON-NOMINATED: a pending FG article opened with it empty gets it saved.
     useEffect(() => {
@@ -1402,11 +1410,11 @@ const ArticleCard = React.memo(
     // table actually has a value for this major category. Never runs again
     // once a value exists.
     useEffect(() => {
-      if (!isBodyArticle || !effectiveMajCat) return;
+      if (!isBodyArticle || !gridMajCat) return;
       if ((item as any).gsm != null) return;
       const token = localStorage.getItem('authToken');
       fetch(
-        `${APP_CONFIG.api.baseURL}/approver/body-fabric-consumption/gsm?majorCategory=${encodeURIComponent(effectiveMajCat)}`,
+        `${APP_CONFIG.api.baseURL}/approver/body-fabric-consumption/gsm?majorCategory=${encodeURIComponent(gridMajCat)}`,
         { headers: { Authorization: `Bearer ${token}` } },
       )
         .then((r) => r.json())
@@ -1418,7 +1426,7 @@ const ArticleCard = React.memo(
         })
         .catch(() => {});
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isBodyArticle, effectiveMajCat, item.id]);
+    }, [isBodyArticle, gridMajCat, item.id]);
 
     // Auto-correct segment when ranges first load (fixes articles saved before this feature)
     useEffect(() => {
@@ -1437,9 +1445,9 @@ const ArticleCard = React.memo(
     }, [segmentRanges]);
 
     // Tracks when the major-category grid JSON (for THIS article's category) has loaded
-    const [gridReady, setGridReady] = useState(() => isMajCatGridLoadedFor(effectiveMajCat));
+    const [gridReady, setGridReady] = useState(() => isMajCatGridLoadedFor(gridMajCat));
     // Tracks when the mandatory grid (for THIS article's category) has loaded
-    const [mandatoryGridReady, setMandatoryGridReady] = useState(() => isMandatoryGridLoadedFor(effectiveMajCat));
+    const [mandatoryGridReady, setMandatoryGridReady] = useState(() => isMandatoryGridLoadedFor(gridMajCat));
 
     const attributeFields = useMemo(
       () =>
@@ -1725,30 +1733,30 @@ const ArticleCard = React.memo(
     // Preload the major-category grid (dropdown values) for THIS article's
     // category only — not the entire grid. Re-runs if the category changes.
     useEffect(() => {
-      if (!effectiveMajCat) return;
-      if (isMajCatGridLoadedFor(effectiveMajCat)) {
+      if (!gridMajCat) return;
+      if (isMajCatGridLoadedFor(gridMajCat)) {
         setGridReady(true);
         return;
       }
       setGridReady(false);
-      preloadMajCatGridFor(effectiveMajCat)
+      preloadMajCatGridFor(gridMajCat)
         .then(() => setGridReady(true))
         .catch(() => setGridReady(true));
-    }, [effectiveMajCat]);
+    }, [gridMajCat]);
 
     // Preload the mandatory grid (field visibility / required) for THIS
     // article's category only — not the entire grid. Re-runs on category change.
     useEffect(() => {
-      if (!effectiveMajCat) return;
-      if (isMandatoryGridLoadedFor(effectiveMajCat)) {
+      if (!gridMajCat) return;
+      if (isMandatoryGridLoadedFor(gridMajCat)) {
         setMandatoryGridReady(true);
         return;
       }
       setMandatoryGridReady(false);
-      preloadMandatoryGridFor(effectiveMajCat)
+      preloadMandatoryGridFor(gridMajCat)
         .then(() => setMandatoryGridReady(true))
         .catch(() => setMandatoryGridReady(true));
-    }, [effectiveMajCat]);
+    }, [gridMajCat]);
 
     const [failedImg, setFailedImg] = useState(false);
     const [refreshedUrl, setRefreshedUrl] = useState<string | null>(null);
@@ -4550,7 +4558,7 @@ const ArticleCard = React.memo(
                                   setBodyNoSearched(false);
                                   const token = localStorage.getItem('authToken');
                                   const params = new URLSearchParams({ q });
-                                  if (effectiveMajCat) params.set('majorCategory', effectiveMajCat);
+                                  if (gridMajCat) params.set('majorCategory', gridMajCat);
                                   fetch(
                                     `${APP_CONFIG.api.baseURL}/approver/body-article-data/search?${params.toString()}`,
                                     { headers: { Authorization: `Bearer ${token}` } },
@@ -4585,7 +4593,7 @@ const ArticleCard = React.memo(
                                   setPreciseBodySearched(false);
                                   const token = localStorage.getItem('authToken');
                                   const params = new URLSearchParams();
-                                  if (effectiveMajCat) params.set('majorCategory', effectiveMajCat);
+                                  if (gridMajCat) params.set('majorCategory', gridMajCat);
                                   // An empty attribute is sent as '-' so it must also be empty on the match.
                                   Object.entries(SMART_ATTR_PARAM_MAP).forEach(([field, paramKey]) => {
                                     params.set(paramKey, getFieldVal(field) || '-');
@@ -4628,7 +4636,7 @@ const ArticleCard = React.memo(
                                   setPreciseBodyResults([]);
                                   setPreciseBodySearched(false);
                                   if (r.microBodyArticleNumber) {
-                                    cmpBgtFetchedRef.current = `${effectiveMajCat}|${r.microBodyArticleNumber}`;
+                                    cmpBgtFetchedRef.current = `${gridMajCat}|${r.microBodyArticleNumber}`;
                                     refreshCmpBgtFromBody(r.microBodyArticleNumber);
                                   }
                                   if (isModifyMode) {
@@ -4644,7 +4652,7 @@ const ArticleCard = React.memo(
                                   setPreciseBodyNoSearched(false);
                                   const token = localStorage.getItem('authToken');
                                   const params = new URLSearchParams({ q });
-                                  if (effectiveMajCat) params.set('majorCategory', effectiveMajCat);
+                                  if (gridMajCat) params.set('majorCategory', gridMajCat);
                                   fetch(
                                     `${APP_CONFIG.api.baseURL}/approver/precise-body-article/search?${params.toString()}`,
                                     { headers: { Authorization: `Bearer ${token}` } },
@@ -4661,7 +4669,7 @@ const ArticleCard = React.memo(
                                   setPreciseBodyNoResults([]);
                                   setPreciseBodyNoSearched(false);
                                   if (r.microBodyArticleNumber) {
-                                    cmpBgtFetchedRef.current = `${effectiveMajCat}|${r.microBodyArticleNumber}`;
+                                    cmpBgtFetchedRef.current = `${gridMajCat}|${r.microBodyArticleNumber}`;
                                     refreshCmpBgtFromBody(r.microBodyArticleNumber);
                                   }
                                   if (isModifyMode) {
@@ -4977,7 +4985,7 @@ const ArticleCard = React.memo(
                     <div className={cn('space-y-0 p-1', isGroupCollapsed('BOM') && 'hidden')}>
                       {grcLocked && isModifyMode && !allowGroups && (
                         <div role="note" className="mx-1 mb-1 mt-0.5 rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[12px] leading-snug text-slate-700">
-                          <span className="font-semibold">GRC lock: </span>
+                          <span className="font-semibold">MRP / vendor locked: </span>
                           {grcLock?.message || 'Goods are already received for this article. MRP and vendor are locked. Ask MDM to raise it in SAP.'}
                         </div>
                       )}

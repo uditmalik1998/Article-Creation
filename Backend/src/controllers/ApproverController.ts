@@ -13,7 +13,9 @@ import { syncGmVariantsToSap, type GmVariantSyncSummary } from '../services/zmmG
 import { buildHandoffArticle, sendHandoffToPoWise } from '../services/poWiseHandoffService';
 import { getQuietHours, isInQuietWindow, isOlderArticle, quietQueueMessage } from '../utils/sapQuietWindow';
 import { checkSapHasChanges, parseIvChanges } from '../services/modifyPendingService';
-import { grcFromSap, grcFromTable, grcLockMessage } from '../services/grcLockService';
+import {
+    articleLockFromSrm, modifyLockBeforeSap, modifyLockMessage, sapMrpOf, vendorAccountGroup, FG_BLOCKED_VENDOR_GROUPS,
+} from '../services/grcLockService';
 import { storageService, type WatermarkLabel } from '../services/storageService';
 import { ARTICLE_DESCRIPTION_SOURCE_FIELDS, buildArticleDescription } from '../utils/articleDescriptionBuilder';
 import { getExcludedDescriptionFields } from '../utils/categoryFieldVisibility';
@@ -395,6 +397,7 @@ export class ApproverController {
             select: {
                 id: true,
                 majorCategory: true,
+                bigSizeBaseMajCat: true,
                 mrp: true
             },
             take: ApproverController.STARTUP_BACKFILL_BATCH_SIZE
@@ -405,7 +408,8 @@ export class ApproverController {
         const idsBySegment = new Map<string, string[]>();
 
         for (const row of rows) {
-            const segment = await getSegmentFromMaster(row.majorCategory, row.mrp);
+            // Big Size copy: Segment Master is read with the base major category.
+            const segment = await getSegmentFromMaster(row.bigSizeBaseMajCat || row.majorCategory, row.mrp);
             if (!segment) continue;
 
             const ids = idsBySegment.get(segment) || [];
@@ -995,7 +999,7 @@ export class ApproverController {
                     embPlacement: true,
                     htrfType: true,
                     htrfStyle: true,
-                    ageGroup: true, mNoOfSize: true, mNoOfClr: true,
+                    ageGroup: true, bigSizeBaseMajCat: true, mNoOfSize: true, mNoOfClr: true,
                     articleFashionType: true,
                     articleDimension: true,
                     mcCode: true,
@@ -1430,7 +1434,7 @@ export class ApproverController {
                     // VA PRCS extras
                     embPlacement: true,
                     // BUSINESS extras
-                    ageGroup: true, mNoOfSize: true, mNoOfClr: true,
+                    ageGroup: true, bigSizeBaseMajCat: true, mNoOfSize: true, mNoOfClr: true,
                     articleFashionType: true,
                     mvgrBrandVendor: true,
                     // Approver identity — used by the Created Articles export
@@ -1553,7 +1557,7 @@ export class ApproverController {
                 // VA PRCS extras
                 embPlacement: true,
                 // BUSINESS extras
-                ageGroup: true, mNoOfSize: true, mNoOfClr: true,
+                ageGroup: true, bigSizeBaseMajCat: true, mNoOfSize: true, mNoOfClr: true,
                 articleFashionType: true,
                 mvgrBrandVendor: true,
                 // Approver identity
@@ -2534,7 +2538,7 @@ export class ApproverController {
                     printType: true, printStyle: true, printPlacement: true,
                     patches: true, patchesType: true, embroidery: true, embroideryType: true,
                     embPlacement: true, htrfType: true, htrfStyle: true,
-                    ageGroup: true, mNoOfSize: true, mNoOfClr: true, articleFashionType: true, articleDimension: true,
+                    ageGroup: true, bigSizeBaseMajCat: true, mNoOfSize: true, mNoOfClr: true, articleFashionType: true, articleDimension: true,
                     mcCode: true, impAtrbt2: true, buyingType: true, segment: true, season: true,
                     hsnTaxCode: true, articleDescription: true, fashionGrid: true,
                     year: true,
@@ -2836,7 +2840,7 @@ export class ApproverController {
                     embroideryType: true,
                     embPlacement: true,
                     wash: true,
-                    ageGroup: true, mNoOfSize: true, mNoOfClr: true,
+                    ageGroup: true, bigSizeBaseMajCat: true, mNoOfSize: true, mNoOfClr: true,
                     impAtrbt2: true, buyingType: true,
                     // Other fields used for logic/display
                     macroMvgr: true,
@@ -3076,8 +3080,8 @@ export class ApproverController {
 
             // GRC lock (2026-12-01): no MRP / vendor change once goods are received for the
             // generic or any variant. SAP EKBE is checked here, right before the page calls the RFC.
-            const grcBlock = await ApproverController.grcBlockForChanges(req.params.id, changes);
-            if (grcBlock) return res.status(409).json({ error: grcBlock, grcLocked: true });
+            const lock = await ApproverController.grcBlockForChanges(req.params.id, changes);
+            if (lock.error) return res.status(409).json({ error: lock.error, grcLocked: true });
 
             // Build SAP key → value map (mirrors modifyItem logic)
             const attrMap: Record<string, string | null | undefined> = {};
@@ -3093,7 +3097,8 @@ export class ApproverController {
                     details: gridResult.errors,
                 });
             }
-            return res.json({ valid: true });
+            // sapAlready: SAP already holds these values — the page leaves them out of V69.
+            return res.json({ valid: true, sapAlready: lock.mrpAlreadyInSap ? ['FREE_CHAR'] : [] });
         } catch (err: any) {
             return res.status(500).json({ error: err?.message ?? 'Validation error' });
         }
@@ -3287,8 +3292,9 @@ export class ApproverController {
                 if (priceChanged('segment')) sapChanges.PLGTP = data.segment == null ? '' : String(data.segment);
 
                 // GRC lock — same check as validateModify (2026-12-01).
-                const grcBlock = await ApproverController.grcBlockForChanges(id, changes);
-                if (grcBlock) return res.status(409).json({ error: grcBlock, grcLocked: true });
+                const lock = await ApproverController.grcBlockForChanges(id, changes);
+                if (lock.error) return res.status(409).json({ error: lock.error, grcLocked: true });
+                if (lock.mrpAlreadyInSap) delete sapChanges.FREE_CHAR; // never resend an MRP SAP already has
 
                 // ── Call SAP FIRST. Only persist locally on success. ──
                 const result = await patchArticleAttributes(matnr, sapChanges);
@@ -3371,6 +3377,47 @@ export class ApproverController {
             orderBy: { comboChildOrder: 'asc' },
         });
         return res.json({ parent, children, primaryChildId: children[0]?.id ?? null });
+    };
+
+    // GET /big-size-pair/:id — the Base / Big Size pair this article belongs to (2026-12-10).
+    // The Big Size copy carries big_size_id = base id; works from either side.
+    // { base, big } — big is null when no Big Size article exists (page shows no tabs).
+    static getBigSizePair = async (req: Request, res: Response) => {
+        const { id } = req.params;
+        const row = await prisma.extractionResultFlat.findUnique({ where: { id } });
+        if (!row) return res.status(404).json({ error: 'Article not found' });
+        const base = row.bigSizeId ? await prisma.extractionResultFlat.findUnique({ where: { id: row.bigSizeId } }) : row;
+        let big = row.bigSizeId ? row : await prisma.extractionResultFlat.findFirst({ where: { bigSizeId: id } }); // one copy per base; no ORDER BY so the big_size_id index is used
+        // Once the base is created in SAP, record its generic article number on the Big copy.
+        const baseGeneric = (base?.articleNumber || base?.sapArticleId || '').trim();
+        if (big && baseGeneric && big.bigSizeGenericArticle !== baseGeneric) {
+            big = await prisma.extractionResultFlat.update({ where: { id: big.id }, data: { bigSizeGenericArticle: baseGeneric } });
+        }
+        return res.json({ base: base ?? null, big: big ?? null });
+    };
+
+    // DELETE /big-size/:id — remove a PENDING Big Size copy (and the colours added on it),
+    // e.g. made with the wrong cost or by mistake. The base article is not touched (2026-12-10).
+    static deleteBigSizeCopy = async (req: Request, res: Response) => {
+        const { id } = req.params;
+        const row = await prisma.extractionResultFlat.findUnique({
+            where: { id },
+            select: { id: true, bigSizeId: true, approvalStatus: true, sapSyncStatus: true, articleNumber: true, majorCategory: true },
+        });
+        if (!row) return res.status(404).json({ error: 'Article not found' });
+        if (!row.bigSizeId) return res.status(400).json({ error: 'Only a Big Size article can be deleted here.' });
+        if (row.approvalStatus !== 'PENDING' || row.articleNumber || row.sapSyncStatus === 'SYNCED') {
+            return res.status(400).json({ error: 'This Big Size article has already been submitted and cannot be deleted.' });
+        }
+        await prisma.$transaction([
+            prisma.fgVariantArticleData.deleteMany({ where: { genericArticleId: id } }),
+            prisma.extractionResultFlat.delete({ where: { id } }),
+        ]);
+        ApproverController.itemsCache.clear();
+        ApproverController.countCache.clear();
+        // @ts-ignore - userId added by auth middleware
+        console.log(`[BigSize] Deleted Big Size copy id=${id} (${row.majorCategory ?? ''}) of base ${row.bigSizeId} by user ${req.user?.id ?? '?'}`);
+        return res.json({ success: true, baseId: row.bigSizeId });
     };
 
     // POST /combo-articles/:parentId/children — add a missing piece by hand
@@ -3521,6 +3568,27 @@ export class ApproverController {
                 // Show the S- MC on the article itself (the SAP payload derives it again).
                 for (const w of setMcWrites) {
                     await prisma.extractionResultFlat.update({ where: { id: w.id }, data: { mcCode: w.mcCode, hsnTaxCode: w.hsnCode } });
+                }
+            }
+
+            // Big Size pair (2026-12-10): like a set, the base and its Big Size copy are submitted
+            // together — selecting either one brings the other along while it is still PENDING.
+            {
+                const pairRows = await prisma.extractionResultFlat.findMany({
+                    where: { OR: [{ id: { in: [...ids] }, bigSizeId: { not: null } }, { bigSizeId: { in: [...ids] } }] },
+                    select: { id: true, bigSizeId: true, approvalStatus: true },
+                });
+                const extra = new Set<string>();
+                for (const r of pairRows) {
+                    if (r.approvalStatus === 'PENDING') extra.add(r.id);     // Big copy of a selected base
+                    if (r.bigSizeId) extra.add(r.bigSizeId);                 // base of a selected Big copy
+                }
+                if (extra.size) {
+                    const pending = await prisma.extractionResultFlat.findMany({
+                        where: { id: { in: [...extra] }, approvalStatus: 'PENDING' },
+                        select: { id: true },
+                    });
+                    for (const r of pending) if (!ids.includes(r.id)) ids.push(r.id);
                 }
             }
 
@@ -3705,43 +3773,69 @@ export class ApproverController {
      * goods receipt (EKBE VGABE 1) for the generic or a variant; else null. If SAP can't be
      * read the change is blocked too (fail closed) — the lock must not be skipped silently.
      */
-    static async grcBlockForChanges(flatId: string, changes: Record<string, unknown>): Promise<string | null> {
+    /**
+     * MRP / vendor change rules on FG Created (2026-12-01 GRC, 2026-12-09 PO Wise rule):
+     *  - MRP already the same in SAP (MARA.FREE_CHAR) → not a change; `mrpAlreadyInSap`
+     *    tells the caller to leave FREE_CHAR out (every V69 MRP write adds a VKP0 set).
+     *  - New vendor: must be in SAP LFA1 and not a blocked account group (ZFCC fabric).
+     *  - Then GRC (SAP EKBE + v2srm), stock, open Pre-PO, open SAP PO block it — the same
+     *    v2srm po_mod_article_lock PO Wise uses. Fail closed.
+     */
+    static async grcBlockForChanges(flatId: string, changes: Record<string, unknown>): Promise<{ error: string | null; mrpAlreadyInSap: boolean }> {
+        const ok = { error: null, mrpAlreadyInSap: false };
         const touches = ['mrp', 'vendorCode', 'vendorName'].filter((f) => changes[f] !== undefined);
-        if (touches.length === 0) return null;
+        if (touches.length === 0) return ok;
         const item = await prisma.extractionResultFlat.findUnique({
             where: { id: flatId },
             select: { mrp: true, vendorCode: true, vendorName: true, sapArticleId: true, articleNumber: true },
         });
         const art = item?.sapArticleId || item?.articleNumber;
-        if (!item || !art) return null;
+        if (!item || !art) return ok;
         const norm = (f: string, v: unknown) => {
             if (v == null || v === '') return '';
             if (f === 'mrp') { const n = Number(String(v).replace(/,/g, '')); return Number.isFinite(n) ? String(n) : String(v).trim(); }
             if (f === 'vendorCode') return String(v).trim().replace(/^0+/, '');
             return String(v).trim().toUpperCase();
         };
-        const changed = touches.some((f) => norm(f, changes[f]) !== norm(f, (item as any)[f]));
-        if (!changed) return null;
+        const changed = new Set(touches.filter((f) => norm(f, changes[f]) !== norm(f, (item as any)[f])));
+        if (changed.size === 0) return ok;
+
+        let mrpAlreadyInSap = false;
         try {
-            const hit = await grcFromSap(String(art));
-            return hit ? grcLockMessage(hit, String(art)) : null;
+            if (changed.has('mrp')) {
+                const sapMrp = await sapMrpOf(String(art));
+                if (sapMrp != null && String(sapMrp) === norm('mrp', changes.mrp)) {
+                    mrpAlreadyInSap = true;
+                    changed.delete('mrp');
+                }
+            }
+            if (changed.has('vendorCode') && String(changes.vendorCode ?? '').trim() !== '') {
+                const group = await vendorAccountGroup(String(changes.vendorCode));
+                if (!group) return { error: `Vendor ${norm('vendorCode', changes.vendorCode)} was not found in SAP.`, mrpAlreadyInSap };
+                if (FG_BLOCKED_VENDOR_GROUPS.includes(group.toUpperCase())) {
+                    return { error: `Vendor ${norm('vendorCode', changes.vendorCode)} is in account group ${group}, which an apparel article cannot take.`, mrpAlreadyInSap };
+                }
+            }
         } catch (err: any) {
-            console.error(`[GRC] SAP check failed for ${art}:`, err?.message);
-            return 'Could not check goods receipt (GRC) in SAP right now, so MRP / vendor cannot be changed. Try again in a minute.';
+            console.error(`[MODIFY_LOCK] SAP read failed for ${art}:`, err?.message);
+            return { error: 'Could not read SAP right now, so MRP / vendor cannot be changed. Try again in a minute.', mrpAlreadyInSap };
         }
+        if (changed.size === 0) return { error: null, mrpAlreadyInSap };
+        return { error: await modifyLockBeforeSap(String(art), 'MRP and vendor'), mrpAlreadyInSap };
     }
 
-    /** GET /approver/items/:id/grc — fast lock state from v2srm article_last_grc (for greying out). */
+    /** GET /approver/items/:id/grc — lock state for greying out (v2srm po_mod_article_lock). */
     static async getGrcLock(req: Request, res: Response) {
         const item = await prisma.extractionResultFlat.findUnique({ where: { id: req.params.id }, select: { sapArticleId: true, articleNumber: true } });
         const art = item?.sapArticleId || item?.articleNumber;
         if (!art) return res.json({ locked: false });
         try {
-            const hit = await grcFromTable(String(art));
-            return res.json(hit ? { locked: true, date: hit.date, message: grcLockMessage(hit, String(art)) } : { locked: false });
+            const srm = await articleLockFromSrm(String(art));
+            const msg = modifyLockMessage(String(art), null, srm, 'MRP and vendor');
+            return res.json(msg ? { locked: true, date: srm.grc_date, message: msg } : { locked: false });
         } catch (err: any) {
-            // Greying out is only a hint — the SAP check before saving is the real lock.
-            console.warn(`[GRC] table read failed for ${art}:`, err?.message);
+            // Greying out is only a hint — the check before saving is the real lock.
+            console.warn(`[MODIFY_LOCK] v2srm read failed for ${art}:`, err?.message);
             return res.json({ locked: false, unknown: true });
         }
     }
@@ -4144,7 +4238,7 @@ export class ApproverController {
                     fatherBelt: true, childBelt: true, printType: true, printStyle: true,
                     printPlacement: true, patches: true, patchesType: true, embroidery: true,
                     embroideryType: true, embPlacement: true, htrfType: true, htrfStyle: true,
-                    wash: true, fit: true, pattern: true, segment: true, ageGroup: true, mNoOfSize: true, mNoOfClr: true,
+                    wash: true, fit: true, pattern: true, segment: true, ageGroup: true, bigSizeBaseMajCat: true, mNoOfSize: true, mNoOfClr: true,
                     articleFashionType: true, mvgrBrandVendor: true, fCount: true,
                     fConstruction: true, fOunce: true, fWidth: true, fabDiv: true, fabVdr: true, impAtrbt2: true, buyingType: true,
                     autoBgt: true, roughV2: true, vendorFabricRate: true, finalCost: true,
@@ -5005,7 +5099,90 @@ export class ApproverController {
     static async duplicateItem(req: Request, res: Response) {
         try {
             const { id } = req.params;
-            const { designNumber, imageUrl: newImageUrlRaw } = req.body as { designNumber?: string; imageUrl?: string };
+            const { designNumber: designNumberRaw, imageUrl: newImageUrlRaw, bigSize, majorCategory: bigMajCatRaw, rate: bigRateRaw, mrp: bigMrpRaw } = req.body as {
+                designNumber?: string; imageUrl?: string;
+                // Big Size copy (FG New page, MENS / LADIES, 2026-12-09): same design, a second
+                // generic under another major category with its own cost. Everything else copies.
+                bigSize?: boolean; majorCategory?: string; rate?: number | string; mrp?: number | string;
+            };
+            let designNumber = designNumberRaw;
+            let bigOverrides: {
+                majorCategory: string; subDivision: string | null; mcCode: string | null;
+                rate: Prisma.Decimal; mrp: Prisma.Decimal; segment: string | null; colour: null;
+                bigSizeId: string; bigSizeGenericArticle: string | null; bigSizeBaseMajCat: string;
+            } | null = null;
+            if (bigSize) {
+                const src = await prisma.extractionResultFlat.findUnique({
+                    where: { id: req.params.id },
+                    select: { id: true, division: true, approvalStatus: true, designNumber: true, majorCategory: true, segment: true, articleNumber: true, sapArticleId: true },
+                });
+                if (!src) return res.status(404).json({ error: 'Article not found' });
+                const div = (src.division ?? '').trim().toUpperCase();
+                if (div !== 'MENS' && div !== 'LADIES') {
+                    return res.status(400).json({ error: 'Big Size copy is only for Mens and Ladies articles.' });
+                }
+                if (src.approvalStatus !== 'PENDING') {
+                    return res.status(400).json({ error: 'Big Size copy can only be made from a New (pending) article.' });
+                }
+                // Big size major category is fixed: "B-" + the article's own major category (2026-12-10).
+                const srcMajCat = (src.majorCategory ?? '').trim();
+                if (!srcMajCat) return res.status(400).json({ error: 'This article has no major category.' });
+                if (/^B-/i.test(srcMajCat)) {
+                    return res.status(400).json({ error: 'This article is already a Big size article.' });
+                }
+                // One Big Size copy per base article (linked by big_size_id, 2026-12-10).
+                const existingBig = await prisma.extractionResultFlat.findFirst({
+                    where: { bigSizeId: src.id },
+                    select: { id: true, majorCategory: true },
+                });
+                if (existingBig) {
+                    return res.status(409).json({ error: `This article already has a Big Size article (${existingBig.majorCategory ?? 'B-'}).`, existingId: existingBig.id });
+                }
+                const majCat = `B-${srcMajCat}`;
+                if (bigMajCatRaw && String(bigMajCatRaw).trim().toUpperCase() !== majCat.toUpperCase()) {
+                    return res.status(400).json({ error: `Big size major category must be ${majCat}.` });
+                }
+                const rateNum = Number(bigRateRaw);
+                if (!Number.isFinite(rateNum) || rateNum <= 0) return res.status(400).json({ error: 'Cost is required and must be more than 0.' });
+                // Same FG MRP rule as OTH GRID-1: markdown (MRP − cost) ÷ MRP must be 15%–50%.
+                const mrpNum = Number(bigMrpRaw);
+                if (!Number.isFinite(mrpNum) || mrpNum <= 0) return res.status(400).json({ error: 'MRP is required and must be more than 0.' });
+                const markdown = ((mrpNum - rateNum) / mrpNum) * 100;
+                if (markdown < 15 - 1e-9 || markdown > 50 + 1e-9) {
+                    return res.status(400).json({ error: `MRP must give a 15%–50% markdown on the cost (now ${markdown.toFixed(1)}%).` });
+                }
+                const mc = await prisma.majorCategoryDetails.findFirst({
+                    where: { majCat: { equals: majCat, mode: 'insensitive' }, div: { equals: div, mode: 'insensitive' } },
+                    select: { majCat: true, subDiv: true, mcCode: true, mcStatus: true },
+                });
+                if (!mc) return res.status(400).json({ error: `First add the Big size major category ${majCat} to the Major Category master.` });
+                if ((mc.mcStatus ?? '').trim().toUpperCase() !== 'ACT') {
+                    return res.status(400).json({ error: `Big size major category ${majCat} is inactive. Activate it in the Major Category master first.` });
+                }
+                const newMajCat = (mc.majCat ?? majCat).trim();
+                // Segment comes from the BASE major category's Segment Master range for this MRP
+                // (maj_cat_segment has no B- rows); falls back to the source article's segment (2026-12-10).
+                const segRows = await prisma.$queryRaw<{ segment_type: string }[]>`
+                    SELECT segment_type FROM maj_cat_segment
+                    WHERE UPPER(TRIM(major_category)) = ${srcMajCat.toUpperCase()}
+                      AND ${mrpNum} >= "min" AND ${mrpNum} <= "max"
+                    ORDER BY "min" LIMIT 1`;
+                bigOverrides = {
+                    majorCategory: newMajCat,
+                    subDivision: mc.subDiv?.trim() || null,
+                    mcCode: mc.mcCode != null ? String(mc.mcCode).trim() : null,
+                    rate: new Prisma.Decimal(rateNum.toFixed(2)),
+                    mrp: new Prisma.Decimal(mrpNum.toFixed(2)),
+                    segment: segRows[0]?.segment_type ?? (src.segment?.trim() || null),
+                    colour: null, // base colour starts empty — colours are added again on the copy
+                    // Tag the copy with its base (Normal) article.
+                    bigSizeId: src.id,
+                    bigSizeGenericArticle: (src.articleNumber || src.sapArticleId || '').trim() || null,
+                    // Segment Master + mandatory grid use the base major category (no B- rows there).
+                    bigSizeBaseMajCat: srcMajCat,
+                };
+                designNumber = designNumber?.trim() || src.designNumber || '';
+            }
             if (!designNumber || !designNumber.trim()) {
                 return res.status(400).json({ error: 'Design Number is required to duplicate an article.' });
             }
@@ -5092,6 +5269,11 @@ export class ApproverController {
                     fabricArticleNumber: null,
                     fabricArticleDescription: null,
                     designNumber: designNumber.trim(),
+                    // A plain duplicate is not linked to any Big Size pair.
+                    bigSizeId: null,
+                    bigSizeGenericArticle: null,
+                    bigSizeBaseMajCat: null,
+                    ...(bigOverrides ?? {}),
                     // Created-page source (already in SAP): the copy is a brand-new article,
                     // so drop everything tied to the original's SAP life — only attributes carry over.
                     ...(source.approvalStatus === 'APPROVED' ? {
@@ -5112,7 +5294,7 @@ export class ApproverController {
                 },
             });
 
-            console.log(`[Duplicate] Created duplicate id=${newId} from source id=${id}`);
+            console.log(`[Duplicate] Created ${bigOverrides ? `Big Size copy (${bigOverrides.majorCategory})` : 'duplicate'} id=${newId} from source id=${id}`);
             return res.json({ success: true, id: newRecord.id });
         } catch (err: any) {
             console.error('[Duplicate] Error:', err.message);
@@ -5724,6 +5906,7 @@ export class ApproverController {
                 { vendorCode:           { contains: search, mode: 'insensitive' } },
                 { designNumber:         { contains: search, mode: 'insensitive' } },
                 { majorCategory:        { contains: search, mode: 'insensitive' } },
+                { pptNumber:            { contains: search, mode: 'insensitive' } }, // presentation no. (PRES-xxxxx), 2026-12-09
             ];
         }
 
@@ -6283,7 +6466,7 @@ export class ApproverController {
 
     /** Shared checks for validate + save. Returns { code, body } to send, or null when fine. */
     private static async gmModifyBlock(
-        existing: any, changes: Record<string, unknown>, role: string, opts: { grc: boolean },
+        existing: any, changes: Record<string, unknown>, role: string, opts: { grc: boolean; sapAlready?: string[] },
     ): Promise<{ code: number; body: any } | null> {
         if (existing.approvalStatus !== 'APPROVED' || !existing.gmArticleNumber) {
             return { code: 400, body: { error: 'Only created (approved) GM articles with an article number can be modified.' } };
@@ -6308,19 +6491,29 @@ export class ApproverController {
             const at = new Date(waiting.createdAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
             return { code: 409, body: { error: `SAP is still processing an earlier change to this article (sent at ${at}). Wait until it is confirmed — up to 30 minutes.` } };
         }
-        // GRC lock: no RATE / MRP change once goods are received (generic or a variant).
-        // SAP EKBE is read right before the page calls the RFC; fail closed.
+        // RATE / MRP lock (2026-12-01 GRC, 2026-12-09 PO Wise rule): an MRP SAP already has is
+        // not a change (FREE_CHAR left out — each write adds a VKP0 set); otherwise GRC (SAP
+        // EKBE + v2srm), stock, open Pre-PO, open SAP PO block it. Read right before the page
+        // calls the RFC; fail closed.
         if (opts.grc) {
+            const art = String(existing.gmArticleNumber);
             const num = (v: unknown) => { const n = Number(String(v ?? '').replace(/,/g, '')); return Number.isFinite(n) ? n : NaN; };
-            const priceChanged = ['rate', 'mrp'].some((f) => changes[f] !== undefined && num(changes[f]) !== num(existing[f]));
-            if (priceChanged) {
+            const changed = ['rate', 'mrp'].filter((f) => changes[f] !== undefined && num(changes[f]) !== num(existing[f]));
+            if (changed.includes('mrp')) {
                 try {
-                    const hit = await grcFromSap(String(existing.gmArticleNumber));
-                    if (hit) return { code: 409, body: { error: grcLockMessage(hit, String(existing.gmArticleNumber)), grcLocked: true } };
+                    const sapMrp = await sapMrpOf(art);
+                    if (sapMrp != null && sapMrp === num(changes.mrp)) {
+                        opts.sapAlready?.push('FREE_CHAR');
+                        changed.splice(changed.indexOf('mrp'), 1);
+                    }
                 } catch (err: any) {
-                    console.error(`[GRC] SAP check failed for GM ${existing.gmArticleNumber}:`, err?.message);
-                    return { code: 409, body: { error: 'Could not check goods receipt (GRC) in SAP right now, so RATE / MRP cannot be changed. Try again in a minute.' } };
+                    console.error(`[MODIFY_LOCK] SAP MRP read failed for GM ${art}:`, err?.message);
+                    return { code: 409, body: { error: 'Could not read SAP right now, so COST / MRP cannot be changed. Try again in a minute.' } };
                 }
+            }
+            if (changed.length > 0) {
+                const msg = await modifyLockBeforeSap(art, 'Cost and MRP');
+                if (msg) return { code: 409, body: { error: msg, grcLocked: true } };
             }
         }
         return null;
@@ -6334,7 +6527,8 @@ export class ApproverController {
         }
         const existing = await prisma.gmArticleData.findUnique({ where: { id: req.params.id } });
         if (!existing) return res.status(404).json({ error: 'Item not found' });
-        const block = await ApproverController.gmModifyBlock(existing, changes, String(req.user?.role || ''), { grc: true });
+        const sapAlready: string[] = [];
+        const block = await ApproverController.gmModifyBlock(existing, changes, String(req.user?.role || ''), { grc: true, sapAlready });
         if (block) return res.status(block.code).json(block.body);
 
         // GM grid: a value typed for a family that has grid values must be one of them.
@@ -6359,7 +6553,8 @@ export class ApproverController {
                 return res.status(422).json({ error: 'One or more attribute values are not allowed per the GM grid.', details });
             }
         }
-        return res.json({ valid: true });
+        // sapAlready: SAP already holds these values — the page leaves them out of V69.
+        return res.json({ valid: true, sapAlready });
     };
 
     /** POST /approver/gm-articles/:id/modify — DB save after SAP was patched (or confirmed). */
@@ -6447,10 +6642,11 @@ export class ApproverController {
         const art = item?.gmArticleNumber;
         if (!art) return res.json({ locked: false });
         try {
-            const hit = await grcFromTable(String(art));
-            return res.json(hit ? { locked: true, date: hit.date, message: grcLockMessage(hit, String(art)) } : { locked: false });
+            const srm = await articleLockFromSrm(String(art));
+            const msg = modifyLockMessage(String(art), null, srm, 'Cost and MRP');
+            return res.json(msg ? { locked: true, date: srm.grc_date, message: msg } : { locked: false });
         } catch (err: any) {
-            console.warn(`[GRC] table read failed for GM ${art}:`, err?.message);
+            console.warn(`[MODIFY_LOCK] v2srm read failed for GM ${art}:`, err?.message);
             return res.json({ locked: false, unknown: true });
         }
     };
