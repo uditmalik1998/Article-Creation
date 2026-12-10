@@ -600,6 +600,12 @@ model ExtractionResultFlat {
   setRole    String? @map("set_role") @db.VarChar(20)
   setName    String? @map("set_name") @db.VarChar(200)
 
+  // Big Size copy link (2026-12-10, prisma/add_big_size_link_columns.sql): set on the
+  // Big Size copy — id + SAP generic article of the base (Normal) article it came from.
+  bigSizeId             String? @map("big_size_id")
+  bigSizeGenericArticle String? @map("big_size_generic_article") @db.VarChar(100)
+  bigSizeBaseMajCat     String? @map("big_size_base_maj_cat") @db.VarChar(100) // segment + mandatory grid use this
+
   // Set part only: SAP old article (MARA-BISMT) = the set parent's article number,
   // written by Z_ART_PATCH_RFC_V69 after the part is created (setLinkService).
   // NULL = not tried yet, LINKED = done, FAILED = retried by the approval sync tick.

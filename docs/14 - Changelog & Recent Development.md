@@ -5,6 +5,50 @@
 
 ---
 
+## 2026-12-09 — GM search finds presentation number
+
+- GM dashboards (New / Created / Rejected) search box already said "PPT no", but `buildGmArticleDataWhere` did not search `ppt_number` → "PRES-05037" found nothing (7 GM rows have it).
+- Added `pptNumber contains (insensitive)` to the GM search OR. The GM Excel export uses the same where, so it follows. Backend only.
+
+## 2026-12-10 — Big Size copy: base major category for segment + grids (`big_size_base_maj_cat`)
+
+- New column `extraction_results_flat.big_size_base_maj_cat` (VARCHAR 100, applied, back-filled for existing copies; SQL appended to `Backend/prisma/add_big_size_link_columns.sql`; Prisma `bigSizeBaseMajCat`). Set by the Big Size copy (`duplicateItem` bigSize) to the base's major category; a plain duplicate clears it. Added to the 6 explicit list/detail selects.
+- Wherever a Big copy needs master data that has no B- rows, the base major category is used: Segment Master (card auto-segment, startup segment backfill), mandatory grid + dropdown grid (card visibility, Save & Submit checks, grid preloads incl. the pair partner), consumption / CMP presets on the card, and the SAP create / modify payload tiers (`zmmArtCreationService` buildRfcPayload + buildModifyChangesPayload). The page still shows, and SAP still gets, the B- major category / MC code.
+
+## 2026-12-10 — Big Size copy linked to its base article
+
+- New nullable columns on `extraction_results_flat` (applied 2026-12-10, `Backend/prisma/add_big_size_link_columns.sql`, Prisma `bigSizeId` / `bigSizeGenericArticle`), indexed on `big_size_id`.
+- Set on the **Big Size copy** only: `big_size_id` = the base (Normal) article's id; `big_size_generic_article` = the base's SAP article number (`article_number`, else `sap_article_id`) — empty while the base is still PENDING. The base row is not changed; its copy is found with `big_size_id = <base id>`.
+- One Big Size copy per base: a second attempt returns 409 "This article already has a Big Size article". A plain Duplicate never carries the link.
+- Base / Big size tabs — **Option A built** (canvas https://claude.ai/artifact/GPV5HR7L1vfKzq4kNFzoH6):
+  - New `GET /api/approver/big-size-pair/:id` → `{ base, big }` from either side (big null = no pair).
+  - `ArticleDetailPage` shows a Set-Article-style **Big Size pair** strip above the cards only when a pair exists: tabs `<major category> · Base` and `B-<major category> · Big size` with status dots, plus a line with the active article's major category, MC code, cost, MRP, segment and status.
+  - Switching tabs asks first if costing cards are unsaved (guardLeave), loads the other article via `/approver/items/:id` and swaps it into the current ◀ ▶ slot, so Save & Submit / Reject act on that article alone. If the other article is in another flow (Created / Rejected) it opens on its own page.
+  - Big Size button hidden when the base already has a Big copy; after creating one and choosing "Stay here" the strip appears.
+  - **Delete B-… button** in the strip (only while the Big copy is PENDING, no article number): confirm popup, then `DELETE /api/approver/big-size/:id` removes the copy and its colours (`fg_variants_article_data` by generic_article_id). The base stays; if the copy was open, the base takes its place in the ◀ ▶ list and the Big Size button shows again.
+  - **One Save & Submit for the pair (like Set articles):** Save & Submit on either tab validates both articles — the other one's missing fields show in the same "Fill required fields first" list as `Base: …` / `Big size: …`, and clicking one opens that tab and jumps to the field. `approveItems` adds the other PENDING article of the pair to the ids, so both are approved and created in SAP together.
+  - Switching tabs keeps the strip on screen (no collapse): the clicked tab turns active at once and the info line shows a shimmer until the other article has loaded. Strip note now reads "Save & Submit sends both together".
+  - Slow strip fix: the pair lookup was a full table scan (~300 ms in the DB) — no planner statistics for the new column + `ORDER BY created_at` picked the created_at index. Ran `ANALYZE extraction_results_flat (big_size_id)` (now 0.3 ms via `idx_extraction_results_flat_big_size_id`), dropped the ORDER BY, and the page only asks for the pair on MENS / LADIES articles.
+  - `big_size_generic_article` is filled on the Big copy from the base's `article_number` / `sap_article_id` the next time the pair is opened (`GET /big-size-pair/:id`) after the base is created.
+
+## 2026-12-10 — Big Size copy: major category fixed to B-<major category>
+
+- The Big Size popup no longer has a major category picker. It shows **B-<article's major category>** locked (with MC code and sub-division), looked up via new `GET /api/user/big-size-major-category?division=&majorCategory=`.
+- If B-<major category> is not in `major_category_details` the popup says "First add the Big size major category … to the Major Category master"; if it is there but **IN**, it says to activate it first. Cost/MRP and the Create button stay disabled.
+- Big Size button is hidden on articles whose major category already starts with `B-`.
+- Backend `duplicateItem` (bigSize) now derives the major category as `B-` + source major category, refuses B- sources, and gives the same not-added / inactive messages.
+- Cost and MRP are **pre-filled from the base article** (still editable and validated 15–50%). Segment now comes from the **base** major category's Segment Master range at the MRP (maj_cat_segment has no B- rows), falling back to the base article's segment — same in the popup preview and in `duplicateItem`.
+- 112 B- major categories are already in the master (96 ACT, 16 IN). Big size sizes are added by the user through the Grid Data (expenses) page.
+
+## 2026-12-09 — FG New page: Big Size copy (Option A, UI first step)
+
+- New **Big Size** button before Reject on the FG New article page — only for PENDING MENS / LADIES articles.
+- Opens `BigSizeDialog.tsx` (design canvas https://claude.ai/artifact/6s6qmv2NGhTcqbZJvJ9dSt, Option A): mandatory **Big size major category** (active MCs of the same division, current MC excluded, "B-…" sorted first) + mandatory **Cost (₹)**.
+- Creates a PENDING copy via `POST /approver/items/:id/duplicate` with `{ bigSize: true, majorCategory, rate }`: all attributes + cards copied, design no. kept; major category, sub-division, mc_code (from major_category_details) and rate replaced. Variants not copied. Success step → "Open the copy".
+- `GET /user/major-category-hierarchy` now also returns `mcCode`.
+- Follow-up (same day): popup also asks **MRP (₹)** — required, suggested from cost (30% markdown, next ₹25), must give a **15%–50% markdown** (same rule as OTH GRID-1; checked in the popup and in the backend). Copy gets the new MRP, **segment** from the NEW major category's Segment Master range (`maj_cat_segment`, empty if no range covers the MRP — shown live in the popup), and an **empty base colour** (`colour`).
+- Not done yet (roadmap): size-type master, Normal→Big mapping master, pair link columns, grid sync, SAP split. No "B-" major categories exist in major_category_details yet.
+
 ## 2026-12-09 — MRP / vendor modify lock shared with PO Wise
 
 - Request: Shubham (PO Wise) — one article must never carry two MRPs or two vendors; the portal's Modify (Z_ART_PATCH_RFC_V69) follows the same rule as PO Wise.

@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   CheckCircle2, XCircle, FileText, LayoutGrid, Rocket, Sparkles,
-  ChevronLeft, ChevronRight, ArrowLeft, Loader2, RotateCw, RotateCcw, History, Plus, Trash2, PackagePlus, X, Check, AlertTriangle,
+  ChevronLeft, ChevronRight, ArrowLeft, Loader2, RotateCw, RotateCcw, History, Plus, Trash2, PackagePlus, X, Check, AlertTriangle, Copy,
 } from 'lucide-react';
 import {
   Button,
@@ -48,6 +48,7 @@ import { formatDivisionLabel } from '../../../shared/utils/ui/formatters';
 import { variantCreatingIds } from '../../fabric-article/variantCreationState';
 import { isGsmRequiredForDiv } from '../../fabric-article/components/FabricArticleList';
 import { CARD_THEME } from '../components/cardTheme';
+import { BigSizeDialog, isBigSizeDivision, isBigSizeMajorCategory } from '../components/BigSizeDialog';
 
 // ─── History field display labels (camelCase → human label) ──────────────────
 const FIELD_LABELS: Record<string, string> = {
@@ -175,7 +176,8 @@ function getMissingMandatoryFields(item: any, majorCatOverride?: string | null):
   // M_GSM follows M_FAB_DIV (same as the Fabric article page): required for K / RFD_K,
   // not required (and hidden) for W / RFD_W / DNM — whatever the category grid says.
   if (isGsmRequiredForDiv(item.fabDiv) && !String(item.gsm ?? '').trim()) missing.push('M_GSM');
-  const majorCat = majorCatOverride || item.majorCategory || '';
+  // Big Size copy: the mandatory grid is read with the base major category (no B- rows).
+  const majorCat = majorCatOverride || item.bigSizeBaseMajCat || item.majorCategory || '';
   if (!majorCat) return missing;
   for (const [schemaKey, dbField] of Object.entries(SCHEMA_KEY_TO_DB_FIELD)) {
     if (schemaKey === 'gsm') continue; // handled above by M_FAB_DIV
@@ -342,6 +344,8 @@ export default function ArticleDetailPage({
   // Action state
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialog>(null);
+  // Big Size copy popup (FG New page, MENS / LADIES).
+  const [bigSizeOpen, setBigSizeOpen] = useState(false);
   // Leaving with unsaved costing cards (sidebar, back, ◀ ▶): Save & leave / Leave without saving / Stay.
   const [leavePrompt, setLeavePrompt] = useState<{ labels: string[]; proceed: () => void } | null>(null);
   const [leaveSaving, setLeaveSaving] = useState(false);
@@ -432,7 +436,7 @@ export default function ArticleDetailPage({
   // reads as "not mandatory") and the button stays enabled despite empty Required fields.
   useEffect(() => {
     const cats = Array.from(
-      new Set(items.map(i => (i.majorCategory || '').trim()).filter(Boolean)),
+      new Set(items.map(i => (i.bigSizeBaseMajCat || i.majorCategory || '').trim()).filter(Boolean)),
     );
     if (cats.length === 0) return;
     Promise.all(cats.map(c => preloadMandatoryGridFor(c).catch(() => {})))
@@ -482,6 +486,112 @@ export default function ArticleDetailPage({
   const goNext = useCallback(() => {
     if (currentIndex < items.length - 1) guardLeave(() => setCurrentIndex(currentIndex + 1));
   }, [currentIndex, items.length]);
+
+  // ─── Big Size pair (Option A, 2026-12-10) ──────────────────────────────────
+  // A Big Size copy carries big_size_id = its base article's id. When a pair exists the
+  // page shows a Base / Big size strip (Set Article style); without one nothing changes.
+  const [bigPair, setBigPair] = useState<{ base: ApproverItem | null; big: ApproverItem | null } | null>(null);
+  const [bigPairSwitching, setBigPairSwitching] = useState(false);
+  // The other article of the pair is validated on Save & Submit too: load its grid.
+  const bigPairGridCats = [bigPair?.base, bigPair?.big]
+    .map(i => (i?.bigSizeBaseMajCat || i?.majorCategory || '').trim()).filter(Boolean).join('|');
+  useEffect(() => {
+    if (!bigPairGridCats) return;
+    Promise.all(Array.from(new Set(bigPairGridCats.split('|'))).map(c => preloadMandatoryGridFor(c).catch(() => {})))
+      .then(() => setGridVersion(v => v + 1));
+  }, [bigPairGridCats]);
+  const loadBigPair = useCallback(async (articleId: string) => {
+    try {
+      const token = localStorage.getItem('authToken');
+      const r = await fetch(`${APP_CONFIG.api.baseURL}/approver/big-size-pair/${articleId}`, { headers: { Authorization: `Bearer ${token}` } });
+      if (!r.ok) { setBigPair(null); return; }
+      const p = await r.json();
+      setBigPair(p?.base && p?.big ? { base: p.base, big: p.big } : null);
+    } catch { setBigPair(null); }
+  }, []);
+  // Switching between the two tabs of the same pair keeps the strip on screen (no collapse);
+  // only a different article clears it before the pair is looked up again.
+  const bigPairRef = useRef(bigPair);
+  bigPairRef.current = bigPair;
+  useEffect(() => {
+    const pair = bigPairRef.current;
+    const samePair = !!pair && !!currentItem?.id && (currentItem.id === pair.base?.id || currentItem.id === pair.big?.id);
+    if (!samePair) setBigPair(null);
+    // A pair only exists for MENS / LADIES — skip the lookup for every other article.
+    if (baseRoute !== '/approver' || !currentItem?.id || !isBigSizeDivision(currentItem.division)) return;
+    void loadBigPair(currentItem.id);
+  }, [baseRoute, currentItem?.id, currentItem?.division, loadBigPair]);
+
+  const flowOfStatus = (status?: string | null): DetailNavigationState['pathType'] =>
+    status === 'APPROVED' ? 'created' : status === 'REJECTED' ? 'rejected' : 'new';
+  const routeOfStatus = (status?: string | null, articleId?: string) => {
+    const f = flowOfStatus(status);
+    return f === 'created' ? `${baseRoute}/created/${articleId}` : f === 'rejected' ? `${baseRoute}/rejected/${articleId}` : `${baseRoute}/${articleId}`;
+  };
+  // Switch tab: same flow (e.g. both New) → swap the article in place, keeping the ◀ ▶ list;
+  // otherwise open the other article on its own page (Created / Rejected).
+  const [bigPairTarget, setBigPairTarget] = useState<string | null>(null);
+  const switchBigPairTab = (targetId: string) => {
+    if (!targetId || targetId === currentItem?.id) return;
+    guardLeave(async () => {
+      setBigPairSwitching(true);
+      setBigPairTarget(targetId);
+      try {
+        const token = localStorage.getItem('authToken');
+        const r = await fetch(`${APP_CONFIG.api.baseURL}/approver/items/${targetId}`, { headers: { Authorization: `Bearer ${token}` } });
+        if (!r.ok) throw new Error('load failed');
+        const item = await r.json();
+        if (flowOfStatus(item.approvalStatus) !== (pathType ?? 'new')) {
+          navigate(routeOfStatus(item.approvalStatus, item.id));
+          return;
+        }
+        const withMc = { ...item, mcCode: item.mcCode || inferMcCode(item.majorCategory) };
+        freshlyFetchedIdRef.current = withMc.id ?? null;
+        setItems(prev => prev.map((it, i) => (i === currentIndex ? withMc : it)));
+      } catch {
+        message.error('Could not open the other article of this Big Size pair');
+      } finally {
+        setBigPairSwitching(false);
+        setBigPairTarget(null);
+      }
+    });
+  };
+  const showBigPair = !!bigPair?.base && !!bigPair?.big;
+
+  // Delete a PENDING Big Size copy (base untouched). If the copy is open, the base takes its slot.
+  const [bigDeleteOpen, setBigDeleteOpen] = useState(false);
+  const [bigDeleting, setBigDeleting] = useState(false);
+  const canDeleteBig = !!bigPair?.big && bigPair.big.approvalStatus === 'PENDING' && !bigPair.big.articleNumber;
+  const deleteBigCopy = async () => {
+    const big = bigPair?.big; const base = bigPair?.base;
+    if (!big || !base) return;
+    setBigDeleting(true);
+    try {
+      const token = localStorage.getItem('authToken');
+      const r = await fetch(`${APP_CONFIG.api.baseURL}/approver/big-size/${big.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+      const pl = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(pl?.error || 'Could not delete the Big Size article');
+      let baseItem: ApproverItem | null = null;
+      if (currentItem?.id === big.id) {
+        const br = await fetch(`${APP_CONFIG.api.baseURL}/approver/items/${base.id}`, { headers: { Authorization: `Bearer ${token}` } });
+        if (br.ok) { const b = await br.json(); baseItem = { ...b, mcCode: b.mcCode || inferMcCode(b.majorCategory) }; freshlyFetchedIdRef.current = baseItem?.id ?? null; }
+      }
+      // Drop the deleted copy from the ◀ ▶ list; when it was open, the base takes its slot.
+      const slotId = items[currentIndex]?.id;
+      const next = items.flatMap((it) => (it.id === big.id ? (baseItem && it.id === slotId ? [baseItem] : []) : [it]));
+      const newIndex = Math.max(0, next.findIndex((it) => it.id === (slotId === big.id ? baseItem?.id : slotId)));
+      if (next.length === 0) { navigate(buildBackUrl()); return; }
+      setItems(next);
+      setCurrentIndex(newIndex);
+      setBigPair(null);
+      setBigDeleteOpen(false);
+      message.success(`Big Size article ${big.majorCategory ?? ''} deleted`);
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : 'Could not delete the Big Size article');
+    } finally {
+      setBigDeleting(false);
+    }
+  };
 
   // In-app navigation away (sidebar, back, ◀ ▶) asks first when costing cards hold unsaved changes.
   useEffect(() => registerLeaveGuard((proceed) => {
@@ -822,6 +932,15 @@ export default function ArticleDetailPage({
     [isComboItem, pendingSelectedKeys, currentItem?.id, comboChildren],
   );
 
+  // Big Size pair: the base and its Big Size copy are submitted together (like a set), so the
+  // other article of the pair is validated with this one while it is still PENDING.
+  const bigPairPartner = useMemo(() => {
+    if (!bigPair?.base || !bigPair?.big || !currentItem) return null;
+    if (!pendingSelectedKeys.includes(currentItem.id)) return null;
+    const other = currentItem.id === bigPair.big.id ? bigPair.base : currentItem.id === bigPair.base.id ? bigPair.big : null;
+    return other && other.approvalStatus === 'PENDING' ? other : null;
+  }, [bigPair, currentItem, pendingSelectedKeys]);
+
   // Re-check when a CMP card's live ACT TOTAL changes (typed values aren't in `items` yet).
   const liveCmpActVersion = useLiveCmpActVersion();
   const liveCostActVersion = useLiveCostActVersion();
@@ -829,6 +948,7 @@ export default function ArticleDetailPage({
   const approveBlockedReasons = useMemo(() => {
     const selectedPending = [...items, ...comboChildren].filter(i => pendingSelectedKeys.includes(i.id));
     const pendingItems = [...selectedPending, ...pendingComboChildren.filter(c => !selectedPending.some(s => s.id === c.id))];
+    if (bigPairPartner && !pendingItems.some(i => i.id === bigPairPartner.id)) pendingItems.push(bigPairPartner);
     const comboBlock = isComboItem && pendingSelectedKeys.length > 0 && comboChildren.length === 0
       ? [{ articleId: `Set: ${[currentItem?.majorCategory, currentItem?.designNumber].filter(Boolean).join(' · ') || 'Set article'}`, itemId: currentItem?.id, missing: ['CHILD PIECES (Top / Lower not linked yet)'] }]
       : [];
@@ -884,12 +1004,14 @@ export default function ArticleDetailPage({
         || [item.majorCategory, item.designNumber].filter(Boolean).join(' · ') || item.id;
       const articleId = item.comboRole === 'CHILD'
         ? `Part: ${label}`
-        : item.comboRole === 'PARENT' ? `Set: ${label}` : label;
+        : item.comboRole === 'PARENT' ? `Set: ${label}`
+        : bigPair?.big?.id === item.id ? `Big size: ${label}`
+        : bigPair?.base?.id === item.id && bigPairPartner ? `Base: ${label}` : label;
       if (missing.length > 0) acc.push({ articleId, itemId: item.id, missing });
       return acc;
     }, comboBlock);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingSelectedKeys, items, gridVersion, pathType, pendingComboChildren, comboChildren, isComboItem, setTopCategory, liveCmpActVersion, liveCostActVersion, livePkgSavedVersion]);
+  }, [pendingSelectedKeys, items, gridVersion, pathType, pendingComboChildren, comboChildren, isComboItem, setTopCategory, liveCmpActVersion, liveCostActVersion, livePkgSavedVersion, bigPairPartner, bigPair]);
 
   // Jump to a missing field: open the right set tab, scroll its row into view and
   // flash it. Rows carry data-field-label / data-item-id (ApproverArticleList).
@@ -899,6 +1021,9 @@ export default function ArticleDetailPage({
       if (itemId === currentItem?.id) setComboTab('parent');
       else if (comboChildren.some(c => c.id === itemId)) setComboTab(itemId);
     }
+    // A field of the other Big Size pair article: open its tab first, then look for the row.
+    const onPartner = !!itemId && !!bigPairPartner && itemId === bigPairPartner.id;
+    if (onPartner) switchBigPairTab(itemId!);
     const norm = (s: string) => s.replace(/\(.*?\)/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     const want = norm(fieldLabel);
     // Wait a tick so a tab switch has rendered the target card.
@@ -915,7 +1040,7 @@ export default function ArticleDetailPage({
       void row.offsetWidth; // restart the animation if it is clicked twice
       row.classList.add('field-jump-highlight');
       window.setTimeout(() => row.classList.remove('field-jump-highlight'), 2600);
-    }, 150);
+    }, onPartner ? 1200 : 150);
   };
 
   const handleApproveClick = async () => {
@@ -952,7 +1077,7 @@ export default function ArticleDetailPage({
 
     setConfirmDialog({
       kind: 'approve',
-      count: pendingSelectedKeys.length + pendingComboChildren.length,
+      count: pendingSelectedKeys.length + pendingComboChildren.length + (bigPairPartner ? 1 : 0),
       unsavedCards: getUnsavedCards().map((c) => c.label),
       article: currentItem ? {
         number: currentItem.articleNumber || currentItem.designNumber || '',
@@ -987,7 +1112,7 @@ export default function ArticleDetailPage({
       }
       const payload = await r.json();
       setConfirmDialog(null);
-      clearArticleDrafts([...pendingSelectedKeys.map(String), ...pendingComboChildren.map((c) => c.id)]);
+      clearArticleDrafts([...pendingSelectedKeys.map(String), ...pendingComboChildren.map((c) => c.id), ...(bigPairPartner ? [bigPairPartner.id] : [])]);
       // Async approval: /approve returns 202 immediately and the SAP create runs in
       // the background worker. Inform the user, free the UI, and poll for completion
       // so the SAP article number fills in (or a failure popup shows) without blocking.
@@ -997,6 +1122,7 @@ export default function ArticleDetailPage({
       setSelectedRowKeys([]);
       await refetchCurrentItem();
       if (isComboItem) await loadComboChildren();
+      if (approvedId && bigPair) void loadBigPair(approvedId);
       if (approvedId) pollUntilSynced(approvedId);
     } catch (e) {
       setConfirmDialog(null);
@@ -1266,6 +1392,14 @@ export default function ArticleDetailPage({
                   <RotateCcw /> Revert
                 </Button>
               )}
+              {baseRoute === '/approver' && pathType === 'new' && currentItem?.approvalStatus === 'PENDING' && isBigSizeDivision(currentItem.division) && !isBigSizeMajorCategory(currentItem.majorCategory) && !bigPair?.big && (
+                <Button size="sm" variant="outline"
+                  onClick={() => setBigSizeOpen(true)}
+                  title="Make a Big Size copy of this article under another major category"
+                  className="h-8 border-slate-400/60 bg-slate-700/60 px-3 text-[12.5px] font-semibold text-white hover:bg-slate-600 hover:text-white">
+                  <Copy /> Big Size
+                </Button>
+              )}
               <Tooltip title={!canReject ? 'Only Creator, Approver, Sub-Division Head, Category Head or Admin can reject articles' : undefined}>
                 {/* span wrapper: disabled <button> swallows pointer events; span keeps hover alive */}
                 <span className="inline-block">
@@ -1334,6 +1468,61 @@ export default function ArticleDetailPage({
           </div>
         </div>
       </div>
+
+      {/* Big Size pair — Base / Big size tabs (Option A, Set Article style). Only when a pair exists. */}
+      {!loadingItem && showBigPair && currentItem && (() => {
+        const tabs = [
+          { key: 'base', item: bigPair!.base!, label: 'Base' },
+          { key: 'big', item: bigPair!.big!, label: 'Big size' },
+        ];
+        const cur = currentItem.id === bigPair!.big!.id ? bigPair!.big! : bigPair!.base!;
+        const fmt = (v: unknown) => (v == null || v === '' ? '—' : `₹${Number(v).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`);
+        return (
+          <div className="mb-2 overflow-hidden rounded-xl border bg-white" style={{ borderColor: CARD_THEME.border }}>
+            <div className="flex flex-wrap items-center gap-1.5 px-3 py-2" style={{ background: CARD_THEME.bg, color: CARD_THEME.fg }}>
+              <span className="mr-1 flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.08em]">
+                <Copy className="h-4 w-4" /> Big Size pair
+              </span>
+              {tabs.map(({ key, item: tabItem, label }) => {
+                const active = bigPairTarget ? tabItem.id === bigPairTarget : tabItem.id === currentItem.id;
+                return (
+                  <button key={key} type="button" onClick={() => switchBigPairTab(tabItem.id)} disabled={bigPairSwitching}
+                    className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors ${active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-200 hover:bg-white/10'}`}>
+                    <span className={`h-1.5 w-1.5 rounded-full ${tabItem.sapSyncStatus === 'SYNCED' ? 'bg-emerald-500' : tabItem.approvalStatus === 'REJECTED' ? 'bg-rose-500' : tabItem.approvalStatus === 'APPROVED' ? 'bg-amber-400' : key === 'big' ? 'bg-amber-300' : 'bg-slate-400'}`} />
+                    <span className="font-semibold">{tabItem.majorCategory || label}</span>
+                    <span className={active ? 'text-slate-500' : 'text-slate-300'}>· {label}</span>
+                  </button>
+                );
+              })}
+              {bigPairSwitching && <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-300" />}
+              <span className="ml-auto text-[11.5px] text-slate-300">Save &amp; Submit sends both together</span>
+              {canDeleteBig && (
+                <Button size="sm" variant="ghost" onClick={() => setBigDeleteOpen(true)}
+                  title={`Delete the Big Size article ${bigPair!.big!.majorCategory ?? ''}`}
+                  className="h-7 px-2 text-[12px] text-rose-300 hover:bg-white/10 hover:text-rose-200">
+                  <Trash2 className="h-3.5 w-3.5" /> Delete {bigPair!.big!.majorCategory || 'Big size'}
+                </Button>
+              )}
+            </div>
+            {bigPairSwitching ? (
+              <div className="flex min-h-[37px] items-center gap-5 border-t border-slate-200 px-3.5 py-2" aria-busy="true" aria-label="Loading the other article">
+                {[150, 80, 80, 90].map((w, i) => (
+                  <span key={i} className="h-3.5 animate-pulse rounded bg-slate-200" style={{ width: w }} />
+                ))}
+                <span className="ml-auto h-3.5 w-36 animate-pulse rounded bg-slate-200" />
+              </div>
+            ) : (
+            <div className="flex min-h-[37px] flex-wrap items-center gap-x-5 gap-y-1 border-t border-slate-200 px-3.5 py-2 text-[12.5px] text-slate-600">
+              <span><b className="text-slate-900">{cur.majorCategory || '—'}</b>{cur.mcCode ? ` · MC ${cur.mcCode}` : ''}</span>
+              <span>Cost <b className="text-slate-900">{fmt(cur.rate)}</b></span>
+              <span>MRP <b className="text-slate-900">{fmt(cur.mrp)}</b></span>
+              <span>Segment <b className="text-slate-900">{cur.segment || '—'}</b></span>
+              <span className="ml-auto">{cur.approvalStatus || 'PENDING'} · {cur.id === bigPair!.big!.id ? 'Big Size copy' : 'base article'}</span>
+            </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Combo/Set article — one tab per piece (Kurti Set, Baba Suit, ...). Same slate card style
           as the other cards on this page (slate header bar, slate outline, white body: cardTheme.ts). */}
@@ -1437,7 +1626,7 @@ export default function ArticleDetailPage({
         </div>
       ) : (
         <ApproverArticleList
-          joinTop={!isComboItem}
+          joinTop={!isComboItem && !showBigPair}
           items={displayedItem ? [displayedItem] : []}
           majorCategory={displayedItem?.majorCategory || ''}
           readOnly={isComboItem && !activeComboChild}
@@ -2001,7 +2190,33 @@ export default function ArticleDetailPage({
         </DialogContent>
       </Dialog>
 
+      {/* Delete Big Size copy — confirm */}
+      <Dialog open={bigDeleteOpen} onOpenChange={(o) => { if (!o && !bigDeleting) setBigDeleteOpen(false); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>Delete Big Size article?</DialogTitle></DialogHeader>
+          <div className="space-y-2 text-[13.5px] text-slate-700">
+            <p>
+              <b className="text-slate-900">{bigPair?.big?.majorCategory}</b>
+              {bigPair?.big?.mcCode ? ` · MC ${bigPair.big.mcCode}` : ''} will be deleted with every card and any colours added on it.
+            </p>
+            <p>The base article <b className="text-slate-900">{bigPair?.base?.majorCategory}</b> stays as it is, and you can make a new Big Size copy from it. This can&apos;t be undone.</p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBigDeleteOpen(false)} disabled={bigDeleting}>Cancel</Button>
+            <Button onClick={deleteBigCopy} disabled={bigDeleting} className="bg-rose-600 text-white hover:bg-rose-700">
+              {bigDeleting && <Loader2 className="h-4 w-4 animate-spin" />} Delete Big Size article
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Article change history dialog */}
+      <BigSizeDialog
+        open={bigSizeOpen}
+        item={currentItem ?? null}
+        onClose={() => { setBigSizeOpen(false); if (currentItem?.id) void loadBigPair(currentItem.id); }}
+        onCreated={(newId) => { setBigSizeOpen(false); navigate(`${baseRoute}/${newId}`); }}
+      />
       <Dialog open={historyOpen} onOpenChange={o => { if (!o) { setHistoryOpen(false); setHistorySearch(''); setHistoryUserFilter('__ALL__'); setHistoryStageFilter('__ALL__'); } }}>
         <DialogContent className="max-w-4xl p-0 overflow-hidden">
           {/* Header */}

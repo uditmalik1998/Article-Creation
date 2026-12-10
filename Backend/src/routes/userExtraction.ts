@@ -127,14 +127,42 @@ router.get('/major-category-hierarchy', async (req, res) => {
     if (!division) return res.status(400).json({ success: false, error: 'division is required' });
     const rows = await prisma.majorCategoryDetails.findMany({
       where: { div: { equals: division, mode: 'insensitive' }, mcStatus: 'ACT' },
-      select: { subDiv: true, majCat: true },
+      select: { subDiv: true, majCat: true, mcCode: true },
       orderBy: [{ subDiv: 'asc' }, { majCat: 'asc' }],
     });
     const majorCategories = rows
       .filter((r) => r.subDiv && r.majCat)
-      .map((r) => ({ subDiv: r.subDiv!.trim(), majCat: r.majCat!.trim() }));
+      .map((r) => ({ subDiv: r.subDiv!.trim(), majCat: r.majCat!.trim(), mcCode: r.mcCode != null ? String(r.mcCode).trim() : '' }));
     const subDivisions = [...new Set(majorCategories.map((r) => r.subDiv))];
     return res.json({ success: true, data: { division, subDivisions, majorCategories } });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// GET /api/user/big-size-major-category?division=MENS&majorCategory=M_CARGO
+// Big Size copy: looks up "B-<majorCategory>" in major_category_details (any status) so the
+// popup can show it locked, or say it must be added / activated first (2026-12-10).
+router.get('/big-size-major-category', async (req, res) => {
+  try {
+    const division = String(req.query.division || '').trim().toUpperCase();
+    const base = String(req.query.majorCategory || '').trim();
+    if (!division || !base) return res.status(400).json({ success: false, error: 'division and majorCategory are required' });
+    const bigMajCat = /^B-/i.test(base) ? base : `B-${base}`;
+    const row = await prisma.majorCategoryDetails.findFirst({
+      where: { div: { equals: division, mode: 'insensitive' }, majCat: { equals: bigMajCat, mode: 'insensitive' } },
+      select: { subDiv: true, majCat: true, mcCode: true, mcStatus: true },
+    });
+    return res.json({
+      success: true,
+      data: {
+        bigMajCat: row?.majCat?.trim() || bigMajCat,
+        found: !!row,
+        active: !!row && (row.mcStatus ?? '').trim().toUpperCase() === 'ACT',
+        subDiv: row?.subDiv?.trim() || null,
+        mcCode: row?.mcCode != null ? String(row.mcCode).trim() : null,
+      },
+    });
   } catch (error: any) {
     return res.status(500).json({ success: false, error: error.message });
   }

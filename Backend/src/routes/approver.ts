@@ -80,6 +80,8 @@ router.post('/gm-approve', requireGMApprovalRights, h(ApproverController.approve
 // to its child pieces. Submitting goes through POST /approve on the parent.
 router.get('/set-categories', h(getActiveSetCategories));
 router.get('/combo-articles/:parentId', h(ApproverController.getComboArticle));
+router.get('/big-size-pair/:id', h(ApproverController.getBigSizePair));
+router.delete('/big-size/:id', h(ApproverController.deleteBigSizeCopy));
 router.post('/combo-articles/:parentId/children', h(ApproverController.addComboChild));
 router.delete('/combo-articles/children/:childId', h(ApproverController.deleteComboChild));
 
