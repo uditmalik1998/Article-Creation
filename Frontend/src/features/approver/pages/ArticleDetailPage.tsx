@@ -504,11 +504,21 @@ export default function ArticleDetailPage({
     try {
       const token = localStorage.getItem('authToken');
       const r = await fetch(`${APP_CONFIG.api.baseURL}/approver/big-size-pair/${articleId}`, { headers: { Authorization: `Bearer ${token}` } });
-      if (!r.ok) { setBigPair(null); return; }
+      if (!r.ok) { setBigPair(null); return null; }
       const p = await r.json();
-      setBigPair(p?.base && p?.big ? { base: p.base, big: p.big } : null);
-    } catch { setBigPair(null); }
+      const pair = p?.base && p?.big ? { base: p.base as ApproverItem, big: p.big as ApproverItem } : null;
+      setBigPair(pair);
+      bigPairCheckedRef.current = articleId;
+      return pair;
+    } catch { setBigPair(null); return null; }
   }, []);
+  // Article whose pair lookup has finished — Save & Submit then opens the Big Size popup
+  // straight away instead of waiting for another lookup (2026-12-14).
+  const bigPairCheckedRef = useRef<string | null>(null);
+  // Save & Submit on a MENS / LADIES article without a Big Size copy opens the Big Size
+  // popup first (mandatory, 2026-12-14); once the copy exists, the normal submit continues.
+  const [bigSizeSubmitMode, setBigSizeSubmitMode] = useState(false);
+  const [submitAfterBig, setSubmitAfterBig] = useState(false);
   // Switching between the two tabs of the same pair keeps the strip on screen (no collapse);
   // only a different article clears it before the pair is looked up again.
   const bigPairRef = useRef(bigPair);
@@ -517,6 +527,7 @@ export default function ArticleDetailPage({
     const pair = bigPairRef.current;
     const samePair = !!pair && !!currentItem?.id && (currentItem.id === pair.base?.id || currentItem.id === pair.big?.id);
     if (!samePair) setBigPair(null);
+    if (bigPairCheckedRef.current !== currentItem?.id) bigPairCheckedRef.current = null;
     // A pair only exists for MENS / LADIES — skip the lookup for every other article.
     if (baseRoute !== '/approver' || !currentItem?.id || !isBigSizeDivision(currentItem.division)) return;
     void loadBigPair(currentItem.id);
@@ -970,7 +981,7 @@ export default function ArticleDetailPage({
       // M_FAB_VDR is mandatory (NOMINATED / NON-NOMINATED; the card fills NON-NOMINATED by default).
       // A set parent copies it from its Top piece, which is checked itself.
       const fabVdr = String(item.fabVdr ?? '').trim();
-      if (item.comboRole !== 'PARENT' && (!fabVdr || /^-+$/.test(fabVdr))) missing.push('M_FAB_VDR');
+      if (item.comboRole !== 'PARENT' && (!fabVdr || /^-+$/.test(fabVdr))) missing.push('M_FAB_TYPE'); // shown as M_FAB_TYPE on the card (2026-12-14)
       // Costing cards. A set parent's costs are the sum of its parts (recomputeComboParent),
       // and every part is checked here itself — so the parent is not.
       if (item.comboRole !== 'PARENT') {
@@ -1054,6 +1065,30 @@ export default function ArticleDetailPage({
       return;
     }
 
+    // MENS / LADIES New article without a Big Size copy: the Big Size popup comes first.
+    // The page's pair lookup already answered → open at once; else ask the server first.
+    if (
+      baseRoute === '/approver' && pathType === 'new' && currentItem
+      && currentItem.approvalStatus === 'PENDING' && pendingSelectedKeys.includes(currentItem.id)
+      && isBigSizeDivision(currentItem.division) && !isBigSizeMajorCategory(currentItem.majorCategory)
+      && !isComboItem && !bigPair?.big
+    ) {
+      if (bigPairCheckedRef.current === currentItem.id) {
+        setBigSizeSubmitMode(true);
+        setBigSizeOpen(true);
+        return;
+      }
+      const pair = await loadBigPair(currentItem.id);
+      if (!pair?.big) {
+        setBigSizeSubmitMode(true);
+        setBigSizeOpen(true);
+        return;
+      }
+      // The pair just loaded: run again once its partner is part of the checks.
+      setSubmitAfterBig(true);
+      return;
+    }
+
     // TODO: Re-enable on Tuesday — variant weight validation before submit
     // const token = localStorage.getItem('authToken');
     // for (const id of pendingSelectedKeys) {
@@ -1085,6 +1120,26 @@ export default function ArticleDetailPage({
         vendor: currentItem.vendorName || '',
       } : undefined,
     });
+  };
+
+  // After the Big Size copy is made from Save & Submit, continue the submit once the pair
+  // (and so its partner's checks) is loaded — both articles go together.
+  useEffect(() => {
+    if (!submitAfterBig || !bigPairPartner) return;
+    setSubmitAfterBig(false);
+    void handleApproveClick();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [submitAfterBig, bigPairPartner]);
+
+  // Save & Submit popup: cards typed but not saved go into the DB first, so the copy gets them.
+  const saveUnsavedCardsFirst = async () => {
+    for (const card of getUnsavedCards()) {
+      try {
+        await card.save();
+      } catch {
+        throw new Error(`Could not save ${card.label}. Fix it and try again — no Big Size copy was made.`);
+      }
+    }
   };
 
   const doApprove = async () => {
@@ -2214,8 +2269,20 @@ export default function ArticleDetailPage({
       <BigSizeDialog
         open={bigSizeOpen}
         item={currentItem ?? null}
-        onClose={() => { setBigSizeOpen(false); if (currentItem?.id) void loadBigPair(currentItem.id); }}
-        onCreated={(newId) => { setBigSizeOpen(false); navigate(`${baseRoute}/${newId}`); }}
+        submitMode={bigSizeSubmitMode}
+        beforeCreate={bigSizeSubmitMode ? saveUnsavedCardsFirst : undefined}
+        onClose={() => { setBigSizeOpen(false); setBigSizeSubmitMode(false); if (currentItem?.id) void loadBigPair(currentItem.id); }}
+        onCreated={async (newId) => {
+          setBigSizeOpen(false);
+          if (bigSizeSubmitMode && currentItem?.id) {
+            // Save & Submit flow: stay on the base, load the pair, then continue the submit.
+            setBigSizeSubmitMode(false);
+            await loadBigPair(currentItem.id);
+            setSubmitAfterBig(true);
+            return;
+          }
+          navigate(`${baseRoute}/${newId}`);
+        }}
       />
       <Dialog open={historyOpen} onOpenChange={o => { if (!o) { setHistoryOpen(false); setHistorySearch(''); setHistoryUserFilter('__ALL__'); setHistoryStageFilter('__ALL__'); } }}>
         <DialogContent className="max-w-4xl p-0 overflow-hidden">

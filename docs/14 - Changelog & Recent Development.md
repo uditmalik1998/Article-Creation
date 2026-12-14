@@ -5,6 +5,35 @@
 
 ---
 
+## 2026-12-14 — Big Size popup is mandatory on Save & Submit (MENS / LADIES)
+
+- FG New page (`ArticleDetailPage.handleApproveClick`): Save & Submit on a PENDING MENS / LADIES article that is not B- and not a set, with no Big Size copy (checked against `/approver/big-size-pair/:id`), first passes the normal mandatory checks, then opens `BigSizeDialog` in **submit mode**. There is no skip — Cancel submits nothing.
+- Submit mode: title "Big Size article needed to submit", button "Create Big Size & Submit both". Before the copy is made, unsaved cards (B TRIM / V. ADD / PKG / CMP) are saved so the copy gets them. Then `POST /approver/items/:id/duplicate` with `keepLinks: true`; the page reloads the pair and continues the normal submit (both articles' checks + confirm; `/approve` sends both).
+- Backend `duplicateItem` `keepLinks`: the copy keeps colour, Body Article No./Desc and Fabric Article No./Desc; every base colour (BOM colour + Add Color colours, with photo) is added as variants with the B- major category's sizes (`addColorVariants`). Blocked with 400 if the B- major category has no sizes in the Size Master.
+- The header **Big Size** button is unchanged (copy without colour / links, success screen, open the copy).
+- Speed fix (same day): Save & Submit waited for a fresh `/big-size-pair` call before opening the popup. Now `bigPairCheckedRef` remembers that the page's own pair lookup for this article has finished, and the popup opens at once like the header button. The server call only runs if that lookup hasn't returned yet.
+
+## 2026-12-14 — FG FAB card: M_FAB_VDR shown as M_FAB_TYPE
+- Text only. `CARD_LABEL_OVERRIDES.fab_vdr = 'M_FAB_TYPE'` in `ApproverArticleList.tsx`, plus the Save & Submit missing-field name in `ArticleDetailPage.tsx`.
+- Unchanged: field `fabVdr`, DB column `fab_vdr`, values NOMINATED/NON-NOMINATED and their logic, Excel export headers, Pool B uploader, extraction page label. Frontend only.
+
+## 2026-12-14 — FG approval → SAP worker stuck since Fri 2026-12-11 (107 PENDING)
+- Symptom: FG Created page "Queued"/"SAP …" on every article approved since Fri 11 Dec 03:53 UTC; 107 generics `sap_sync_status = PENDING`, message null. Last SYNCED 08:43 UTC Fri.
+- Other crons still run (vendor sync 13 Dec), so the server is up; only `runApprovalSyncTick` stopped. The 08:44 UTC batch claimed 5 rows (lease to 08:59) and never wrote back, so the in-memory `_approvalSyncRunning` flag stayed true and every later tick returned at once. No watchdog resets it; only a restart does.
+- Batch: K-17 (L_KURTI_ST), BB-M, BB-D, BB-FF (L_T_TOP_HS), V-2051 (JG_T_SKRT_TOP_ST). SAP prod check: **V-2051 WAS created as 1132142040** (MAKTX matches, ERSDA 20261211) but the app never recorded it; the other 4 are not in SAP.
+- Before restarting: mark V-2051 (flat id e1a61a77-…) SYNCED with 1132142040, or the restart re-sends it and creates a duplicate. Its variants and image then go through the retry path.
+- Order actually done: backend restarted first, then V-2051 marked SYNCED with 1132142040. SAP still has only one V-2051, so no duplicate.
+- After the restart nothing is claimed (no `sap_lock_until` set, 113 PENDING at 03:11 UTC), although the claim query finds 113 rows. So the worker tick isn't running on prod. Check the server log for `[ApprovalSync Cron] enabled` and `DB circuit open`.
+- **Correction (03:14 UTC):** the vendor sync is NOT behind `ENABLE_CRON` (index.ts ~440, before the `cronEnabled` block), so it running didn't prove the crons worked. Every `ENABLE_CRON` job stopped Friday: SRM raw processing (5 raw_articles PENDING since 11 Dec 09:39 UTC, last COMPLETED 08:41), GM raw (gm_article_data last updated 10:25), and the approval worker. So the running backend has crons off (`ENABLE_CRON`≠true, or `NODE_ENV`≠production), or the process that runs the crons is down. Check the env and the startup log line (`[GmRaw Cron] Disabled …` vs `[ApprovalSync Cron] enabled`).
+- **Watchdog built (not deployed)** in `ApproverController.runApprovalSyncTick`. If a batch runs longer than `APPROVAL_SYNC_MAX_TICK_MS` (default 20 min, longer than the 15-min lease), the next tick abandons it: that batch's still-PENDING rows become FAILED with "No answer from SAP … check SAP before Retry SAP sync", and the flag is freed. They are never re-sent automatically. A run id stops a late-returning old run from clearing a newer run's flag. Backend only.
+
+## 2026-12-10 — Denim "Create Fabric Article" failing: DENIM_MIX missing from fabric_article_master
+
+- FG FAB card → Create Fabric Article maps every DNM fabric to `DENIM_MIX` / mc_des `DENIM_MIX` (`ApproverController.ts` ~8347). `zmmFabArtCreationService` needs a `fabric_article_master` row for maj_cat + mc_des.
+- `fabric_article_master` was reloaded on 2026-12-08 07:56 UTC (261 rows). `KNITS_MIX` + `WOVEN_MIX` came back, `DENIM_MIX` did not. Last good Denim create 04:01 that day; 7 rows FAILED since (12-08 → 12-10).
+- SAP prod values from the earlier synced DENIM_MIX articles (2111084747 / 2111084725): MATKL `930401001` (T023T "DENIM_MIX"), STEUC/HSN `52114200`, MTART `2111`.
+- Fix is data only: row inserted 2026-12-10 (fabric_article_master id 262). The 7 FAILED rows still need resubmitting. No code change.
+
 ## 2026-12-09 — GM search finds presentation number
 
 - GM dashboards (New / Created / Rejected) search box already said "PPT no", but `buildGmArticleDataWhere` did not search `ppt_number` → "PRES-05037" found nothing (7 GM rows have it).

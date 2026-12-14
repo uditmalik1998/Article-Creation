@@ -3724,6 +3724,12 @@ export class ApproverController {
 
     // In-process guard so the approval-sync worker never overlaps itself.
     private static _approvalSyncRunning = false;
+    // Watchdog for the flag above (2026-12-14): a batch that never returns is abandoned
+    // after APPROVAL_SYNC_MAX_TICK_MS so the queue keeps moving.
+    private static _approvalSyncStartedAt: number | null = null;
+    private static _approvalSyncRunId = 0;
+    private static _approvalSyncIds: string[] = [];
+    private static readonly APPROVAL_SYNC_MAX_TICK_MS = parseInt(process.env.APPROVAL_SYNC_MAX_TICK_MS || String(20 * 60_000),      10);
 
     // ── Background variant creation (2026-11-25) ─────────────────────────────
     // Generic ids whose variants are queued or being created in this process.
@@ -4587,9 +4593,18 @@ export class ApproverController {
      */
     static async runApprovalSyncTick(): Promise<{ processed: number; synced: number; failed: number }> {
         if (ApproverController._approvalSyncRunning) {
-            return { processed: 0, synced: 0, failed: 0 };
+            const startedAt = ApproverController._approvalSyncStartedAt;
+            if (startedAt === null || Date.now() - startedAt < ApproverController.APPROVAL_SYNC_MAX_TICK_MS) {
+                return { processed: 0, synced: 0, failed: 0 };
+            }
+            // The previous batch never returned (2026-12-11: one hung run blocked the queue
+            // for 3 days). Give up on it so the queue moves again.
+            await ApproverController.abandonHungApprovalBatch();
         }
+        const runId = ++ApproverController._approvalSyncRunId;
         ApproverController._approvalSyncRunning = true;
+        ApproverController._approvalSyncStartedAt = Date.now();
+        ApproverController._approvalSyncIds = [];
         try {
             const batchSize = parseInt(process.env.APPROVAL_SYNC_BATCH || '10', 10);
             const lockMinutes = parseInt(process.env.APPROVAL_SYNC_LOCK_MINUTES || '15', 10);
@@ -4623,6 +4638,7 @@ export class ApproverController {
             await retryPendingSetLinks().catch((err: any) => console.error('[SetLink] retry error:', err?.message));
             if (claimed.length === 0) return { processed: 0, synced: 0, failed: 0 };
             const ids = claimed.map((c) => c.id);
+            ApproverController._approvalSyncIds = ids;
 
             const remaining = await prisma.extractionResultFlat.count({
                 where: { isGeneric: true, approvalStatus: 'APPROVED', sapSyncStatus: SapSyncStatus.PENDING },
@@ -4636,8 +4652,43 @@ export class ApproverController {
             console.error('[ApprovalSync] tick error:', err?.message);
             return { processed: 0, synced: 0, failed: 0 };
         } finally {
-            ApproverController._approvalSyncRunning = false;
+            // An abandoned run that returns late must not clear a newer run's flag.
+            if (runId === ApproverController._approvalSyncRunId) {
+                ApproverController._approvalSyncRunning = false;
+                ApproverController._approvalSyncStartedAt = null;
+                ApproverController._approvalSyncIds = [];
+            }
         }
+    }
+
+    /**
+     * The running batch is older than APPROVAL_SYNC_MAX_TICK_MS: mark its rows that are
+     * still PENDING as FAILED and free the worker. They are NOT re-sent automatically —
+     * SAP may have created them without answering (V-2051, 2026-12-11), so someone must
+     * check SAP before using Retry SAP sync.
+     */
+    private static async abandonHungApprovalBatch(): Promise<void> {
+        const ids = ApproverController._approvalSyncIds;
+        const minutes = Math.round((Date.now() - (ApproverController._approvalSyncStartedAt ?? Date.now())) / 60_000);
+        console.error(`[ApprovalSync] batch running ${minutes} min — abandoning it (${ids.length} article(s)): ${ids.join(', ')}`);
+        if (ids.length > 0) {
+            try {
+                await prisma.extractionResultFlat.updateMany({
+                    where: { id: { in: ids }, sapSyncStatus: SapSyncStatus.PENDING },
+                    data: {
+                        sapSyncStatus: SapSyncStatus.FAILED,
+                        sapSyncMessage: `No answer from SAP after ${minutes} min. The article may already exist in SAP — check SAP before Retry SAP sync.`,
+                    },
+                });
+                ApproverController.itemsCache.clear();
+                ApproverController.countCache.clear();
+            } catch (err: any) {
+                console.error('[ApprovalSync] could not mark abandoned batch FAILED:', err?.message);
+            }
+        }
+        ApproverController._approvalSyncRunning = false;
+        ApproverController._approvalSyncStartedAt = null;
+        ApproverController._approvalSyncIds = [];
     }
 
 
@@ -5099,22 +5150,31 @@ export class ApproverController {
     static async duplicateItem(req: Request, res: Response) {
         try {
             const { id } = req.params;
-            const { designNumber: designNumberRaw, imageUrl: newImageUrlRaw, bigSize, majorCategory: bigMajCatRaw, rate: bigRateRaw, mrp: bigMrpRaw } = req.body as {
+            const { designNumber: designNumberRaw, imageUrl: newImageUrlRaw, bigSize, majorCategory: bigMajCatRaw, rate: bigRateRaw, mrp: bigMrpRaw, keepLinks } = req.body as {
                 designNumber?: string; imageUrl?: string;
                 // Big Size copy (FG New page, MENS / LADIES, 2026-12-09): same design, a second
                 // generic under another major category with its own cost. Everything else copies.
                 bigSize?: boolean; majorCategory?: string; rate?: number | string; mrp?: number | string;
+                // Save & Submit flow (2026-12-14): the copy is submitted right away with its base,
+                // so it keeps the base colour(s) and Body / Fabric Article links, and gets the
+                // base's colours as variants with the Big size major category's sizes.
+                keepLinks?: boolean;
             };
             let designNumber = designNumberRaw;
             let bigOverrides: {
                 majorCategory: string; subDivision: string | null; mcCode: string | null;
-                rate: Prisma.Decimal; mrp: Prisma.Decimal; segment: string | null; colour: null;
+                rate: Prisma.Decimal; mrp: Prisma.Decimal; segment: string | null; colour: string | null;
                 bigSizeId: string; bigSizeGenericArticle: string | null; bigSizeBaseMajCat: string;
+                fabricArticleNumber: string | null; fabricArticleDescription: string | null; bodyArticle: string | null; bodyArticleDescription: string | null;
             } | null = null;
+            let bigColours: { colour: string; imageUrl: string | null }[] = [];
             if (bigSize) {
                 const src = await prisma.extractionResultFlat.findUnique({
                     where: { id: req.params.id },
-                    select: { id: true, division: true, approvalStatus: true, designNumber: true, majorCategory: true, segment: true, articleNumber: true, sapArticleId: true },
+                    select: {
+                        id: true, division: true, approvalStatus: true, designNumber: true, majorCategory: true, segment: true, articleNumber: true, sapArticleId: true,
+                        colour: true, fabricArticleNumber: true, fabricArticleDescription: true, bodyArticle: true, bodyArticleDescription: true,
+                    },
                 });
                 if (!src) return res.status(404).json({ error: 'Article not found' });
                 const div = (src.division ?? '').trim().toUpperCase();
@@ -5160,6 +5220,28 @@ export class ApproverController {
                     return res.status(400).json({ error: `Big size major category ${majCat} is inactive. Activate it in the Major Category master first.` });
                 }
                 const newMajCat = (mc.majCat ?? majCat).trim();
+                if (keepLinks) {
+                    // The copy's variants use the Big size major category's sizes — none, no copy.
+                    const bigSizes = await getSizesForMajCat(newMajCat);
+                    if (bigSizes.length === 0) {
+                        return res.status(400).json({ error: `No sizes are set for ${newMajCat} in the Size Master. Add them first, then Save & Submit.` });
+                    }
+                    // Base colours: the BOM colour plus every colour added on the base (with its photo).
+                    const baseVariants = await prisma.fgVariantArticleData.findMany({
+                        where: { genericArticleId: src.id },
+                        select: { variantColor: true, imageUrl: true },
+                        orderBy: { createdAt: 'asc' },
+                    });
+                    const seen = new Set<string>();
+                    const push = (c: string | null | undefined, img: string | null) => {
+                        const v = (c ?? '').trim();
+                        if (!v || seen.has(v.toUpperCase())) return;
+                        seen.add(v.toUpperCase());
+                        bigColours.push({ colour: v, imageUrl: img });
+                    };
+                    push(src.colour, null);
+                    for (const v of baseVariants) push(v.variantColor, v.imageUrl ?? null);
+                }
                 // Segment comes from the BASE major category's Segment Master range for this MRP
                 // (maj_cat_segment has no B- rows); falls back to the source article's segment (2026-12-10).
                 const segRows = await prisma.$queryRaw<{ segment_type: string }[]>`
@@ -5174,12 +5256,20 @@ export class ApproverController {
                     rate: new Prisma.Decimal(rateNum.toFixed(2)),
                     mrp: new Prisma.Decimal(mrpNum.toFixed(2)),
                     segment: segRows[0]?.segment_type ?? (src.segment?.trim() || null),
-                    colour: null, // base colour starts empty — colours are added again on the copy
+                    // Header button: base colour starts empty — colours are added again on the copy.
+                    // Save & Submit flow: keeps the base colour (variants are made below).
+                    colour: keepLinks ? (src.colour?.trim() || null) : null,
                     // Tag the copy with its base (Normal) article.
                     bigSizeId: src.id,
                     bigSizeGenericArticle: (src.articleNumber || src.sapArticleId || '').trim() || null,
                     // Segment Master + mandatory grid use the base major category (no B- rows there).
                     bigSizeBaseMajCat: srcMajCat,
+                    // Header button: linked Fabric / Body article numbers stay on the base only (2026-12-10).
+                    // Save & Submit flow: the copy keeps them so both can be submitted at once (2026-12-14).
+                    fabricArticleNumber: keepLinks ? (src.fabricArticleNumber ?? null) : null,
+                    fabricArticleDescription: keepLinks ? (src.fabricArticleDescription ?? null) : null,
+                    bodyArticle: keepLinks ? (src.bodyArticle ?? null) : null,
+                    bodyArticleDescription: keepLinks ? (src.bodyArticleDescription ?? null) : null,
                 };
                 designNumber = designNumber?.trim() || src.designNumber || '';
             }
@@ -5294,8 +5384,22 @@ export class ApproverController {
                 },
             });
 
-            console.log(`[Duplicate] Created ${bigOverrides ? `Big Size copy (${bigOverrides.majorCategory})` : 'duplicate'} id=${newId} from source id=${id}`);
-            return res.json({ success: true, id: newRecord.id });
+            // Save & Submit flow: the base's colours as variants with the Big size sizes.
+            let bigVariants = 0;
+            for (const c of bigColours) {
+                try {
+                    bigVariants += await addColorVariants(newId, c.colour, undefined, c.imageUrl ?? undefined);
+                } catch (e: any) {
+                    console.error(`[Duplicate] Big Size colour ${c.colour} failed:`, e?.message);
+                }
+            }
+            if (bigColours.length) {
+                ApproverController.itemsCache.clear();
+                ApproverController.countCache.clear();
+            }
+
+            console.log(`[Duplicate] Created ${bigOverrides ? `Big Size copy (${bigOverrides.majorCategory}${bigColours.length ? `, ${bigVariants} variants` : ''})` : 'duplicate'} id=${newId} from source id=${id}`);
+            return res.json({ success: true, id: newRecord.id, variants: bigVariants });
         } catch (err: any) {
             console.error('[Duplicate] Error:', err.message);
             return res.status(500).json({ error: err.message });

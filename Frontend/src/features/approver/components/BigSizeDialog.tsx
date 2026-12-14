@@ -47,11 +47,17 @@ export function BigSizeDialog({
   item,
   onClose,
   onCreated,
+  submitMode = false,
+  beforeCreate,
 }: {
   open: boolean;
   item: ApproverItem | null;
   onClose: () => void;
   onCreated: (newId: string) => void;
+  // Opened from Save & Submit (2026-12-14): the copy keeps colours + Body / Fabric links,
+  // gets its variants, and the submit of both continues right after (no success screen).
+  submitMode?: boolean;
+  beforeCreate?: () => Promise<void>;
 }) {
   const [bigMc, setBigMc] = useState<BigMc | null>(null);
   const [loadingMc, setLoadingMc] = useState(false);
@@ -146,14 +152,16 @@ export function BigSizeDialog({
     setSaving(true);
     setError(null);
     try {
+      if (beforeCreate) await beforeCreate();
       const token = localStorage.getItem('authToken');
       const r = await fetch(`${APP_CONFIG.api.baseURL}/approver/items/${item.id}/duplicate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ bigSize: true, majorCategory: majCat, rate: costNum, mrp: mrpNum }),
+        body: JSON.stringify({ bigSize: true, majorCategory: majCat, rate: costNum, mrp: mrpNum, ...(submitMode ? { keepLinks: true } : {}) }),
       });
       const p = await r.json().catch(() => null);
       if (!r.ok || !p?.id) throw new Error(p?.error || 'Could not create the Big Size copy');
+      if (submitMode) { onCreated(p.id); return; }
       setCreatedId(p.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not create the Big Size copy');
@@ -174,9 +182,13 @@ export function BigSizeDialog({
             <Copy className="h-[18px] w-[18px]" />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="m-0 text-[17px] font-bold text-slate-900">Create Big Size article</h2>
+            <h2 className="m-0 text-[17px] font-bold text-slate-900">
+              {submitMode ? 'Big Size article needed to submit' : 'Create Big Size article'}
+            </h2>
             <p className="mt-[3px] text-[13px] leading-snug text-slate-600">
-              A copy of this article is made with every attribute and card, under its Big size major category with a new cost and MRP.
+              {submitMode
+                ? 'Mens and Ladies articles are submitted with a Big Size copy. Check its cost and MRP — then both generic articles and their variants are created and sent together.'
+                : 'A copy of this article is made with every attribute and card, under its Big size major category with a new cost and MRP.'}
             </p>
           </div>
           <button
@@ -324,7 +336,17 @@ export function BigSizeDialog({
                     </span>
                   ))}
                 </div>
-                <p className="mt-2.5 text-[12px] text-slate-500">Base colour starts empty — colours are re-added with the sizes of the Big size major category.</p>
+                {submitMode ? (
+                  <>
+                    <p className="mt-2.5 text-[12px] text-slate-500">Colours are copied as variants with the sizes of {majCat || 'the Big size major category'}.</p>
+                    <p className="mt-1 text-[12px] text-slate-500">Fabric Article No. and Body Article No. are copied too.</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="mt-2.5 text-[12px] text-slate-500">Base colour starts empty — colours are re-added with the sizes of the Big size major category.</p>
+                    <p className="mt-1 text-[12px] text-slate-500">Fabric Article No. and Body Article No. are not copied — link or create them again on the copy.</p>
+                  </>
+                )}
               </div>
 
               {error && (
@@ -340,7 +362,7 @@ export function BigSizeDialog({
               <button type="button" onClick={submit} disabled={!canSubmit}
                 className="flex h-[38px] items-center gap-2 rounded-lg bg-slate-800 px-[18px] text-[13px] font-semibold text-white hover:bg-slate-900 disabled:cursor-not-allowed disabled:opacity-45">
                 {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-                Create Big Size copy
+                {submitMode ? 'Create Big Size & Submit both' : 'Create Big Size copy'}
               </button>
             </div>
           </>
