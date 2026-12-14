@@ -5,6 +5,13 @@
 
 ---
 
+## 2026-12-10 — Denim "Create Fabric Article" failing: DENIM_MIX missing from fabric_article_master
+
+- FG FAB card → Create Fabric Article maps every DNM fabric to `DENIM_MIX` / mc_des `DENIM_MIX` (`ApproverController.ts` ~8347). `zmmFabArtCreationService` needs a `fabric_article_master` row for maj_cat + mc_des.
+- `fabric_article_master` was reloaded on 2026-12-08 07:56 UTC (261 rows). `KNITS_MIX` + `WOVEN_MIX` came back, `DENIM_MIX` did not. Last good Denim create 04:01 that day; 7 rows FAILED since (12-08 → 12-10).
+- SAP prod values from the earlier synced DENIM_MIX articles (2111084747 / 2111084725): MATKL `930401001` (T023T "DENIM_MIX"), STEUC/HSN `52114200`, MTART `2111`.
+- Fix is data only: row inserted 2026-12-10 (fabric_article_master id 262). The 7 FAILED rows still need resubmitting. No code change.
+
 ## 2026-12-09 — GM search finds presentation number
 
 - GM dashboards (New / Created / Rejected) search box already said "PPT no", but `buildGmArticleDataWhere` did not search `ppt_number` → "PRES-05037" found nothing (7 GM rows have it).

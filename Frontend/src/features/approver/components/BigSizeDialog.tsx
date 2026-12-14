@@ -325,6 +325,7 @@ export function BigSizeDialog({
                   ))}
                 </div>
                 <p className="mt-2.5 text-[12px] text-slate-500">Base colour starts empty — colours are re-added with the sizes of the Big size major category.</p>
+                <p className="mt-1 text-[12px] text-slate-500">Fabric Article No. and Body Article No. are not copied — link or create them again on the copy.</p>
               </div>
 
               {error && (

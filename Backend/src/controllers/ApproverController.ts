@@ -5110,6 +5110,7 @@ export class ApproverController {
                 majorCategory: string; subDivision: string | null; mcCode: string | null;
                 rate: Prisma.Decimal; mrp: Prisma.Decimal; segment: string | null; colour: null;
                 bigSizeId: string; bigSizeGenericArticle: string | null; bigSizeBaseMajCat: string;
+                fabricArticleNumber: null; fabricArticleDescription: null; bodyArticle: null; bodyArticleDescription: null;
             } | null = null;
             if (bigSize) {
                 const src = await prisma.extractionResultFlat.findUnique({
@@ -5180,6 +5181,12 @@ export class ApproverController {
                     bigSizeGenericArticle: (src.articleNumber || src.sapArticleId || '').trim() || null,
                     // Segment Master + mandatory grid use the base major category (no B- rows there).
                     bigSizeBaseMajCat: srcMajCat,
+                    // Linked Fabric / Body article numbers belong to the base article only;
+                    // the Big Size copy starts without them (2026-12-10).
+                    fabricArticleNumber: null,
+                    fabricArticleDescription: null,
+                    bodyArticle: null,
+                    bodyArticleDescription: null,
                 };
                 designNumber = designNumber?.trim() || src.designNumber || '';
             }
