@@ -263,6 +263,7 @@ const BOM_ONLY_SCHEMA_KEYS = new Set([
 const CARD_LABEL_OVERRIDES: Record<string, string> = {
   rough_v2: 'ACT-V2', // FAB card ROUGH-V2 row
   buying_type: 'BUYING_TYPE',
+  fab_vdr: 'M_FAB_TYPE', // display only (2026-12-14); field, DB column and exports stay fab_vdr / M_FAB_VDR
 };
 
 // BUYING_TYPE (FG OTH GRID-1 card, below M_IMP_ATBT): fixed options, always shown,
