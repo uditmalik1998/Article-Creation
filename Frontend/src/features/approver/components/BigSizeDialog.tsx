@@ -40,6 +40,8 @@ export function BigSizeDialog({
   onCreated,
   onDecline,
   submitMode = false,
+  fromCreated = false,
+  existingBigs = [],
   beforeCreate,
 }: {
   open: boolean;
@@ -52,6 +54,12 @@ export function BigSizeDialog({
   // get their variants, and the submit of all continues right after (no success screen).
   submitMode?: boolean;
   beforeCreate?: () => Promise<void>;
+  // Opened on the Created page (2026-12-15): the base is already in SAP. The copies keep
+  // colours / links / variants and wait on the New page to be submitted.
+  fromCreated?: boolean;
+  // Big Size articles this base already has (2026-12-15): their sizes are locked, and only
+  // the free slot(s) of the 2 can be used for the remaining sizes.
+  existingBigs?: ApproverItem[];
 }) {
   const [bigMc, setBigMc] = useState<BigMc | null>(null);
   const [loadingMc, setLoadingMc] = useState(false);
@@ -74,6 +82,18 @@ export function BigSizeDialog({
   const expectedBig = currentMc ? `B-${currentMc}` : '';
   const baseRate = Number(item?.rate);
   const baseMrp = Number(item?.mrp);
+
+  // Sizes already in a Big Size article of this base → that article (letter by creation order).
+  const taken = useMemo(() => {
+    const m = new Map<string, { letter: string; big: ApproverItem }>();
+    existingBigs.forEach((b, i) => {
+      (b.bigSizeSizes ?? '').split(',').map((x) => x.trim().toUpperCase()).filter(Boolean)
+        .forEach((sz) => m.set(sz, { letter: String.fromCharCode(65 + i), big: b }));
+    });
+    return m;
+  }, [existingBigs]);
+  const takenOf = (s: string) => taken.get(s.trim().toUpperCase());
+  const maxGroups = Math.max(0, MAX_GROUPS - existingBigs.length);
 
   // Big size major category is fixed: "B-" + this article's major category.
   useEffect(() => {
@@ -112,7 +132,10 @@ export function BigSizeDialog({
         setSizes(list);
         const c = Number.isFinite(baseRate) && baseRate > 0 ? String(baseRate) : '';
         const m = Number.isFinite(baseMrp) && baseMrp > 0 ? String(baseMrp) : '';
-        setRows(Object.fromEntries(list.map((s) => [s, { cost: c, mrp: m }])));
+        setRows(Object.fromEntries(list.map((s) => {
+          const t = takenOf(s);
+          return [s, t ? { cost: String(Number(t.big.rate ?? 0) || ''), mrp: String(Number(t.big.mrp ?? 0) || '') } : { cost: c, mrp: m }];
+        })));
       })
       .catch(() => !cancelled && setSizes([]))
       .finally(() => !cancelled && setLoadingSizes(false));
@@ -136,7 +159,7 @@ export function BigSizeDialog({
 
   // Per-size check + price groups (sizes with the same cost and MRP form one article).
   const { rowInfo, groups, problems, leftOut } = useMemo(() => {
-    const rowInfo: Record<string, { included: boolean; bad: string | null; badField: 'cost' | 'mrp' | null; markdown: number | null; letter: string | null }> = {};
+    const rowInfo: Record<string, { included: boolean; bad: string | null; badField: 'cost' | 'mrp' | null; markdown: number | null; letter: string | null; locked?: boolean }> = {};
     // A Big size can't be cheaper than the base article (2026-12-15).
     const minCost = Number.isFinite(baseRate) && baseRate > 0 ? baseRate : 0;
     const minMrp = Number.isFinite(baseMrp) && baseMrp > 0 ? baseMrp : 0;
@@ -146,6 +169,11 @@ export function BigSizeDialog({
     for (const s of sizes) {
       const r = rows[s] ?? { cost: '', mrp: '' };
       const c = num(r.cost); const m = num(r.mrp);
+      const t = takenOf(s);
+      if (t) {
+        rowInfo[s] = { included: false, bad: null, badField: null, markdown: c > 0 && m > 0 ? ((m - c) / m) * 100 : null, letter: t.letter, locked: true };
+        continue;
+      }
       if (r.cost.trim() === '') { rowInfo[s] = { included: false, bad: null, badField: null, markdown: null, letter: null }; leftOut.push(s); continue; }
       let bad: string | null = null;
       let badField: 'cost' | 'mrp' | null = null;
@@ -167,14 +195,16 @@ export function BigSizeDialog({
       byKey.get(key)!.sizes.push(s);
     }
     const groups = [...byKey.values()];
-    groups.forEach((g, i) => { g.letter = String.fromCharCode(65 + i); g.sizes.forEach((s) => { rowInfo[s].letter = g.letter; }); });
+    // New articles continue the letters after the existing ones (Big A made → this is Big B).
+    groups.forEach((g, i) => { g.letter = String.fromCharCode(65 + existingBigs.length + i); g.sizes.forEach((s) => { rowInfo[s].letter = g.letter; }); });
     return { rowInfo, groups, problems, leftOut };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sizes, rows, segRanges, baseSegment, baseRate, baseMrp]);
+  }, [sizes, rows, segRanges, baseSegment, baseRate, baseMrp, taken]);
 
-  const tooMany = groups.length > MAX_GROUPS;
+  const freeSizes = sizes.filter((s) => !takenOf(s));
+  const tooMany = groups.length > maxGroups;
   const blocked = !loadingMc && (mcLoadError || !bigMc || !bigMc.found || !bigMc.active);
-  const canSubmit = !!majCat && !loadingSizes && sizes.length > 0 && groups.length > 0 && !tooMany && problems.length === 0 && !saving;
+  const canSubmit = !!majCat && !loadingSizes && freeSizes.length > 0 && groups.length > 0 && !tooMany && problems.length === 0 && !saving;
 
   const setRow = (s: string, patch: Partial<Row>) => setRows((p) => ({ ...p, [s]: { ...(p[s] ?? { cost: '', mrp: '' }), ...patch } }));
   // Trash icon: leave the size out (no cost → not created). Undo icon: back at the base price.
@@ -186,7 +216,7 @@ export function BigSizeDialog({
     cost: Number.isFinite(baseRate) && baseRate > 0 ? String(baseRate) : '',
     mrp: Number.isFinite(baseMrp) && baseMrp > 0 ? String(baseMrp) : '',
   });
-  const toggle = (s: string) => setTicked((p) => { const n = new Set(p); if (n.has(s)) n.delete(s); else n.add(s); return n; });
+  const toggle = (s: string) => takenOf(s) ? undefined : setTicked((p) => { const n = new Set(p); if (n.has(s)) n.delete(s); else n.add(s); return n; });
   const applyBulk = () => {
     if (ticked.size === 0) return;
     setRows((p) => { const n = { ...p }; ticked.forEach((s) => { n[s] = { cost: bulkCost, mrp: bulkMrp }; }); return n; });
@@ -207,7 +237,7 @@ export function BigSizeDialog({
         const r = await fetch(`${APP_CONFIG.api.baseURL}/approver/items/${item.id}/duplicate`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ bigSize: true, majorCategory: majCat, rate: g.cost, mrp: g.mrp, sizes: g.sizes, ...(submitMode ? { keepLinks: true } : {}) }),
+          body: JSON.stringify({ bigSize: true, majorCategory: majCat, rate: g.cost, mrp: g.mrp, sizes: g.sizes, ...(submitMode || fromCreated ? { keepLinks: true } : {}) }),
         });
         const p = await r.json().catch(() => null);
         if (!r.ok || !p?.id) throw new Error(`Big ${g.letter} (${g.sizes.join(', ')}): ${p?.error || 'could not be created'}`);
@@ -247,6 +277,7 @@ export function BigSizeDialog({
             <p className="mt-[3px] text-[13px] leading-snug text-slate-600">
               Set cost and MRP per size. Sizes with the same price are joined into one Big Size article (at most {MAX_GROUPS}).
               {submitMode ? ' They are submitted together with this article.' : ''}
+              {fromCreated ? ' They copy this article\'s colours and links, and wait on the New page to be submitted.' : ''}
             </p>
           </div>
           <button type="button" aria-label="Close" onClick={onClose} disabled={saving}
@@ -262,12 +293,12 @@ export function BigSizeDialog({
               <div className="text-[15px] font-bold text-slate-900">{doneIds.length} Big Size article{doneIds.length > 1 ? 's' : ''} created</div>
               <div className="text-[13px] text-slate-600">
                 {groups.map((g) => `Big ${g.letter}: ${g.sizes.join(', ')} at ${fmtRs(g.cost)} / ${fmtRs(g.mrp)}`).join(' · ')}
-                <br />Now in New Articles as PENDING. Colours added on each use only its sizes.
+                <br />{fromCreated ? 'Now in New Articles as PENDING with this article\'s colours — open it and Save & Submit.' : 'Now in New Articles as PENDING. Colours added on each use only its sizes.'}
               </div>
             </div>
             <div className="flex justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-[22px] py-3.5">
               <button type="button" onClick={onClose} className="h-[38px] rounded-lg border border-slate-300 bg-white px-4 text-[13px] font-semibold text-slate-700 hover:bg-slate-100">Stay here</button>
-              <button type="button" onClick={() => onCreated(doneIds)} className="h-[38px] rounded-lg bg-slate-800 px-[18px] text-[13px] font-semibold text-white hover:bg-slate-900">Open Big A</button>
+              <button type="button" onClick={() => onCreated(doneIds)} className="h-[38px] rounded-lg bg-slate-800 px-[18px] text-[13px] font-semibold text-white hover:bg-slate-900">Open Big {groups[0]?.letter ?? 'A'}</button>
             </div>
           </>
         ) : (
@@ -321,6 +352,23 @@ export function BigSizeDialog({
                     {sizes.map((s) => {
                       const r = rows[s] ?? { cost: '', mrp: '' };
                       const info = rowInfo[s];
+                      if (info?.locked) {
+                        const t = takenOf(s)!;
+                        return (
+                          <div key={s} className={cn(gridCols, 'border-t border-slate-200 bg-slate-50 px-3 py-1.5')}
+                            title={`Already in Big ${t.letter} (${t.big.approvalStatus || 'PENDING'})`}>
+                            <input type="checkbox" aria-label={`Size ${s} is already in Big ${t.letter}`} disabled checked={false} readOnly className="h-4 w-4 cursor-not-allowed opacity-40" />
+                            <span className="text-[14px] font-bold text-slate-400">{s}</span>
+                            <input aria-label={`Cost for ${s}`} value={r.cost} disabled readOnly className={inputCls} />
+                            <input aria-label={`MRP for ${s}`} value={r.mrp} disabled readOnly className={inputCls} />
+                            <span className="text-[12.5px] text-slate-400">{info.markdown != null ? `${info.markdown.toFixed(1)}%` : '—'}</span>
+                            <span className="flex items-center gap-1 justify-self-start rounded-full bg-slate-200 px-2 py-0.5 text-[11.5px] font-bold text-slate-600">
+                              <Check className="h-3 w-3" /> Big {t.letter}
+                            </span>
+                            <span className="flex h-7 w-7 items-center justify-center text-slate-400" aria-hidden><Lock className="h-3.5 w-3.5" /></span>
+                          </div>
+                        );
+                      }
                       return (
                         <div key={s} className={cn(gridCols, 'border-t border-slate-200 px-3 py-1.5', ticked.has(s) ? 'bg-slate-100' : !info?.included && 'bg-slate-50/70')}>
                           <input type="checkbox" aria-label={`Tick size ${s}`} checked={ticked.has(s)} onChange={() => toggle(s)} className="h-4 w-4 accent-slate-800" />
@@ -354,6 +402,7 @@ export function BigSizeDialog({
                     <div className="text-[12px] text-red-600">{problems.join(' · ')}.</div>
                   ) : (
                     <div className="text-[12px] text-slate-500">
+                      {existingBigs.length > 0 && <>Greyed sizes are already in a Big Size article and can&apos;t be changed here. {maxGroups > 0 ? `${maxGroups} Big Size article slot left for the other sizes. ` : ''}</>}
                       Use the bin (or clear the cost) to leave a size out. Tick sizes to give them one price. Cost and MRP can&apos;t be below the base ({Number.isFinite(baseRate) && baseRate > 0 ? fmtRs(baseRate) : '—'} / {Number.isFinite(baseMrp) && baseMrp > 0 ? fmtRs(baseMrp) : '—'}); MRP must give a 15%–50% markdown.
                     </div>
                   )}
@@ -365,6 +414,12 @@ export function BigSizeDialog({
                         <div className="rounded-[10px] border border-slate-200 bg-slate-50 px-3 py-2 text-[12.5px] leading-snug text-slate-600">
                           <b className="block text-[13px] text-slate-900">Base · {currentMc}</b>Normal sizes
                         </div>
+                        {existingBigs.map((b, i) => (
+                          <div key={b.id} className="rounded-[10px] border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-[12.5px] leading-snug text-slate-500">
+                            <b className="block text-[13px] text-slate-600">Big {String.fromCharCode(65 + i)} · {(b.bigSizeSizes ?? '').split(',').join(', ')}</b>
+                            Already made{b.rate != null && b.mrp != null ? ` · ${fmtRs(Number(b.rate))} / ${fmtRs(Number(b.mrp))}` : ''}
+                          </div>
+                        ))}
                         {groups.map((g) => (
                           <div key={g.key} className={cn('rounded-[10px] border-[1.5px] px-3 py-2 text-[12.5px] leading-snug text-slate-600', g.letter === 'A' ? 'border-slate-800' : g.letter === 'B' ? 'border-slate-500' : 'border-amber-500')}>
                             <b className="block text-[13px] text-slate-900">Big {g.letter} · {g.sizes.join(', ')}</b>
@@ -377,10 +432,13 @@ export function BigSizeDialog({
                   )}
                   {tooMany && (
                     <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700">
-                      {n} different prices — at most {MAX_GROUPS} Big Size articles. Give more sizes the same cost and MRP, or clear a size&apos;s cost to leave it out.
+                      {n} different prices — {existingBigs.length ? `only ${maxGroups} more Big Size article${maxGroups === 1 ? '' : 's'} (at most ${MAX_GROUPS} per article)` : `at most ${MAX_GROUPS} Big Size articles`}. Give more sizes the same cost and MRP, or clear a size&apos;s cost to leave it out.
                     </div>
                   )}
-                  {n === 0 && problems.length === 0 && (
+                  {freeSizes.length === 0 && (
+                    <div className="text-[12.5px] text-amber-700">Every Big size is already in a Big Size article — nothing left to create.</div>
+                  )}
+                  {freeSizes.length > 0 && n === 0 && problems.length === 0 && (
                     <div className="text-[12.5px] text-amber-700">Every size is left out — enter a cost for at least one size{submitMode ? ', or submit without Big Size' : ''}.</div>
                   )}
                 </>

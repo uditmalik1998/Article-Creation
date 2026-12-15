@@ -5,6 +5,21 @@
 
 ---
 
+## 2026-12-15 — Second Big Size slot: add the remaining sizes later
+
+- The **Big Size** header button (New page and Created page) now stays visible while the base has fewer than 2 Big Size articles and every existing one has its own size list (`bigSlotFree`). It hides once both slots are used, or when an old copy has no size list (that copy covers every size).
+- In the popup (`existingBigs` prop), sizes that are already in a Big Size article are shown greyed and locked: checkbox disabled, that article's cost / MRP read-only, a "✓ Big A" badge and a lock icon. They can't be ticked or changed. Only the free sizes can be priced, and only the free slots can be used (`maxGroups = 2 − existing`). The new article continues the letters (Big A exists → Big B). The "Will create" section shows the existing article as a dashed "Already made" card.
+- Example: Big A = 3XL already created → the button is still there → 4XL and 5XL at one price → Big B.
+- No backend change: duplicate already allows a second copy with sizes that don't overlap.
+
+## 2026-12-15 — Big Size button on the FG Created page
+
+- When Big Size was declined on Save & Submit, it can be added later: the Created page (`/approver/created/:id`) shows a **Big Size** header button for an APPROVED MENS/LADIES article that is not B- and has no copy yet. The button appears only after the pair lookup.
+- Same popup (price groups, max 2). With `fromCreated`, the dialog sends `keepLinks: true`, so each copy gets the base colours, Body / Fabric links and variants (its own sizes). The copies are PENDING on the New page ("Open Big A" goes there), and the user submits them from there.
+- `duplicateItem` now accepts an APPROVED source (`fromCreated`, which always keeps links); REJECTED is still refused.
+- Approve: selecting one Big copy now also brings the base's other PENDING copy (needed when the base is already approved).
+- Pair strip note on a created base: "Base is created · Big Size is submitted from New Articles".
+
 ## 2026-12-15 — Big Size price groups (Option B, max 2 Big Size articles)
 
 - Design canvas: https://claude.ai/artifact/XU7opceVk6yTmtDzFNzkFh — user picked **Option B** (size table, auto-grouped by price), max **2** groups.

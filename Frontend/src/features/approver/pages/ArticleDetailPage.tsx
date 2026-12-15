@@ -511,12 +511,15 @@ export default function ArticleDetailPage({
       const pair = p?.base && bigs.length ? { base: p.base as ApproverItem, bigs } : null;
       setBigPair(pair);
       bigPairCheckedRef.current = articleId;
+      setBigPairLoadedId(articleId);
       return pair;
     } catch { setBigPair(null); return null; }
   }, []);
   // Article whose pair lookup has finished — Save & Submit then opens the Big Size popup
   // straight away instead of waiting for another lookup (2026-12-14).
   const bigPairCheckedRef = useRef<string | null>(null);
+  // Same, as state: the Created page shows its Big Size button only after the lookup (no flicker).
+  const [bigPairLoadedId, setBigPairLoadedId] = useState<string | null>(null);
   // Save & Submit on a MENS / LADIES article without a Big Size copy opens the Big Size
   // popup first (mandatory, 2026-12-14); once the copy exists, the normal submit continues.
   const [bigSizeSubmitMode, setBigSizeSubmitMode] = useState(false);
@@ -573,6 +576,9 @@ export default function ArticleDetailPage({
     });
   };
   const showBigPair = !!bigPair?.base && (bigPair?.bigs.length ?? 0) > 0;
+  // Big Size button stays while a slot of the 2 is free and every copy has its own sizes
+  // (a copy without a size list covers every size) — 2026-12-15.
+  const bigSlotFree = !bigPair || (bigPair.bigs.length < 2 && bigPair.bigs.every(b => !!(b.bigSizeSizes ?? '').trim()));
   // "Big A" / "Big B" by creation order.
   const bigLetter = (id?: string | null) => {
     const i = bigPair?.bigs.findIndex(b => b.id === id) ?? -1;
@@ -1462,10 +1468,19 @@ export default function ArticleDetailPage({
                   <RotateCcw /> Revert
                 </Button>
               )}
-              {baseRoute === '/approver' && pathType === 'new' && currentItem?.approvalStatus === 'PENDING' && isBigSizeDivision(currentItem.division) && !isBigSizeMajorCategory(currentItem.majorCategory) && !bigPair?.bigs.length && (
+              {baseRoute === '/approver' && pathType === 'new' && currentItem?.approvalStatus === 'PENDING' && isBigSizeDivision(currentItem.division) && !isBigSizeMajorCategory(currentItem.majorCategory) && bigSlotFree && (bigPair?.base.id ?? currentItem.id) === currentItem.id && (
                 <Button size="sm" variant="outline"
                   onClick={() => setBigSizeOpen(true)}
                   title="Make a Big Size copy of this article under another major category"
+                  className="h-8 border-slate-400/60 bg-slate-700/60 px-3 text-[12.5px] font-semibold text-white hover:bg-slate-600 hover:text-white">
+                  <Copy /> Big Size
+                </Button>
+              )}
+              {/* Created page (2026-12-15): Big Size declined on submit can still be added later. */}
+              {baseRoute === '/approver' && pathType === 'created' && currentItem?.approvalStatus === 'APPROVED' && isBigSizeDivision(currentItem.division) && !isBigSizeMajorCategory(currentItem.majorCategory) && bigPairLoadedId === currentItem.id && bigSlotFree && (bigPair?.base.id ?? currentItem.id) === currentItem.id && (
+                <Button size="sm" variant="outline"
+                  onClick={() => setBigSizeOpen(true)}
+                  title="Make Big Size article(s) of this created article — they open on the New page to submit"
                   className="h-8 border-slate-400/60 bg-slate-700/60 px-3 text-[12.5px] font-semibold text-white hover:bg-slate-600 hover:text-white">
                   <Copy /> Big Size
                 </Button>
@@ -1565,7 +1580,7 @@ export default function ArticleDetailPage({
                 );
               })}
               {bigPairSwitching && <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-300" />}
-              <span className="ml-auto text-[11.5px] text-slate-300">Save &amp; Submit sends {bigPair!.bigs.length > 1 ? 'all three' : 'both'} together</span>
+              <span className="ml-auto text-[11.5px] text-slate-300">{bigPair!.base.approvalStatus === 'PENDING' ? `Save & Submit sends ${bigPair!.bigs.length > 1 ? 'all three' : 'both'} together` : 'Base is created · Big Size is submitted from New Articles'}</span>
               {canDeleteBig && (
                 <Button size="sm" variant="ghost" onClick={() => setBigDeleteOpen(true)}
                   title={`Delete the Big Size article ${deleteTarget?.majorCategory ?? ''}`}
@@ -2286,6 +2301,8 @@ export default function ArticleDetailPage({
         open={bigSizeOpen}
         item={currentItem ?? null}
         submitMode={bigSizeSubmitMode}
+        fromCreated={pathType === 'created'}
+        existingBigs={bigPair && bigPair.base.id === currentItem?.id ? bigPair.bigs : []}
         beforeCreate={bigSizeSubmitMode ? saveUnsavedCardsFirst : undefined}
         onClose={() => { setBigSizeOpen(false); setBigSizeSubmitMode(false); if (currentItem?.id) void loadBigPair(currentItem.id); }}
         onCreated={async (newIds) => {
