@@ -3588,6 +3588,16 @@ export class ApproverController {
                     if (r.approvalStatus === 'PENDING') extra.add(r.id);     // Big copy of a selected base
                     if (r.bigSizeId) extra.add(r.bigSizeId);                 // base of a selected Big copy
                 }
+                // The other Big copy of the same base (base may already be APPROVED — copies made
+                // later from the Created page, 2026-12-15).
+                const bases = [...new Set(pairRows.filter((r) => r.bigSizeId && ids.includes(r.id)).map((r) => r.bigSizeId as string))];
+                if (bases.length) {
+                    const siblings = await prisma.extractionResultFlat.findMany({
+                        where: { bigSizeId: { in: bases } },
+                        select: { id: true },
+                    });
+                    for (const r of siblings) extra.add(r.id);
+                }
                 if (extra.size) {
                     const pending = await prisma.extractionResultFlat.findMany({
                         where: { id: { in: [...extra] }, approvalStatus: 'PENDING' },
@@ -5191,8 +5201,11 @@ export class ApproverController {
                 if (div !== 'MENS' && div !== 'LADIES') {
                     return res.status(400).json({ error: 'Big Size copy is only for Mens and Ladies articles.' });
                 }
-                if (src.approvalStatus !== 'PENDING') {
-                    return res.status(400).json({ error: 'Big Size copy can only be made from a New (pending) article.' });
+                // From the New page (PENDING) or, when Big Size was declined there, later from the
+                // Created page (APPROVED, 2026-12-15). Rejected articles never.
+                const fromCreated = src.approvalStatus === 'APPROVED';
+                if (src.approvalStatus !== 'PENDING' && !fromCreated) {
+                    return res.status(400).json({ error: 'Big Size copy can only be made from a New or Created article.' });
                 }
                 // Big size major category is fixed: "B-" + the article's own major category (2026-12-10).
                 const srcMajCat = (src.majorCategory ?? '').trim();
@@ -5242,7 +5255,7 @@ export class ApproverController {
                     return res.status(400).json({ error: `Big size major category ${majCat} is inactive. Activate it in the Major Category master first.` });
                 }
                 const newMajCat = (mc.majCat ?? majCat).trim();
-                if (keepLinks || reqSizes.length) {
+                if (keepLinks || fromCreated || reqSizes.length) {
                     // The copy's variants use the Big size major category's sizes — none, no copy.
                     const bigSizes = await getSizesForMajCat(newMajCat);
                     if (bigSizes.length === 0) {
@@ -5254,7 +5267,9 @@ export class ApproverController {
                         return res.status(400).json({ error: `Size ${unknown.join(', ')} is not an active size of ${newMajCat}.` });
                     }
                 }
-                if (keepLinks) {
+                // A Created base is done: its copy always keeps colours, links and variants.
+                const keep = !!keepLinks || fromCreated;
+                if (keep) {
                     // Base colours: the BOM colour plus every colour added on the base (with its photo).
                     const baseVariants = await prisma.fgVariantArticleData.findMany({
                         where: { genericArticleId: src.id },
@@ -5287,7 +5302,7 @@ export class ApproverController {
                     segment: segRows[0]?.segment_type ?? (src.segment?.trim() || null),
                     // Header button: base colour starts empty — colours are added again on the copy.
                     // Save & Submit flow: keeps the base colour (variants are made below).
-                    colour: keepLinks ? (src.colour?.trim() || null) : null,
+                    colour: keep ? (src.colour?.trim() || null) : null,
                     // Tag the copy with its base (Normal) article.
                     bigSizeId: src.id,
                     bigSizeGenericArticle: (src.articleNumber || src.sapArticleId || '').trim() || null,
@@ -5297,10 +5312,10 @@ export class ApproverController {
                     bigSizeSizes: reqSizes.length ? reqSizes.join(',') : null,
                     // Header button: linked Fabric / Body article numbers stay on the base only (2026-12-10).
                     // Save & Submit flow: the copy keeps them so both can be submitted at once (2026-12-14).
-                    fabricArticleNumber: keepLinks ? (src.fabricArticleNumber ?? null) : null,
-                    fabricArticleDescription: keepLinks ? (src.fabricArticleDescription ?? null) : null,
-                    bodyArticle: keepLinks ? (src.bodyArticle ?? null) : null,
-                    bodyArticleDescription: keepLinks ? (src.bodyArticleDescription ?? null) : null,
+                    fabricArticleNumber: keep ? (src.fabricArticleNumber ?? null) : null,
+                    fabricArticleDescription: keep ? (src.fabricArticleDescription ?? null) : null,
+                    bodyArticle: keep ? (src.bodyArticle ?? null) : null,
+                    bodyArticleDescription: keep ? (src.bodyArticleDescription ?? null) : null,
                 };
                 designNumber = designNumber?.trim() || src.designNumber || '';
             }
