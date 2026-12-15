@@ -18,6 +18,7 @@ export interface ApproverItem {
   bigSizeId?: string | null;
   bigSizeGenericArticle?: string | null;
   bigSizeBaseMajCat?: string | null;
+  bigSizeSizes?: string | null; // Big copy: comma-separated sizes of its price group
   id: string;
   imageUrl: string | null;
   /** FG Created tab: the image a replace swapped out (<article>_OLD.jpg). */

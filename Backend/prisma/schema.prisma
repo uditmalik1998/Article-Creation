@@ -605,6 +605,7 @@ model ExtractionResultFlat {
   bigSizeId             String? @map("big_size_id")
   bigSizeGenericArticle String? @map("big_size_generic_article") @db.VarChar(100)
   bigSizeBaseMajCat     String? @map("big_size_base_maj_cat") @db.VarChar(100) // segment + mandatory grid use this
+  bigSizeSizes          String? @map("big_size_sizes") // Big copy: comma-separated sizes of its price group
 
   // Set part only: SAP old article (MARA-BISMT) = the set parent's article number,
   // written by Z_ART_PATCH_RFC_V69 after the part is created (setLinkService).

@@ -571,13 +571,13 @@ const VariantSubTable: React.FC<VariantSubTableProps> = ({
     const majCat = genericRecord.majorCategory;
     if (!majCat) return;
     const token = localStorage.getItem('authToken');
-    fetch(`${APP_CONFIG.api.baseURL}/approver/sizes-for-majcat/${encodeURIComponent(majCat)}`, {
+    fetch(`${APP_CONFIG.api.baseURL}/approver/sizes-for-majcat/${encodeURIComponent(majCat)}${genericRecord.id ? `?articleId=${encodeURIComponent(String(genericRecord.id))}` : ''}`, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then((r) => r.json())
       .then((d) => setMajCatSizeCount(d.count ?? null))
       .catch(() => setMajCatSizeCount(null));
-  }, [genericRecord.majorCategory]);
+  }, [genericRecord.majorCategory, genericRecord.id]);
 
   const existingColors = Array.from(
     new Set(variants.map((v) => v.variantColor).filter((c): c is string => Boolean(c))),

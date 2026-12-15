@@ -15,3 +15,7 @@ ALTER TABLE public.extraction_results_flat ADD COLUMN IF NOT EXISTS big_size_bas
 UPDATE public.extraction_results_flat c SET big_size_base_maj_cat = b.major_category
 FROM public.extraction_results_flat b
 WHERE c.big_size_id = b.id AND c.big_size_base_maj_cat IS NULL;
+
+-- 2026-12-15: price groups — each Big Size copy keeps only its group's sizes (max 2 copies per base).
+ALTER TABLE public.extraction_results_flat ADD COLUMN IF NOT EXISTS big_size_sizes TEXT;
+ANALYZE public.extraction_results_flat (big_size_sizes);

@@ -20,7 +20,7 @@ import { storageService, type WatermarkLabel } from '../services/storageService'
 import { ARTICLE_DESCRIPTION_SOURCE_FIELDS, buildArticleDescription } from '../utils/articleDescriptionBuilder';
 import { getExcludedDescriptionFields } from '../utils/categoryFieldVisibility';
 import { prismaClient as prisma } from '../utils/prisma';
-import { syncGenericToVariants, addColorVariants, getSizesForMajCat, rebuildVariantsForMajCat } from '../services/variantCreationService';
+import { syncGenericToVariants, addColorVariants, getSizesForMajCat, rebuildVariantsForMajCat, parseBigSizeSizes } from '../services/variantCreationService';
 import { hasVendorCode, isValidVendorCode, normalizeVendorCode } from '../utils/vendorCode';
 import { getSetMcIndex, setProblems, SET_PARTS_USE_SET_MC, normalMcForCategory } from '../services/setMcMasterService';
 import { linkComboGroupForRow, recomputeComboParent, syncSetsFromRaw, COMBO_PARENT_DERIVED_FIELDS, groupSetParts } from '../services/comboLinkService';
@@ -999,7 +999,7 @@ export class ApproverController {
                     embPlacement: true,
                     htrfType: true,
                     htrfStyle: true,
-                    ageGroup: true, bigSizeBaseMajCat: true, mNoOfSize: true, mNoOfClr: true,
+                    ageGroup: true, bigSizeBaseMajCat: true, bigSizeSizes: true, mNoOfSize: true, mNoOfClr: true,
                     articleFashionType: true,
                     articleDimension: true,
                     mcCode: true,
@@ -1434,7 +1434,7 @@ export class ApproverController {
                     // VA PRCS extras
                     embPlacement: true,
                     // BUSINESS extras
-                    ageGroup: true, bigSizeBaseMajCat: true, mNoOfSize: true, mNoOfClr: true,
+                    ageGroup: true, bigSizeBaseMajCat: true, bigSizeSizes: true, mNoOfSize: true, mNoOfClr: true,
                     articleFashionType: true,
                     mvgrBrandVendor: true,
                     // Approver identity — used by the Created Articles export
@@ -1557,7 +1557,7 @@ export class ApproverController {
                 // VA PRCS extras
                 embPlacement: true,
                 // BUSINESS extras
-                ageGroup: true, bigSizeBaseMajCat: true, mNoOfSize: true, mNoOfClr: true,
+                ageGroup: true, bigSizeBaseMajCat: true, bigSizeSizes: true, mNoOfSize: true, mNoOfClr: true,
                 articleFashionType: true,
                 mvgrBrandVendor: true,
                 // Approver identity
@@ -2538,7 +2538,7 @@ export class ApproverController {
                     printType: true, printStyle: true, printPlacement: true,
                     patches: true, patchesType: true, embroidery: true, embroideryType: true,
                     embPlacement: true, htrfType: true, htrfStyle: true,
-                    ageGroup: true, bigSizeBaseMajCat: true, mNoOfSize: true, mNoOfClr: true, articleFashionType: true, articleDimension: true,
+                    ageGroup: true, bigSizeBaseMajCat: true, bigSizeSizes: true, mNoOfSize: true, mNoOfClr: true, articleFashionType: true, articleDimension: true,
                     mcCode: true, impAtrbt2: true, buyingType: true, segment: true, season: true,
                     hsnTaxCode: true, articleDescription: true, fashionGrid: true,
                     year: true,
@@ -2840,7 +2840,7 @@ export class ApproverController {
                     embroideryType: true,
                     embPlacement: true,
                     wash: true,
-                    ageGroup: true, bigSizeBaseMajCat: true, mNoOfSize: true, mNoOfClr: true,
+                    ageGroup: true, bigSizeBaseMajCat: true, bigSizeSizes: true, mNoOfSize: true, mNoOfClr: true,
                     impAtrbt2: true, buyingType: true,
                     // Other fields used for logic/display
                     macroMvgr: true,
@@ -3387,13 +3387,18 @@ export class ApproverController {
         const row = await prisma.extractionResultFlat.findUnique({ where: { id } });
         if (!row) return res.status(404).json({ error: 'Article not found' });
         const base = row.bigSizeId ? await prisma.extractionResultFlat.findUnique({ where: { id: row.bigSizeId } }) : row;
-        let big = row.bigSizeId ? row : await prisma.extractionResultFlat.findFirst({ where: { bigSizeId: id } }); // one copy per base; no ORDER BY so the big_size_id index is used
-        // Once the base is created in SAP, record its generic article number on the Big copy.
+        // Up to 2 copies per base (price groups, 2026-12-15). Sorted here, not in SQL, so the
+        // big_size_id index is still used.
+        let bigs = base ? await prisma.extractionResultFlat.findMany({ where: { bigSizeId: base.id } }) : (row.bigSizeId ? [row] : []);
+        bigs.sort((a, b) => +new Date(a.createdAt as any) - +new Date(b.createdAt as any));
+        // Once the base is created in SAP, record its generic article number on the Big copies.
         const baseGeneric = (base?.articleNumber || base?.sapArticleId || '').trim();
-        if (big && baseGeneric && big.bigSizeGenericArticle !== baseGeneric) {
-            big = await prisma.extractionResultFlat.update({ where: { id: big.id }, data: { bigSizeGenericArticle: baseGeneric } });
+        if (baseGeneric) {
+            bigs = await Promise.all(bigs.map((b) => b.bigSizeGenericArticle === baseGeneric ? b
+                : prisma.extractionResultFlat.update({ where: { id: b.id }, data: { bigSizeGenericArticle: baseGeneric } })));
         }
-        return res.json({ base: base ?? null, big: big ?? null });
+        // `big` (the first copy) is kept for older callers.
+        return res.json({ base: base ?? null, bigs, big: bigs[0] ?? null });
     };
 
     // DELETE /big-size/:id — remove a PENDING Big Size copy (and the colours added on it),
@@ -4244,7 +4249,7 @@ export class ApproverController {
                     fatherBelt: true, childBelt: true, printType: true, printStyle: true,
                     printPlacement: true, patches: true, patchesType: true, embroidery: true,
                     embroideryType: true, embPlacement: true, htrfType: true, htrfStyle: true,
-                    wash: true, fit: true, pattern: true, segment: true, ageGroup: true, bigSizeBaseMajCat: true, mNoOfSize: true, mNoOfClr: true,
+                    wash: true, fit: true, pattern: true, segment: true, ageGroup: true, bigSizeBaseMajCat: true, bigSizeSizes: true, mNoOfSize: true, mNoOfClr: true,
                     articleFashionType: true, mvgrBrandVendor: true, fCount: true,
                     fConstruction: true, fOunce: true, fWidth: true, fabDiv: true, fabVdr: true, impAtrbt2: true, buyingType: true,
                     autoBgt: true, roughV2: true, vendorFabricRate: true, finalCost: true,
@@ -5159,12 +5164,17 @@ export class ApproverController {
                 // so it keeps the base colour(s) and Body / Fabric Article links, and gets the
                 // base's colours as variants with the Big size major category's sizes.
                 keepLinks?: boolean;
+                // Price groups (2026-12-15): this copy covers only these Big sizes (max 2 copies per base).
+                sizes?: string[];
             };
+            const reqSizes = Array.isArray(req.body?.sizes)
+                ? [...new Set((req.body.sizes as unknown[]).map((s) => String(s ?? '').trim()).filter(Boolean))]
+                : [];
             let designNumber = designNumberRaw;
             let bigOverrides: {
                 majorCategory: string; subDivision: string | null; mcCode: string | null;
                 rate: Prisma.Decimal; mrp: Prisma.Decimal; segment: string | null; colour: string | null;
-                bigSizeId: string; bigSizeGenericArticle: string | null; bigSizeBaseMajCat: string;
+                bigSizeId: string; bigSizeGenericArticle: string | null; bigSizeBaseMajCat: string; bigSizeSizes: string | null;
                 fabricArticleNumber: string | null; fabricArticleDescription: string | null; bodyArticle: string | null; bodyArticleDescription: string | null;
             } | null = null;
             let bigColours: { colour: string; imageUrl: string | null }[] = [];
@@ -5173,7 +5183,7 @@ export class ApproverController {
                     where: { id: req.params.id },
                     select: {
                         id: true, division: true, approvalStatus: true, designNumber: true, majorCategory: true, segment: true, articleNumber: true, sapArticleId: true,
-                        colour: true, fabricArticleNumber: true, fabricArticleDescription: true, bodyArticle: true, bodyArticleDescription: true,
+                        rate: true, mrp: true, colour: true, fabricArticleNumber: true, fabricArticleDescription: true, bodyArticle: true, bodyArticleDescription: true,
                     },
                 });
                 if (!src) return res.status(404).json({ error: 'Article not found' });
@@ -5190,13 +5200,21 @@ export class ApproverController {
                 if (/^B-/i.test(srcMajCat)) {
                     return res.status(400).json({ error: 'This article is already a Big size article.' });
                 }
-                // One Big Size copy per base article (linked by big_size_id, 2026-12-10).
-                const existingBig = await prisma.extractionResultFlat.findFirst({
+                // Up to 2 Big Size copies per base (one per price group), each with its own sizes
+                // (2026-12-15). A copy without sizes covers every size, so nothing can join it.
+                const existingBigs = await prisma.extractionResultFlat.findMany({
                     where: { bigSizeId: src.id },
-                    select: { id: true, majorCategory: true },
+                    select: { id: true, majorCategory: true, bigSizeSizes: true },
                 });
-                if (existingBig) {
-                    return res.status(409).json({ error: `This article already has a Big Size article (${existingBig.majorCategory ?? 'B-'}).`, existingId: existingBig.id });
+                const fullCopy = existingBigs.find((b) => !parseBigSizeSizes(b.bigSizeSizes));
+                if (existingBigs.length >= 2 || fullCopy || (existingBigs.length > 0 && reqSizes.length === 0)) {
+                    const e = fullCopy ?? existingBigs[0];
+                    return res.status(409).json({ error: `This article already has its Big Size article${existingBigs.length > 1 ? 's' : ''} (${e?.majorCategory ?? 'B-'}).`, existingId: e?.id });
+                }
+                const takenSizes = new Set(existingBigs.flatMap((b) => [...(parseBigSizeSizes(b.bigSizeSizes) ?? [])]));
+                const clash = reqSizes.filter((s) => takenSizes.has(s.toUpperCase()));
+                if (clash.length) {
+                    return res.status(400).json({ error: `Size ${clash.join(', ')} is already in the other Big Size article.` });
                 }
                 const majCat = `B-${srcMajCat}`;
                 if (bigMajCatRaw && String(bigMajCatRaw).trim().toUpperCase() !== majCat.toUpperCase()) {
@@ -5207,6 +5225,10 @@ export class ApproverController {
                 // Same FG MRP rule as OTH GRID-1: markdown (MRP − cost) ÷ MRP must be 15%–50%.
                 const mrpNum = Number(bigMrpRaw);
                 if (!Number.isFinite(mrpNum) || mrpNum <= 0) return res.status(400).json({ error: 'MRP is required and must be more than 0.' });
+                // A Big size can't be cheaper than its base article (2026-12-15).
+                const baseRate = Number(src.rate ?? 0); const baseMrp = Number(src.mrp ?? 0);
+                if (baseRate > 0 && rateNum < baseRate - 1e-9) return res.status(400).json({ error: `Cost can't be below the base article's cost ₹${baseRate}.` });
+                if (baseMrp > 0 && mrpNum < baseMrp - 1e-9) return res.status(400).json({ error: `MRP can't be below the base article's MRP ₹${baseMrp}.` });
                 const markdown = ((mrpNum - rateNum) / mrpNum) * 100;
                 if (markdown < 15 - 1e-9 || markdown > 50 + 1e-9) {
                     return res.status(400).json({ error: `MRP must give a 15%–50% markdown on the cost (now ${markdown.toFixed(1)}%).` });
@@ -5220,12 +5242,19 @@ export class ApproverController {
                     return res.status(400).json({ error: `Big size major category ${majCat} is inactive. Activate it in the Major Category master first.` });
                 }
                 const newMajCat = (mc.majCat ?? majCat).trim();
-                if (keepLinks) {
+                if (keepLinks || reqSizes.length) {
                     // The copy's variants use the Big size major category's sizes — none, no copy.
                     const bigSizes = await getSizesForMajCat(newMajCat);
                     if (bigSizes.length === 0) {
                         return res.status(400).json({ error: `No sizes are set for ${newMajCat} in the Size Master. Add them first, then Save & Submit.` });
                     }
+                    const active = new Set(bigSizes.map((s) => s.trim().toUpperCase()));
+                    const unknown = reqSizes.filter((s) => !active.has(s.toUpperCase()));
+                    if (unknown.length) {
+                        return res.status(400).json({ error: `Size ${unknown.join(', ')} is not an active size of ${newMajCat}.` });
+                    }
+                }
+                if (keepLinks) {
                     // Base colours: the BOM colour plus every colour added on the base (with its photo).
                     const baseVariants = await prisma.fgVariantArticleData.findMany({
                         where: { genericArticleId: src.id },
@@ -5264,6 +5293,8 @@ export class ApproverController {
                     bigSizeGenericArticle: (src.articleNumber || src.sapArticleId || '').trim() || null,
                     // Segment Master + mandatory grid use the base major category (no B- rows there).
                     bigSizeBaseMajCat: srcMajCat,
+                    // Price group sizes (null = all sizes of the B- major category).
+                    bigSizeSizes: reqSizes.length ? reqSizes.join(',') : null,
                     // Header button: linked Fabric / Body article numbers stay on the base only (2026-12-10).
                     // Save & Submit flow: the copy keeps them so both can be submitted at once (2026-12-14).
                     fabricArticleNumber: keepLinks ? (src.fabricArticleNumber ?? null) : null,
@@ -5363,6 +5394,7 @@ export class ApproverController {
                     bigSizeId: null,
                     bigSizeGenericArticle: null,
                     bigSizeBaseMajCat: null,
+                    bigSizeSizes: null,
                     ...(bigOverrides ?? {}),
                     // Created-page source (already in SAP): the copy is a brand-new article,
                     // so drop everything tied to the original's SAP life — only attributes carry over.
@@ -5548,7 +5580,14 @@ export class ApproverController {
 
     static async getSizesForMajCat(req: Request, res: Response) {
         const { majCat } = req.params;
-        const sizes = await getSizesForMajCat(majCat || '');
+        let sizes = await getSizesForMajCat(majCat || '');
+        // ?articleId= of a Big Size copy → only its price group's sizes (2026-12-15).
+        const articleId = typeof req.query.articleId === 'string' ? req.query.articleId : '';
+        if (articleId) {
+            const a = await prisma.extractionResultFlat.findUnique({ where: { id: articleId }, select: { bigSizeSizes: true } });
+            const only = parseBigSizeSizes(a?.bigSizeSizes);
+            if (only) sizes = sizes.filter((s) => only.has(s.trim().toUpperCase()));
+        }
         return res.json({ majCat, sizes, count: sizes.length });
     }
 
