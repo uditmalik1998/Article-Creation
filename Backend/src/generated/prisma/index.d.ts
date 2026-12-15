@@ -16791,6 +16791,7 @@ export namespace Prisma {
     bigSizeId: string | null
     bigSizeGenericArticle: string | null
     bigSizeBaseMajCat: string | null
+    bigSizeSizes: string | null
     setLinkStatus: string | null
     setLinkMessage: string | null
     setLinkAttempts: number | null
@@ -17170,6 +17171,7 @@ export namespace Prisma {
     bigSizeId: string | null
     bigSizeGenericArticle: string | null
     bigSizeBaseMajCat: string | null
+    bigSizeSizes: string | null
     setLinkStatus: string | null
     setLinkMessage: string | null
     setLinkAttempts: number | null
@@ -17553,6 +17555,7 @@ export namespace Prisma {
     bigSizeId: number
     bigSizeGenericArticle: number
     bigSizeBaseMajCat: number
+    bigSizeSizes: number
     setLinkStatus: number
     setLinkMessage: number
     setLinkAttempts: number
@@ -18426,6 +18429,7 @@ export namespace Prisma {
     bigSizeId?: true
     bigSizeGenericArticle?: true
     bigSizeBaseMajCat?: true
+    bigSizeSizes?: true
     setLinkStatus?: true
     setLinkMessage?: true
     setLinkAttempts?: true
@@ -18805,6 +18809,7 @@ export namespace Prisma {
     bigSizeId?: true
     bigSizeGenericArticle?: true
     bigSizeBaseMajCat?: true
+    bigSizeSizes?: true
     setLinkStatus?: true
     setLinkMessage?: true
     setLinkAttempts?: true
@@ -19188,6 +19193,7 @@ export namespace Prisma {
     bigSizeId?: true
     bigSizeGenericArticle?: true
     bigSizeBaseMajCat?: true
+    bigSizeSizes?: true
     setLinkStatus?: true
     setLinkMessage?: true
     setLinkAttempts?: true
@@ -19660,6 +19666,7 @@ export namespace Prisma {
     bigSizeId: string | null
     bigSizeGenericArticle: string | null
     bigSizeBaseMajCat: string | null
+    bigSizeSizes: string | null
     setLinkStatus: string | null
     setLinkMessage: string | null
     setLinkAttempts: number
@@ -20064,6 +20071,7 @@ export namespace Prisma {
     bigSizeId?: boolean
     bigSizeGenericArticle?: boolean
     bigSizeBaseMajCat?: boolean
+    bigSizeSizes?: boolean
     setLinkStatus?: boolean
     setLinkMessage?: boolean
     setLinkAttempts?: boolean
@@ -20455,6 +20463,7 @@ export namespace Prisma {
     bigSizeId?: boolean
     bigSizeGenericArticle?: boolean
     bigSizeBaseMajCat?: boolean
+    bigSizeSizes?: boolean
     setLinkStatus?: boolean
     setLinkMessage?: boolean
     setLinkAttempts?: boolean
@@ -20843,6 +20852,7 @@ export namespace Prisma {
     bigSizeId?: boolean
     bigSizeGenericArticle?: boolean
     bigSizeBaseMajCat?: boolean
+    bigSizeSizes?: boolean
     setLinkStatus?: boolean
     setLinkMessage?: boolean
     setLinkAttempts?: boolean
@@ -21231,6 +21241,7 @@ export namespace Prisma {
     bigSizeId?: boolean
     bigSizeGenericArticle?: boolean
     bigSizeBaseMajCat?: boolean
+    bigSizeSizes?: boolean
     setLinkStatus?: boolean
     setLinkMessage?: boolean
     setLinkAttempts?: boolean
@@ -21244,7 +21255,7 @@ export namespace Prisma {
     fgAiAttributes?: boolean
   }
 
-  export type ExtractionResultFlatOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "jobId" | "imageUrl" | "oldImageUrl" | "sourceImageUrl" | "aiCmpCostCutting" | "aiCmpCostStitching" | "aiCmpCostIroning" | "aiCmpCostFinishing" | "backImageUrl" | "articleNumber" | "extractionStatus" | "aiModel" | "avgConfidence" | "processingTimeMs" | "totalAttributes" | "extractedCount" | "inputTokens" | "outputTokens" | "totalTokens" | "apiCost" | "userId" | "userName" | "creatorUser" | "modifyUser" | "extractionDate" | "createdAt" | "updatedAt" | "majorCategory" | "vendorName" | "designNumber" | "pptNumber" | "rate" | "yarn1" | "yarn2" | "fabricMainMvgr" | "weave" | "weaveFullForm" | "composition" | "finish" | "gsm" | "macroMvgr" | "mainMvgr" | "mFab2" | "shade" | "weight" | "lycra" | "neck" | "neckDetails" | "collar" | "placket" | "sleeve" | "bottomFold" | "frontOpenStyle" | "pocketType" | "fit" | "pattern" | "length" | "colour" | "secondaryColour" | "drawcord" | "button" | "zipper" | "zipColour" | "printType" | "printStyle" | "printPlacement" | "patches" | "patchesType" | "embroidery" | "embroideryType" | "wash" | "fatherBelt" | "childBelt" | "division" | "subDivision" | "referenceArticleNumber" | "referenceArticleDescription" | "collarStyle" | "sleeveFold" | "mSet" | "noOfPocket" | "extraPocket" | "dcShape" | "btnColour" | "fCount" | "fConstruction" | "fOunce" | "fWidth" | "fabDiv" | "fabVdr" | "htrfType" | "htrfStyle" | "embPlacement" | "ageGroup" | "mNoOfSize" | "mNoOfClr" | "articleFashionType" | "articleDimension" | "autoBgt" | "roughV2" | "vendorFabricRate" | "finalCost" | "roughRatio" | "roughConsumptionKg" | "roughConsumptionMeter" | "preciseRatio" | "preciseConsumptionKg" | "preciseConsumptionMeter" | "cuttingBgtPrVal" | "cuttingActPrVal" | "cuttingVendorPrVal" | "cuttingFinalPrVal" | "stitchingBgtPrVal" | "stitchingActPrVal" | "stitchingVendorPrVal" | "stitchingFinalPrVal" | "ironingBgtPrVal" | "ironingActPrVal" | "ironingVendorPrVal" | "ironingFinalPrVal" | "finishingBgtPrVal" | "finishingActPrVal" | "finishingVendorPrVal" | "finishingFinalPrVal" | "totalBgtPrVal" | "totalActPrVal" | "totalVendorPrVal" | "totalFinalPrVal" | "bTrimType" | "bTrimTotalAutoBgt" | "bTrimTotalRoughV2" | "bTrimTotalVdrCost" | "bTrimTotalFinalCost" | "mBtnAutoBgt" | "mBtnRoughV2" | "mBtnVdrCost" | "mBtnFinalCost" | "dcAutoBgt" | "dcRoughV2" | "dcVdrCost" | "dcFinalCost" | "zipAutoBgt" | "zipRoughV2" | "zipVdrCost" | "zipFinalCost" | "patchAutoBgt" | "patchRoughV2" | "patchVdrCost" | "patchFinalCost" | "hTrfAutoBgt" | "hTrfRoughV2" | "hTrfVdrCost" | "hTrfFinalCost" | "elasticAutoBgt" | "elasticRoughV2" | "elasticVdrCost" | "elasticFinalCost" | "fusingAutoBgt" | "fusingRoughV2" | "fusingVdrCost" | "fusingFinalCost" | "badgeAutoBgt" | "badgeRoughV2" | "badgeVdrCost" | "badgeFinalCost" | "rivetAutoBgt" | "rivetRoughV2" | "rivetVdrCost" | "rivetFinalCost" | "tapeAutoBgt" | "tapeRoughV2" | "tapeVdrCost" | "tapeFinalCost" | "otherAutoBgt" | "otherRoughV2" | "otherVdrCost" | "otherFinalCost" | "adjusterAutoBgt" | "adjusterRoughV2" | "adjusterVdrCost" | "adjusterFinalCost" | "brotchAutoBgt" | "brotchRoughV2" | "brotchVdrCost" | "brotchFinalCost" | "buckleAutoBgt" | "buckleRoughV2" | "buckleVdrCost" | "buckleFinalCost" | "eyeletsAutoBgt" | "eyeletsRoughV2" | "eyeletsVdrCost" | "eyeletsFinalCost" | "hangingDRingAutoBgt" | "hangingDRingRoughV2" | "hangingDRingVdrCost" | "hangingDRingFinalCost" | "hookAutoBgt" | "hookRoughV2" | "hookVdrCost" | "hookFinalCost" | "labelAutoBgt" | "labelRoughV2" | "labelVdrCost" | "labelFinalCost" | "laceAutoBgt" | "laceRoughV2" | "laceVdrCost" | "laceFinalCost" | "pockettingFabricAutoBgt" | "pockettingFabricRoughV2" | "pockettingFabricVdrCost" | "pockettingFabricFinalCost" | "pockettingReadymadeAutoBgt" | "pockettingReadymadeRoughV2" | "pockettingReadymadeVdrCost" | "pockettingReadymadeFinalCost" | "santaAutoBgt" | "santaRoughV2" | "santaVdrCost" | "santaFinalCost" | "stopperAutoBgt" | "stopperRoughV2" | "stopperVdrCost" | "stopperFinalCost" | "tagAutoBgt" | "tagRoughV2" | "tagVdrCost" | "tagFinalCost" | "tasselsAutoBgt" | "tasselsRoughV2" | "tasselsVdrCost" | "tasselsFinalCost" | "collarAutoBgt" | "collarRoughV2" | "collarVdrCost" | "collarFinalCost" | "aopAutoBgt" | "aopRoughV2" | "aopVdrCost" | "aopFinalCost" | "ribAutoBgt" | "ribRoughV2" | "ribVdrCost" | "ribFinalCost" | "mBtnRate" | "mBtnQty" | "dcRate" | "dcQty" | "zipRate" | "zipQty" | "patchRate" | "patchQty" | "hTrfRate" | "hTrfQty" | "elasticRate" | "elasticQty" | "fusingRate" | "fusingQty" | "badgeRate" | "badgeQty" | "rivetRate" | "rivetQty" | "tapeRate" | "tapeQty" | "otherRate" | "otherQty" | "adjusterRate" | "adjusterQty" | "brotchRate" | "brotchQty" | "buckleRate" | "buckleQty" | "eyeletsRate" | "eyeletsQty" | "hangingDRingRate" | "hangingDRingQty" | "hookRate" | "hookQty" | "labelRate" | "labelQty" | "laceRate" | "laceQty" | "pockettingFabricRate" | "pockettingFabricQty" | "pockettingReadymadeRate" | "pockettingReadymadeQty" | "santaRate" | "santaQty" | "stopperRate" | "stopperQty" | "tagRate" | "tagQty" | "tasselsRate" | "tasselsQty" | "btCollarType" | "btCollarStyle" | "btCollarClr" | "collarRate" | "collarQty" | "btAopType" | "btAopStyle" | "btAopClr" | "aopRate" | "aopQty" | "btRibType" | "btRibStyle" | "btRibClr" | "ribRate" | "ribQty" | "printAutoBgt" | "printRoughV2" | "printVendorCost" | "printFinalCost" | "embAutoBgt" | "embRoughV2" | "embVendorCost" | "embFinalCost" | "washingAutoBgt" | "washingRoughV2" | "washingVendorCost" | "washingFinalCost" | "vaddPrintJson" | "vaddEmpJson" | "vaddTotalAutoBgt" | "vaddTotalRoughV2" | "vaddTotalVendorCost" | "vaddTotalFinalCost" | "pkgCostType" | "boppNetPrice" | "ctnNetPrice" | "barcodeNetPrice" | "kimbleNetPrice" | "taftaNetPrice" | "threadNetPrice" | "bodyArticle" | "bodyArticleDescription" | "fabricArticleNumber" | "fabricArticleDescription" | "attrArticleNums" | "mvgrBrandVendor" | "mcDescription" | "vendorCode" | "mrp" | "impAtrbt2" | "buyingType" | "mcCode" | "segment" | "season" | "hsnTaxCode" | "articleDescription" | "fashionGrid" | "year" | "presentationsType" | "approvalStatus" | "approvedBy" | "approvedAt" | "source" | "imageUncPath" | "isOldArticle" | "isGeneric" | "comboRole" | "comboParentId" | "comboChildOrder" | "setGroupId" | "setRole" | "setName" | "bigSizeId" | "bigSizeGenericArticle" | "bigSizeBaseMajCat" | "setLinkStatus" | "setLinkMessage" | "setLinkAttempts" | "setLinkedAt" | "sapSyncStatus" | "sapArticleId" | "sapSyncMessage" | "srmOriginalDesignNumber" | "srmUniqueId" | "imageExtractionRawData" | "fgAiAttributes", ExtArgs["result"]["extractionResultFlat"]>
+  export type ExtractionResultFlatOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "jobId" | "imageUrl" | "oldImageUrl" | "sourceImageUrl" | "aiCmpCostCutting" | "aiCmpCostStitching" | "aiCmpCostIroning" | "aiCmpCostFinishing" | "backImageUrl" | "articleNumber" | "extractionStatus" | "aiModel" | "avgConfidence" | "processingTimeMs" | "totalAttributes" | "extractedCount" | "inputTokens" | "outputTokens" | "totalTokens" | "apiCost" | "userId" | "userName" | "creatorUser" | "modifyUser" | "extractionDate" | "createdAt" | "updatedAt" | "majorCategory" | "vendorName" | "designNumber" | "pptNumber" | "rate" | "yarn1" | "yarn2" | "fabricMainMvgr" | "weave" | "weaveFullForm" | "composition" | "finish" | "gsm" | "macroMvgr" | "mainMvgr" | "mFab2" | "shade" | "weight" | "lycra" | "neck" | "neckDetails" | "collar" | "placket" | "sleeve" | "bottomFold" | "frontOpenStyle" | "pocketType" | "fit" | "pattern" | "length" | "colour" | "secondaryColour" | "drawcord" | "button" | "zipper" | "zipColour" | "printType" | "printStyle" | "printPlacement" | "patches" | "patchesType" | "embroidery" | "embroideryType" | "wash" | "fatherBelt" | "childBelt" | "division" | "subDivision" | "referenceArticleNumber" | "referenceArticleDescription" | "collarStyle" | "sleeveFold" | "mSet" | "noOfPocket" | "extraPocket" | "dcShape" | "btnColour" | "fCount" | "fConstruction" | "fOunce" | "fWidth" | "fabDiv" | "fabVdr" | "htrfType" | "htrfStyle" | "embPlacement" | "ageGroup" | "mNoOfSize" | "mNoOfClr" | "articleFashionType" | "articleDimension" | "autoBgt" | "roughV2" | "vendorFabricRate" | "finalCost" | "roughRatio" | "roughConsumptionKg" | "roughConsumptionMeter" | "preciseRatio" | "preciseConsumptionKg" | "preciseConsumptionMeter" | "cuttingBgtPrVal" | "cuttingActPrVal" | "cuttingVendorPrVal" | "cuttingFinalPrVal" | "stitchingBgtPrVal" | "stitchingActPrVal" | "stitchingVendorPrVal" | "stitchingFinalPrVal" | "ironingBgtPrVal" | "ironingActPrVal" | "ironingVendorPrVal" | "ironingFinalPrVal" | "finishingBgtPrVal" | "finishingActPrVal" | "finishingVendorPrVal" | "finishingFinalPrVal" | "totalBgtPrVal" | "totalActPrVal" | "totalVendorPrVal" | "totalFinalPrVal" | "bTrimType" | "bTrimTotalAutoBgt" | "bTrimTotalRoughV2" | "bTrimTotalVdrCost" | "bTrimTotalFinalCost" | "mBtnAutoBgt" | "mBtnRoughV2" | "mBtnVdrCost" | "mBtnFinalCost" | "dcAutoBgt" | "dcRoughV2" | "dcVdrCost" | "dcFinalCost" | "zipAutoBgt" | "zipRoughV2" | "zipVdrCost" | "zipFinalCost" | "patchAutoBgt" | "patchRoughV2" | "patchVdrCost" | "patchFinalCost" | "hTrfAutoBgt" | "hTrfRoughV2" | "hTrfVdrCost" | "hTrfFinalCost" | "elasticAutoBgt" | "elasticRoughV2" | "elasticVdrCost" | "elasticFinalCost" | "fusingAutoBgt" | "fusingRoughV2" | "fusingVdrCost" | "fusingFinalCost" | "badgeAutoBgt" | "badgeRoughV2" | "badgeVdrCost" | "badgeFinalCost" | "rivetAutoBgt" | "rivetRoughV2" | "rivetVdrCost" | "rivetFinalCost" | "tapeAutoBgt" | "tapeRoughV2" | "tapeVdrCost" | "tapeFinalCost" | "otherAutoBgt" | "otherRoughV2" | "otherVdrCost" | "otherFinalCost" | "adjusterAutoBgt" | "adjusterRoughV2" | "adjusterVdrCost" | "adjusterFinalCost" | "brotchAutoBgt" | "brotchRoughV2" | "brotchVdrCost" | "brotchFinalCost" | "buckleAutoBgt" | "buckleRoughV2" | "buckleVdrCost" | "buckleFinalCost" | "eyeletsAutoBgt" | "eyeletsRoughV2" | "eyeletsVdrCost" | "eyeletsFinalCost" | "hangingDRingAutoBgt" | "hangingDRingRoughV2" | "hangingDRingVdrCost" | "hangingDRingFinalCost" | "hookAutoBgt" | "hookRoughV2" | "hookVdrCost" | "hookFinalCost" | "labelAutoBgt" | "labelRoughV2" | "labelVdrCost" | "labelFinalCost" | "laceAutoBgt" | "laceRoughV2" | "laceVdrCost" | "laceFinalCost" | "pockettingFabricAutoBgt" | "pockettingFabricRoughV2" | "pockettingFabricVdrCost" | "pockettingFabricFinalCost" | "pockettingReadymadeAutoBgt" | "pockettingReadymadeRoughV2" | "pockettingReadymadeVdrCost" | "pockettingReadymadeFinalCost" | "santaAutoBgt" | "santaRoughV2" | "santaVdrCost" | "santaFinalCost" | "stopperAutoBgt" | "stopperRoughV2" | "stopperVdrCost" | "stopperFinalCost" | "tagAutoBgt" | "tagRoughV2" | "tagVdrCost" | "tagFinalCost" | "tasselsAutoBgt" | "tasselsRoughV2" | "tasselsVdrCost" | "tasselsFinalCost" | "collarAutoBgt" | "collarRoughV2" | "collarVdrCost" | "collarFinalCost" | "aopAutoBgt" | "aopRoughV2" | "aopVdrCost" | "aopFinalCost" | "ribAutoBgt" | "ribRoughV2" | "ribVdrCost" | "ribFinalCost" | "mBtnRate" | "mBtnQty" | "dcRate" | "dcQty" | "zipRate" | "zipQty" | "patchRate" | "patchQty" | "hTrfRate" | "hTrfQty" | "elasticRate" | "elasticQty" | "fusingRate" | "fusingQty" | "badgeRate" | "badgeQty" | "rivetRate" | "rivetQty" | "tapeRate" | "tapeQty" | "otherRate" | "otherQty" | "adjusterRate" | "adjusterQty" | "brotchRate" | "brotchQty" | "buckleRate" | "buckleQty" | "eyeletsRate" | "eyeletsQty" | "hangingDRingRate" | "hangingDRingQty" | "hookRate" | "hookQty" | "labelRate" | "labelQty" | "laceRate" | "laceQty" | "pockettingFabricRate" | "pockettingFabricQty" | "pockettingReadymadeRate" | "pockettingReadymadeQty" | "santaRate" | "santaQty" | "stopperRate" | "stopperQty" | "tagRate" | "tagQty" | "tasselsRate" | "tasselsQty" | "btCollarType" | "btCollarStyle" | "btCollarClr" | "collarRate" | "collarQty" | "btAopType" | "btAopStyle" | "btAopClr" | "aopRate" | "aopQty" | "btRibType" | "btRibStyle" | "btRibClr" | "ribRate" | "ribQty" | "printAutoBgt" | "printRoughV2" | "printVendorCost" | "printFinalCost" | "embAutoBgt" | "embRoughV2" | "embVendorCost" | "embFinalCost" | "washingAutoBgt" | "washingRoughV2" | "washingVendorCost" | "washingFinalCost" | "vaddPrintJson" | "vaddEmpJson" | "vaddTotalAutoBgt" | "vaddTotalRoughV2" | "vaddTotalVendorCost" | "vaddTotalFinalCost" | "pkgCostType" | "boppNetPrice" | "ctnNetPrice" | "barcodeNetPrice" | "kimbleNetPrice" | "taftaNetPrice" | "threadNetPrice" | "bodyArticle" | "bodyArticleDescription" | "fabricArticleNumber" | "fabricArticleDescription" | "attrArticleNums" | "mvgrBrandVendor" | "mcDescription" | "vendorCode" | "mrp" | "impAtrbt2" | "buyingType" | "mcCode" | "segment" | "season" | "hsnTaxCode" | "articleDescription" | "fashionGrid" | "year" | "presentationsType" | "approvalStatus" | "approvedBy" | "approvedAt" | "source" | "imageUncPath" | "isOldArticle" | "isGeneric" | "comboRole" | "comboParentId" | "comboChildOrder" | "setGroupId" | "setRole" | "setName" | "bigSizeId" | "bigSizeGenericArticle" | "bigSizeBaseMajCat" | "bigSizeSizes" | "setLinkStatus" | "setLinkMessage" | "setLinkAttempts" | "setLinkedAt" | "sapSyncStatus" | "sapArticleId" | "sapSyncMessage" | "srmOriginalDesignNumber" | "srmUniqueId" | "imageExtractionRawData" | "fgAiAttributes", ExtArgs["result"]["extractionResultFlat"]>
   export type ExtractionResultFlatInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     approver?: boolean | ExtractionResultFlat$approverArgs<ExtArgs>
     comboParent?: boolean | ExtractionResultFlat$comboParentArgs<ExtArgs>
@@ -21645,6 +21656,7 @@ export namespace Prisma {
       bigSizeId: string | null
       bigSizeGenericArticle: string | null
       bigSizeBaseMajCat: string | null
+      bigSizeSizes: string | null
       setLinkStatus: string | null
       setLinkMessage: string | null
       setLinkAttempts: number
@@ -22455,6 +22467,7 @@ export namespace Prisma {
     readonly bigSizeId: FieldRef<"ExtractionResultFlat", 'String'>
     readonly bigSizeGenericArticle: FieldRef<"ExtractionResultFlat", 'String'>
     readonly bigSizeBaseMajCat: FieldRef<"ExtractionResultFlat", 'String'>
+    readonly bigSizeSizes: FieldRef<"ExtractionResultFlat", 'String'>
     readonly setLinkStatus: FieldRef<"ExtractionResultFlat", 'String'>
     readonly setLinkMessage: FieldRef<"ExtractionResultFlat", 'String'>
     readonly setLinkAttempts: FieldRef<"ExtractionResultFlat", 'Int'>
@@ -94087,6 +94100,7 @@ export namespace Prisma {
     bigSizeId: 'bigSizeId',
     bigSizeGenericArticle: 'bigSizeGenericArticle',
     bigSizeBaseMajCat: 'bigSizeBaseMajCat',
+    bigSizeSizes: 'bigSizeSizes',
     setLinkStatus: 'setLinkStatus',
     setLinkMessage: 'setLinkMessage',
     setLinkAttempts: 'setLinkAttempts',
@@ -95803,6 +95817,7 @@ export namespace Prisma {
     bigSizeId: 'bigSizeId',
     bigSizeGenericArticle: 'bigSizeGenericArticle',
     bigSizeBaseMajCat: 'bigSizeBaseMajCat',
+    bigSizeSizes: 'bigSizeSizes',
     setLinkStatus: 'setLinkStatus',
     setLinkMessage: 'setLinkMessage',
     sapArticleId: 'sapArticleId',
@@ -98274,6 +98289,7 @@ export namespace Prisma {
     bigSizeId?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     bigSizeGenericArticle?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     bigSizeBaseMajCat?: StringNullableFilter<"ExtractionResultFlat"> | string | null
+    bigSizeSizes?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     setLinkStatus?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     setLinkMessage?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     setLinkAttempts?: IntFilter<"ExtractionResultFlat"> | number
@@ -98664,6 +98680,7 @@ export namespace Prisma {
     bigSizeId?: SortOrderInput | SortOrder
     bigSizeGenericArticle?: SortOrderInput | SortOrder
     bigSizeBaseMajCat?: SortOrderInput | SortOrder
+    bigSizeSizes?: SortOrderInput | SortOrder
     setLinkStatus?: SortOrderInput | SortOrder
     setLinkMessage?: SortOrderInput | SortOrder
     setLinkAttempts?: SortOrder
@@ -99058,6 +99075,7 @@ export namespace Prisma {
     bigSizeId?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     bigSizeGenericArticle?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     bigSizeBaseMajCat?: StringNullableFilter<"ExtractionResultFlat"> | string | null
+    bigSizeSizes?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     setLinkStatus?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     setLinkMessage?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     setLinkAttempts?: IntFilter<"ExtractionResultFlat"> | number
@@ -99448,6 +99466,7 @@ export namespace Prisma {
     bigSizeId?: SortOrderInput | SortOrder
     bigSizeGenericArticle?: SortOrderInput | SortOrder
     bigSizeBaseMajCat?: SortOrderInput | SortOrder
+    bigSizeSizes?: SortOrderInput | SortOrder
     setLinkStatus?: SortOrderInput | SortOrder
     setLinkMessage?: SortOrderInput | SortOrder
     setLinkAttempts?: SortOrder
@@ -99841,6 +99860,7 @@ export namespace Prisma {
     bigSizeId?: StringNullableWithAggregatesFilter<"ExtractionResultFlat"> | string | null
     bigSizeGenericArticle?: StringNullableWithAggregatesFilter<"ExtractionResultFlat"> | string | null
     bigSizeBaseMajCat?: StringNullableWithAggregatesFilter<"ExtractionResultFlat"> | string | null
+    bigSizeSizes?: StringNullableWithAggregatesFilter<"ExtractionResultFlat"> | string | null
     setLinkStatus?: StringNullableWithAggregatesFilter<"ExtractionResultFlat"> | string | null
     setLinkMessage?: StringNullableWithAggregatesFilter<"ExtractionResultFlat"> | string | null
     setLinkAttempts?: IntWithAggregatesFilter<"ExtractionResultFlat"> | number
@@ -108407,6 +108427,7 @@ export namespace Prisma {
     bigSizeId?: string | null
     bigSizeGenericArticle?: string | null
     bigSizeBaseMajCat?: string | null
+    bigSizeSizes?: string | null
     setLinkStatus?: string | null
     setLinkMessage?: string | null
     setLinkAttempts?: number
@@ -108797,6 +108818,7 @@ export namespace Prisma {
     bigSizeId?: string | null
     bigSizeGenericArticle?: string | null
     bigSizeBaseMajCat?: string | null
+    bigSizeSizes?: string | null
     setLinkStatus?: string | null
     setLinkMessage?: string | null
     setLinkAttempts?: number
@@ -109181,6 +109203,7 @@ export namespace Prisma {
     bigSizeId?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeGenericArticle?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeBaseMajCat?: NullableStringFieldUpdateOperationsInput | string | null
+    bigSizeSizes?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkStatus?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkMessage?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkAttempts?: IntFieldUpdateOperationsInput | number
@@ -109571,6 +109594,7 @@ export namespace Prisma {
     bigSizeId?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeGenericArticle?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeBaseMajCat?: NullableStringFieldUpdateOperationsInput | string | null
+    bigSizeSizes?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkStatus?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkMessage?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkAttempts?: IntFieldUpdateOperationsInput | number
@@ -109958,6 +109982,7 @@ export namespace Prisma {
     bigSizeId?: string | null
     bigSizeGenericArticle?: string | null
     bigSizeBaseMajCat?: string | null
+    bigSizeSizes?: string | null
     setLinkStatus?: string | null
     setLinkMessage?: string | null
     setLinkAttempts?: number
@@ -110340,6 +110365,7 @@ export namespace Prisma {
     bigSizeId?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeGenericArticle?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeBaseMajCat?: NullableStringFieldUpdateOperationsInput | string | null
+    bigSizeSizes?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkStatus?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkMessage?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkAttempts?: IntFieldUpdateOperationsInput | number
@@ -110725,6 +110751,7 @@ export namespace Prisma {
     bigSizeId?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeGenericArticle?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeBaseMajCat?: NullableStringFieldUpdateOperationsInput | string | null
+    bigSizeSizes?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkStatus?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkMessage?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkAttempts?: IntFieldUpdateOperationsInput | number
@@ -121086,6 +121113,7 @@ export namespace Prisma {
     bigSizeId?: SortOrder
     bigSizeGenericArticle?: SortOrder
     bigSizeBaseMajCat?: SortOrder
+    bigSizeSizes?: SortOrder
     setLinkStatus?: SortOrder
     setLinkMessage?: SortOrder
     setLinkAttempts?: SortOrder
@@ -121712,6 +121740,7 @@ export namespace Prisma {
     bigSizeId?: SortOrder
     bigSizeGenericArticle?: SortOrder
     bigSizeBaseMajCat?: SortOrder
+    bigSizeSizes?: SortOrder
     setLinkStatus?: SortOrder
     setLinkMessage?: SortOrder
     setLinkAttempts?: SortOrder
@@ -122091,6 +122120,7 @@ export namespace Prisma {
     bigSizeId?: SortOrder
     bigSizeGenericArticle?: SortOrder
     bigSizeBaseMajCat?: SortOrder
+    bigSizeSizes?: SortOrder
     setLinkStatus?: SortOrder
     setLinkMessage?: SortOrder
     setLinkAttempts?: SortOrder
@@ -131078,6 +131108,7 @@ export namespace Prisma {
     bigSizeId?: string | null
     bigSizeGenericArticle?: string | null
     bigSizeBaseMajCat?: string | null
+    bigSizeSizes?: string | null
     setLinkStatus?: string | null
     setLinkMessage?: string | null
     setLinkAttempts?: number
@@ -131466,6 +131497,7 @@ export namespace Prisma {
     bigSizeId?: string | null
     bigSizeGenericArticle?: string | null
     bigSizeBaseMajCat?: string | null
+    bigSizeSizes?: string | null
     setLinkStatus?: string | null
     setLinkMessage?: string | null
     setLinkAttempts?: number
@@ -131962,6 +131994,7 @@ export namespace Prisma {
     bigSizeId?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeGenericArticle?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeBaseMajCat?: NullableStringFieldUpdateOperationsInput | string | null
+    bigSizeSizes?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkStatus?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkMessage?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkAttempts?: IntFieldUpdateOperationsInput | number
@@ -132350,6 +132383,7 @@ export namespace Prisma {
     bigSizeId?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeGenericArticle?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeBaseMajCat?: NullableStringFieldUpdateOperationsInput | string | null
+    bigSizeSizes?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkStatus?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkMessage?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkAttempts?: IntFieldUpdateOperationsInput | number
@@ -132778,6 +132812,7 @@ export namespace Prisma {
     bigSizeId?: string | null
     bigSizeGenericArticle?: string | null
     bigSizeBaseMajCat?: string | null
+    bigSizeSizes?: string | null
     setLinkStatus?: string | null
     setLinkMessage?: string | null
     setLinkAttempts?: number
@@ -133167,6 +133202,7 @@ export namespace Prisma {
     bigSizeId?: string | null
     bigSizeGenericArticle?: string | null
     bigSizeBaseMajCat?: string | null
+    bigSizeSizes?: string | null
     setLinkStatus?: string | null
     setLinkMessage?: string | null
     setLinkAttempts?: number
@@ -133555,6 +133591,7 @@ export namespace Prisma {
     bigSizeId?: string | null
     bigSizeGenericArticle?: string | null
     bigSizeBaseMajCat?: string | null
+    bigSizeSizes?: string | null
     setLinkStatus?: string | null
     setLinkMessage?: string | null
     setLinkAttempts?: number
@@ -133943,6 +133980,7 @@ export namespace Prisma {
     bigSizeId?: string | null
     bigSizeGenericArticle?: string | null
     bigSizeBaseMajCat?: string | null
+    bigSizeSizes?: string | null
     setLinkStatus?: string | null
     setLinkMessage?: string | null
     setLinkAttempts?: number
@@ -134487,6 +134525,7 @@ export namespace Prisma {
     bigSizeId?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeGenericArticle?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeBaseMajCat?: NullableStringFieldUpdateOperationsInput | string | null
+    bigSizeSizes?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkStatus?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkMessage?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkAttempts?: IntFieldUpdateOperationsInput | number
@@ -134876,6 +134915,7 @@ export namespace Prisma {
     bigSizeId?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeGenericArticle?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeBaseMajCat?: NullableStringFieldUpdateOperationsInput | string | null
+    bigSizeSizes?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkStatus?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkMessage?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkAttempts?: IntFieldUpdateOperationsInput | number
@@ -135281,6 +135321,7 @@ export namespace Prisma {
     bigSizeId?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     bigSizeGenericArticle?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     bigSizeBaseMajCat?: StringNullableFilter<"ExtractionResultFlat"> | string | null
+    bigSizeSizes?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     setLinkStatus?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     setLinkMessage?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     setLinkAttempts?: IntFilter<"ExtractionResultFlat"> | number
@@ -135886,6 +135927,7 @@ export namespace Prisma {
     bigSizeId?: string | null
     bigSizeGenericArticle?: string | null
     bigSizeBaseMajCat?: string | null
+    bigSizeSizes?: string | null
     setLinkStatus?: string | null
     setLinkMessage?: string | null
     setLinkAttempts?: number
@@ -136274,6 +136316,7 @@ export namespace Prisma {
     bigSizeId?: string | null
     bigSizeGenericArticle?: string | null
     bigSizeBaseMajCat?: string | null
+    bigSizeSizes?: string | null
     setLinkStatus?: string | null
     setLinkMessage?: string | null
     setLinkAttempts?: number
@@ -138204,6 +138247,7 @@ export namespace Prisma {
     bigSizeId?: string | null
     bigSizeGenericArticle?: string | null
     bigSizeBaseMajCat?: string | null
+    bigSizeSizes?: string | null
     setLinkStatus?: string | null
     setLinkMessage?: string | null
     setLinkAttempts?: number
@@ -138593,6 +138637,7 @@ export namespace Prisma {
     bigSizeId?: string | null
     bigSizeGenericArticle?: string | null
     bigSizeBaseMajCat?: string | null
+    bigSizeSizes?: string | null
     setLinkStatus?: string | null
     setLinkMessage?: string | null
     setLinkAttempts?: number
@@ -139029,6 +139074,7 @@ export namespace Prisma {
     bigSizeId?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeGenericArticle?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeBaseMajCat?: NullableStringFieldUpdateOperationsInput | string | null
+    bigSizeSizes?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkStatus?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkMessage?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkAttempts?: IntFieldUpdateOperationsInput | number
@@ -139418,6 +139464,7 @@ export namespace Prisma {
     bigSizeId?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeGenericArticle?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeBaseMajCat?: NullableStringFieldUpdateOperationsInput | string | null
+    bigSizeSizes?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkStatus?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkMessage?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkAttempts?: IntFieldUpdateOperationsInput | number
@@ -140423,6 +140470,7 @@ export namespace Prisma {
     bigSizeId?: string | null
     bigSizeGenericArticle?: string | null
     bigSizeBaseMajCat?: string | null
+    bigSizeSizes?: string | null
     setLinkStatus?: string | null
     setLinkMessage?: string | null
     setLinkAttempts?: number
@@ -140815,6 +140863,7 @@ export namespace Prisma {
     bigSizeId?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeGenericArticle?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeBaseMajCat?: NullableStringFieldUpdateOperationsInput | string | null
+    bigSizeSizes?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkStatus?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkMessage?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkAttempts?: IntFieldUpdateOperationsInput | number
@@ -141203,6 +141252,7 @@ export namespace Prisma {
     bigSizeId?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeGenericArticle?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeBaseMajCat?: NullableStringFieldUpdateOperationsInput | string | null
+    bigSizeSizes?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkStatus?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkMessage?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkAttempts?: IntFieldUpdateOperationsInput | number
@@ -141589,6 +141639,7 @@ export namespace Prisma {
     bigSizeId?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeGenericArticle?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeBaseMajCat?: NullableStringFieldUpdateOperationsInput | string | null
+    bigSizeSizes?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkStatus?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkMessage?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkAttempts?: IntFieldUpdateOperationsInput | number
@@ -142041,6 +142092,7 @@ export namespace Prisma {
     bigSizeId?: string | null
     bigSizeGenericArticle?: string | null
     bigSizeBaseMajCat?: string | null
+    bigSizeSizes?: string | null
     setLinkStatus?: string | null
     setLinkMessage?: string | null
     setLinkAttempts?: number
@@ -142538,6 +142590,7 @@ export namespace Prisma {
     bigSizeId?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeGenericArticle?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeBaseMajCat?: NullableStringFieldUpdateOperationsInput | string | null
+    bigSizeSizes?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkStatus?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkMessage?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkAttempts?: IntFieldUpdateOperationsInput | number
@@ -142926,6 +142979,7 @@ export namespace Prisma {
     bigSizeId?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeGenericArticle?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeBaseMajCat?: NullableStringFieldUpdateOperationsInput | string | null
+    bigSizeSizes?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkStatus?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkMessage?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkAttempts?: IntFieldUpdateOperationsInput | number
@@ -143312,6 +143366,7 @@ export namespace Prisma {
     bigSizeId?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeGenericArticle?: NullableStringFieldUpdateOperationsInput | string | null
     bigSizeBaseMajCat?: NullableStringFieldUpdateOperationsInput | string | null
+    bigSizeSizes?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkStatus?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkMessage?: NullableStringFieldUpdateOperationsInput | string | null
     setLinkAttempts?: IntFieldUpdateOperationsInput | number

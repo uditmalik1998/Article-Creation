@@ -113,6 +113,12 @@ export async function createVariantsForGeneric(genericId: string): Promise<void>
   }
 }
 
+/** big_size_sizes ("36,38") → upper-cased set; null when the article has no size limit. */
+export function parseBigSizeSizes(v: string | null | undefined): Set<string> | null {
+  const list = (v ?? '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
+  return list.length ? new Set(list) : null;
+}
+
 export async function addColorVariants(
   genericId: string,
   color: string,
@@ -124,8 +130,14 @@ export async function addColorVariants(
   // Set parts get variants too, from their own category's sizes.
 
   if (!generic.majorCategory) throw new Error('No Major Category found on this article — cannot create variants.');
-  const allowedSizes = await getSizesForMajCat(generic.majorCategory);
+  let allowedSizes = await getSizesForMajCat(generic.majorCategory);
   if (allowedSizes.length === 0) throw new Error(`No active sizes are defined for Major Category "${generic.majorCategory}". Please upload them via the Size Master in the Admin page.`);
+  // A Big Size copy only has its price group's sizes (big_size_sizes, 2026-12-15).
+  const groupSizes = parseBigSizeSizes(generic.bigSizeSizes);
+  if (groupSizes) {
+    allowedSizes = allowedSizes.filter((s) => groupSizes.has(s.trim().toUpperCase()));
+    if (allowedSizes.length === 0) throw new Error(`None of this Big Size article's sizes (${generic.bigSizeSizes}) are active for "${generic.majorCategory}".`);
+  }
 
   // Manual mode: restrict to the requested sizes, keeping only those actually
   // allowed for this Major Category (the dropdown is MC-filtered, but this also

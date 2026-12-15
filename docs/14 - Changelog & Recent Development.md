@@ -5,6 +5,24 @@
 
 ---
 
+## 2026-12-15 — Big Size price groups (Option B, max 2 Big Size articles)
+
+- Design canvas: https://claude.ai/artifact/XU7opceVk6yTmtDzFNzkFh — user picked **Option B** (size table, auto-grouped by price), max **2** groups.
+- `BigSizeDialog.tsx` rewritten. It shows one row per size of the B- major category (from `/approver/sizes-for-majcat`), each with Cost and MRP prefilled from the base, markdown, and an "Article" badge (Big A / Big B / Left out). Sizes with the same cost + MRP are joined into one article. Clearing a size's cost leaves it out. Ticking sizes shows a dark "Same price" bar with **Apply**. (Fix: its Cost / MRP boxes now have a white background — they were invisible on the dark bar.) Each size's Cost and MRP can't be below the base article's cost / MRP (red box + reason; `duplicateItem` refuses it too with 400). A last column has a bin icon to leave a size out (clears its cost); a left-out size shows an undo icon that adds it back at the base cost / MRP. More than 2 distinct prices blocks Create. Each size is checked against the 15–50% markdown rule. The "Will create" cards show the base, Big A and Big B with their sizes, price and segment.
+- Save & Submit popup is **no longer mandatory**: "No Big Size — submit base only" (`onDecline`) submits the base alone. `bigSizeDeclinedRef` stops the popup reopening for that article.
+- Create = one `POST /approver/items/:id/duplicate` per group with `sizes`. A retry after a partial failure skips groups already made.
+- New column `extraction_results_flat.big_size_sizes` (TEXT, comma list, applied; SQL in `Backend/prisma/add_big_size_link_columns.sql`; Prisma `bigSizeSizes`, added to the explicit selects). `addColorVariants` keeps only those sizes (`parseBigSizeSizes`), so the copy's variants — on create, Add Color and the approve auto-generate — use only its group's sizes. `GET /sizes-for-majcat/:mc?articleId=` filters the same way.
+- `duplicateItem`: up to 2 copies per base. Returns 409 when 2 already exist, or when an existing copy has no sizes (old full copy). Returns 400 for a size already in the other copy, or one not active for the B- major category.
+- `GET /big-size-pair/:id` now returns `{ base, bigs[], big }`. The page strip shows Base + Big A + Big B tabs, with Sizes in the info row. Delete acts on the open Big tab, or on the only copy. Save & Submit validates and sends all PENDING articles of the group (`bigPairPartners`).
+
+## 2026-12-15 — GM "You have not fully maintained the descriptions" (empty GM description)
+- Example: GM e5ffb77f-… (HH_T_MUG, ARON CUP 280). `gm_article_description` was empty, so ZMM_ART_CRT_V3 got a blank `ARTICLE_DES1` and SAP refused it.
+- Cause: `gm_major_category_details` was reloaded on 2026-12-14 (all 2,593 rows). 4 major categories now carry new archetype names that `gm_article_description_formate` doesn't have, so `/gm-description-format` returns no format and the page builds an empty description:
+  - HH_T_MUG → AR_DRINKWARE (format table has "Drinkware")
+  - HF_CUSHION → AR_HOMETEX ("Home textiles")
+  - HH_P_LUNCH BOX, HH_S_LUNCH BOX → AR_FOODSTORE ("Food storage")
+- `archetype_nm` is used only for the description format. Fix is data only: point those 4 categories at the existing format names (SQL given to the user, not run). A typed description also unblocks a single article.
+
 ## 2026-12-14 — Big Size popup is mandatory on Save & Submit (MENS / LADIES)
 
 - FG New page (`ArticleDetailPage.handleApproveClick`): Save & Submit on a PENDING MENS / LADIES article that is not B- and not a set, with no Big Size copy (checked against `/approver/big-size-pair/:id`), first passes the normal mandatory checks, then opens `BigSizeDialog` in **submit mode**. There is no skip — Cancel submits nothing.
