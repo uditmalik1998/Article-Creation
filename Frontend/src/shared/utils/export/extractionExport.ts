@@ -518,6 +518,8 @@ export const exportToExcel = async (
   options?: {
     /** Exact file name before "-<date>.xlsx" (no "fashion-extraction-" prefix). */
     fileBaseName?: string;
+    /** Optional fill colour (ARGB, e.g. 'FFEEF2F7') for a whole data row. */
+    rowFill?: (row: ExportDataItem) => string | undefined;
   }
 ) => {
   const ExcelJS = (await import('exceljs')).default;
@@ -544,6 +546,12 @@ export const exportToExcel = async (
     const rowValues = headers.map(h => row[h]);
     const excelRow = worksheet.addRow(rowValues);
     excelRow.font = { size: 10 };
+    const fill = options?.rowFill?.(row);
+    if (fill) {
+      for (let c = 1; c <= headers.length; c += 1) {
+        excelRow.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fill } };
+      }
+    }
     // Link cells: blue + underlined so they look clickable.
     rowValues.forEach((v, i) => {
       if (v && typeof v === 'object' && 'hyperlink' in v) {

@@ -7906,7 +7906,43 @@ export class ApproverController {
             ...ApproverController.fabricArticleDataRowToItem(r),
             approvedByName: r.approvedBy != null ? approverNames.get(r.approvedBy) ?? null : null,
         }));
-        return res.json({ data });
+        if (query.withVariants !== '1') return res.json({ data });
+
+        // "With variants" (Created tab, 2026-12-16): each generic row is followed by its colour
+        // variants from fabric_variants_article_data (linked by generic_article_id = fabric_article_data.id).
+        const ids = rows.map((r) => String(r.id));
+        const variants: Awaited<ReturnType<typeof prisma.fabricVariantArticleData.findMany>> = [];
+        for (let i = 0; i < ids.length; i += 5000) {
+            variants.push(...await prisma.fabricVariantArticleData.findMany({
+                where: { genericArticleId: { in: ids.slice(i, i + 5000) } },
+                orderBy: [{ createdAt: 'asc' }],
+            }));
+        }
+        const byGeneric = new Map<string, typeof variants>();
+        for (const v of variants) {
+            const k = v.genericArticleId ?? '';
+            if (!byGeneric.has(k)) byGeneric.set(k, []);
+            byGeneric.get(k)!.push(v);
+        }
+        const out: Record<string, unknown>[] = [];
+        for (const g of data as Record<string, any>[]) {
+            const genericNo = g.fabricArticleNumber ?? null;
+            out.push({ ...g, _rowType: 'GENERIC', _parentArticleNumber: '', sapArticleId: genericNo });
+            for (const v of byGeneric.get(String(g.id)) ?? []) {
+                out.push({
+                    ...g,
+                    _rowType: 'VARIANT',
+                    _parentArticleNumber: genericNo ?? v.genericArticleNumber ?? '',
+                    variantColor: v.variantColor ?? null,
+                    variantSize: null, // fabric variants are colour-only
+                    sapArticleId: v.variantArticleNumber ?? null,
+                    sapSyncStatus: v.sapSyncStatus ?? g.sapSyncStatus,
+                    imageUrl: v.imageUrl || g.imageUrl,
+                    createdAt: v.createdAt ?? g.createdAt,
+                });
+            }
+        }
+        return res.json({ data: out, variantCount: variants.length });
     };
 
     static getFabricArticleDataById = async (req: Request, res: Response) => {

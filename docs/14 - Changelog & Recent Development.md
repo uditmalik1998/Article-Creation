@@ -29,6 +29,13 @@
 - Checked before removing: of the 328 categories in the JSON, only L_D_JOGGER had no table rows (0 FG articles in the last 60 days).
 - Unchanged: the `/article-config/segment-ranges` endpoint, which always read the table. Backend only. Docs 05/08/12 updated.
 
+## 2026-12-16 — Fabric Created "With variants" download fixed
+
+- Bug: Fabric Article › Created › Download **With variants** called `/approver/fabric-article-data/export-all` with the same parameters as **All**, so it returned generic rows only.
+- Fix: the frontend now sends `withVariants=1`. `getFabricArticleDataExportAll` then puts each generic row (Row Type GENERIC, SAP Article ID = fabric article number) followed by its colour variants from `fabric_variants_article_data`, linked by `generic_article_id` = `fabric_article_data.id`. Variant rows have Row Type VARIANT, Parent Fabric Article Number, Variant Color, SAP Article ID = variant article number, and the variant's SAP status and photo. Fabric variants have no size, so Variant Size is empty.
+- Columns: Row Type, Variant Color and SAP Article ID come right after Fabric Article Number. Variant Size and Parent Fabric Article Number were removed (fabric variants are colour-only; the GENERIC row above is the parent). VARIANT rows have a light slate fill (`FFEEF2F7`) via the new `rowFill` option of `exportToExcel`.
+- The success toast reads "Exported N articles + M variants". "All" is unchanged. At the time there were 86 fabric variants in the DB.
+
 ## 2026-12-16 — FG failed articles: plain-language `display_error`
 
 - New column `extraction_results_flat.display_error` (TEXT, applied; SQL in `Backend/prisma/add_display_error.sql`; Prisma `displayError`). The raw SAP text stays in `sap_sync_message`.

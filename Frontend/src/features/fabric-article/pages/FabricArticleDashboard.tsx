@@ -80,7 +80,8 @@ const CREATED_ALL_EXPORT_HEADERS = [
     'Source', 'Created Date', 'Approved By',
 ];
 
-const VARIANT_EXTRA_HEADERS =['Row Type', 'Parent Fabric Article Number', 'Variant Size', 'Variant Color', 'SAP Article ID'] as const;
+// Fabric variants are colour-only: no Variant Size; no Parent column (the GENERIC row above is the parent) — 2026-12-16.
+const VARIANT_EXTRA_HEADERS =['Row Type', 'Variant Color', 'SAP Article ID'] as const;
 
 function mapVariantExportRow(row: any): ExportDataItem {
   const rawDate = row.createdAt ? new Date(row.createdAt) : null;
@@ -120,8 +121,6 @@ function mapVariantExportRow(row: any): ExportDataItem {
     Source:                       row.source || '',
     'Created Date':               formattedDate,
     'Row Type':                   row._rowType || '',
-    'Parent Fabric Article Number': row._parentArticleNumber || '',
-    'Variant Size':               row.variantSize || '',
     'Variant Color':              row.variantColor || '',
     'SAP Article ID':             row.sapArticleId || '',
   };
@@ -421,6 +420,9 @@ export default function ApproverDashboard({ pathType }: ApproverDashboardProps =
       const params = new URLSearchParams();
       params.set('source', dataSource);
       params.set('pathType', 'created');
+      // Generic rows each followed by their colour variants (2026-12-16 — this flag was missing,
+      // so the button downloaded the same generic-only file as "All").
+      params.set('withVariants', '1');
       if (divisionFilter !== 'ALL') params.set('division', divisionFilter);
       if (subDivisionFilter !== 'ALL') params.set('subDivision', subDivisionFilter);
       if (majorCategoryFilter) params.set('majorCategory', majorCategoryFilter);
@@ -440,20 +442,29 @@ export default function ApproverDashboard({ pathType }: ApproverDashboardProps =
         return;
       }
 
-      const variantHeaders = [...exportHeaders, ...VARIANT_EXTRA_HEADERS];
+      // Variant columns sit right after "Fabric Article Number" (2026-12-16).
+      const fanIdx = exportHeaders.indexOf('Fabric Article Number');
+      const variantHeaders = fanIdx >= 0
+        ? [...exportHeaders.slice(0, fanIdx + 1), ...VARIANT_EXTRA_HEADERS, ...exportHeaders.slice(fanIdx + 1)]
+        : [...VARIANT_EXTRA_HEADERS, ...exportHeaders];
       const exportData = allRows.map(mapVariantExportRow);
 
       const divLabel = fabricExportDivLabel(divisionFilter);
-      await exportToExcel(exportData, variantHeaders, [], undefined, { fileBaseName: `Fabric-Article-Created-Variants${divLabel}` });
+      await exportToExcel(exportData, variantHeaders, [], undefined, {
+        fileBaseName: `Fabric-Article-Created-Variants${divLabel}`,
+        // Variant rows in a light slate so they stand apart from their generic row.
+        rowFill: (r) => (r['Row Type'] === 'VARIANT' ? 'FFEEF2F7' : undefined),
+      });
       message.dismiss(loadingId);
-      message.success(`Exported ${allRows.length} rows`);
+      const vCount = Number(result.variantCount ?? allRows.filter((r) => r._rowType === 'VARIANT').length);
+      message.success(`Exported ${allRows.length - vCount} articles + ${vCount} variants`);
     } catch {
       message.dismiss(loadingId);
       message.error('Export failed. Please try again.');
     } finally {
       setExportingWithVariants(false);
     }
-  }, [divisionFilter, subDivisionFilter, majorCategoryFilter, searchText, dateRangeFilter, exportHeaders]);
+  }, [divisionFilter, subDivisionFilter, majorCategoryFilter, searchText, dateRangeFilter, exportHeaders, dataSource]);
 
   // ─── Selective export ─────────────────────────────────────────────────────────
 
