@@ -118,7 +118,7 @@ Attribute values: 5-minute cache (`getAttributes`)
 | `buildArticleDescription` | `utils/articleDescriptionBuilder.ts` | fields → 40-char string |
 | `getMcCodeByMajorCategory` | `utils/mcCodeMapper.ts` | majorCategory → mcCode |
 | `getHsnCodeByMcCode` | `utils/hsnMapper.ts` | mcCode → hsnTaxCode |
-| `getSegmentByCategoryAndMrp` | `utils/segmentRangeMapper.ts` | (majorCategory, mrp) → segment |
+| `getSegmentFromMaster` | `services/segmentMasterService.ts` | (majorCategory, mrp) → segment from `maj_cat_segment` (null if no rows) |
 
 ---
 

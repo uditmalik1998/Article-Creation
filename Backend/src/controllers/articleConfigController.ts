@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { prismaClient as prisma } from '../utils/prisma';
+import { listMcCatalog } from '../utils/mcCodeMapper';
 
 // Maps masterAttribute.key (schema key) → extractionResultFlat column name (dbField)
 // This is the backend counterpart of SCHEMA_KEY_TO_DB_FIELD in the frontend.
@@ -66,5 +67,18 @@ export async function getSegmentRanges(req: Request, res: Response) {
     res.json({ success: true, data: rows.map(r => ({ segment_type: r.segment_type, min: Number(r.min), max: Number(r.max) })) });
   } catch (err: any) {
     res.status(500).json({ success: false, message: 'Failed to fetch segment ranges' });
+  }
+}
+
+/**
+ * GET /api/article-config/mc-catalog — FG major category catalog from
+ * major_category_details (name, MC code, division, sub-division, active).
+ * Loaded once by the frontend after login (replaced Frontend mc-code-list JSON, 2026-12-16).
+ */
+export async function getMcCatalog(_req: Request, res: Response) {
+  try {
+    res.json({ success: true, data: await listMcCatalog() });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: 'Failed to fetch major category catalog' });
   }
 }

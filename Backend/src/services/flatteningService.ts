@@ -105,7 +105,7 @@ export class FlatteningService {
         const finalMrp = (explicitMrp != null && explicitMrp > 1) ? explicitMrp : null;
 
         const rawMajorCategory = resultsMap.get('major_category') || job.category?.code;
-        const mappedMcCode = getMcCodeByMajorCategory(rawMajorCategory);
+        const mappedMcCode = await getMcCodeByMajorCategory(rawMajorCategory);
         const majorCategory = mappedMcCode ? rawMajorCategory : null;
         const normalizedWeight = this.extractNumericWeight(
             resultsMap.get('m_fab_weight')
@@ -143,7 +143,7 @@ export class FlatteningService {
             // All 41 Attributes
             majorCategory, // mc code list-valid major category (mc des) only
             mcCode: mappedMcCode,
-            hsnTaxCode: mappedMcCode ? (getHsnCodeByMcCode(mappedMcCode)?.toString() ?? null) : null,
+            hsnTaxCode: mappedMcCode ? ((await getHsnCodeByMcCode(mappedMcCode)) ?? null) : null,
             vendorName: resultsMap.get('vendor_name'),
             designNumber: resultsMap.get('design_number'),
             // pptNumber intentionally NOT set from AI extraction — only SRM sync populates this
@@ -203,7 +203,7 @@ export class FlatteningService {
             vendorCode: normalizedVendorCode,
 
             // Hierarchy Mapping
-            // Priority: watcher/user-provided > user-selected (resultsMap) > JSON lookup by majorCategory > category hierarchy
+            // Priority: watcher/user-provided > user-selected (resultsMap) > major_category_details lookup > category hierarchy
             // NOTE: resultsMap.get('division') holds the user's selected division (e.g. 'LADIES') stored
             // as an extraction attribute during the simplified flow. It must take priority over
             // getDivisionByMajorCategory() which would derive MENS from a major category like MW_TEES_FS
@@ -211,14 +211,14 @@ export class FlatteningService {
             division: (job.watcherDivision as string | null | undefined)
               || (job.division as string | null | undefined)
               || resultsMap.get('division')
-              || getDivisionByMajorCategory(rawMajorCategory)
+              || (await getDivisionByMajorCategory(rawMajorCategory))
               || job.category?.subDepartment?.department?.name
               || null,
-            // Priority: watcher/user-provided > user-selected (resultsMap) > JSON lookup by majorCategory > category hierarchy
+            // Priority: watcher/user-provided > user-selected (resultsMap) > major_category_details lookup > category hierarchy
             subDivision: (job.watcherSubDivision as string | null | undefined)
               || (job.subDivision as string | null | undefined)
               || resultsMap.get('sub_division')
-              || getSubDivisionByMajorCategory(rawMajorCategory)
+              || (await getSubDivisionByMajorCategory(rawMajorCategory))
               || job.category?.subDepartment?.code
               || null,
             referenceArticleNumber: resultsMap.get('reference_article_number') || null,

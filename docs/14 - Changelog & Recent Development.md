@@ -5,6 +5,30 @@
 
 ---
 
+## 2026-12-16 — Frontend major category catalog from `major_category_details` (frontend JSON removed)
+- New `GET /api/article-config/mc-catalog` (articleConfigController `getMcCatalog` → `listMcCatalog()` in mcCodeMapper). It returns name, MC code, division, sub-division and active (mc_status ≠ IN), using the same matching rules as the backend lookups.
+- `Frontend/src/data/majorCategoryMcCodeMap.ts` keeps its sync exports (`getMcCodeByMajorCategory`, `MAJOR_CATEGORY_ALLOWED_VALUES`, `getMajorCategoriesByDivision`), now filled by `loadMcCatalog()`. `MainLayout` calls it once after login and shows "Loading…" in the content area until it finishes. A failed load doesn't block the page; it retries on the next mount.
+- Dropdown lists (`MAJOR_CATEGORY_ALLOWED_VALUES`, by-division list) now show **active** categories only (IN hidden). The MC code lookup still covers all. Used on the FG/Body dashboards' major category filter and the extraction page.
+- Deleted `Frontend/src/data/mc-code-list-major-category.json`. `Backend/scripts/seed-major-categories.ts` (manual one-off, May 2026) read it and no longer runs. Not touched: `data/majorCategoryMap.ts` (separate list used by majCatAttributeMap).
+- Deploy: backend first (new endpoint), then frontend.
+
+## 2026-12-16 — FG MC code / division / sub-division from `major_category_details` (mc-code-list-major-category.json removed, backend)
+- `utils/mcCodeMapper.ts` rewritten: one cached read of `major_category_details` (5 min, ACT rows first, last good copy kept on DB error) serves `getMcCodeByMajorCategory`, `getDivisionByMajorCategory`, `getSubDivisionByMajorCategory` and `getHsnCodeByMcCode`. All are async; callers await them (ApproverController MC fill, simplifiedExtractionController ×2 category check, flatteningService MC + division + sub-division fallback, srmSyncService).
+- Matching: name → `mc_des` first (one MC code per mc_des), then `maj_cat` only if it has exactly one MC code. IBW_THRM_W and L_CO-ORD_SET have several codes and resolve only through their mc_des names (IBW_THRM_L/U, L_CO-ORD_SET_KNITS/WOVEN, L_CO-ORD_SET).
+- Compared to the old JSON: MC code and division are the same for every category in both. Sub-division now uses the table's newer values (32 differ, e.g. IB_B_SUIT_FS → IB, was KB-SETS). No longer found: M_HOLI, MW_TXT_JKT_FS, L_SKIRT_LNG_BASIC, L_T_CROP_TOP_HS (no FG articles in the last 60 days). About 190 categories found now that the JSON didn't have.
+- Deleted `Backend/src/data/mc-code-list-major-category.json`. The Frontend copy followed the same day (entry above).
+
+## 2026-12-16 — FG HSN code from `major_category_details` (hsncode.json removed)
+- `getHsnCodeByMcCode` (utils/mcCodeMapper.ts) now reads `major_category_details` (TRIM mc_code → hsn_code) and caches the whole map for 5 minutes. On a DB error it keeps the last good map. It is now async; all 6 callers `await` it (ApproverController MC/HSN fill ×2 + MC change, enhancedExtractionController save, flatteningService, srmSyncService).
+- Checked first: all 313 MC codes in the JSON are in the table with the same HSN; the table adds 240 MC codes the JSON didn't have; no MC code has two HSNs.
+- Deleted `src/data/hsncode.json`. (The MC code JSON followed the same day — see entry above.) Backend only; GM and Fabric HSN are unchanged (their own tables).
+
+## 2026-12-16 — Segment: JSON backup removed (`segment-ranges.json`)
+- `getSegmentFromMaster` (segmentMasterService.ts) now uses only Admin → Segment Master (`maj_cat_segment`). If a major category has no rows there, the segment is null; the backup to `src/data/segment-ranges.json` is gone.
+- Deleted `src/utils/segmentRangeMapper.ts` and `src/data/segment-ranges.json` (no other users). `SEGMENT_RANGE_FILE_PATH` env is no longer read.
+- Checked before removing: of the 328 categories in the JSON, only L_D_JOGGER had no table rows (0 FG articles in the last 60 days).
+- Unchanged: the `/article-config/segment-ranges` endpoint, which always read the table. Backend only. Docs 05/08/12 updated.
+
 ## 2026-12-15 — Second Big Size slot: add the remaining sizes later
 
 - The **Big Size** header button (New page and Created page) now stays visible while the base has fewer than 2 Big Size articles and every existing one has its own size list (`bigSlotFree`). It hides once both slots are used, or when an old copy has no size list (that copy covers every size).

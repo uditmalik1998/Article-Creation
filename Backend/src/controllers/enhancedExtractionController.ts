@@ -493,7 +493,7 @@ export class EnhancedExtractionController {
           // HSN Tax Code — derived from mc_code
           const mcCodeForHsn = watcherFields.mcCode;
           if (mcCodeForHsn) {
-            const hsn = getHsnCodeByMcCode(mcCodeForHsn);
+            const hsn = await getHsnCodeByMcCode(mcCodeForHsn);
             if (hsn) overrides.hsnTaxCode = hsn;
           }
 

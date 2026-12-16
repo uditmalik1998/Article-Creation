@@ -322,7 +322,7 @@ export class ApproverController {
         const idsByCode = new Map<string, string[]>();
 
         for (const row of missingRows) {
-            const code = getMcCodeByMajorCategory(row.majorCategory);
+            const code = await getMcCodeByMajorCategory(row.majorCategory);
             if (!code) continue;
 
             const ids = idsByCode.get(code) || [];
@@ -332,12 +332,15 @@ export class ApproverController {
 
         if (idsByCode.size === 0) return 0;
 
+        const hsnByCode = new Map<string, string | null>();
+        for (const mcCode of idsByCode.keys()) hsnByCode.set(mcCode, await getHsnCodeByMcCode(mcCode));
+
         const updates = Array.from(idsByCode.entries()).map(([mcCode, ids]) =>
             prisma.extractionResultFlat.updateMany({
                 where: { id: { in: ids } },
                 data: {
                     mcCode,
-                    hsnTaxCode: getHsnCodeByMcCode(mcCode)
+                    hsnTaxCode: hsnByCode.get(mcCode) ?? null
                 }
             })
         );
@@ -365,7 +368,7 @@ export class ApproverController {
         const idsByHsn = new Map<string, string[]>();
 
         for (const row of rows) {
-            const mappedHsn = getHsnCodeByMcCode(row.mcCode);
+            const mappedHsn = await getHsnCodeByMcCode(row.mcCode);
             if (!mappedHsn) continue;
 
             const ids = idsByHsn.get(mappedHsn) || [];
@@ -2774,7 +2777,7 @@ export class ApproverController {
                 data.mcCode = null;
                 data.hsnTaxCode = null;
             } else if (data.mcCode !== undefined) {
-                data.hsnTaxCode = getHsnCodeByMcCode(data.mcCode) || null;
+                data.hsnTaxCode = (await getHsnCodeByMcCode(data.mcCode)) || null;
             }
 
             // Snapshot full row for history comparison (before the update)
