@@ -185,7 +185,7 @@ sequenceDiagram
 **Auto-derivations on save** (server-side):
 - `mcCode` ← `getMcCodeByMajorCategory(majorCategory)`
 - `hsnTaxCode` ← `getHsnCodeByMcCode(mcCode)`
-- `segment` ← `getSegmentByCategoryAndMrp(majorCategory, mrp)`
+- `segment` ← `getSegmentFromMaster(majorCategory, mrp)` (Admin Segment Master, `maj_cat_segment`; no JSON backup since 2026-12-16)
 - `articleDescription` ← 40-char built from ordered attribute fields
 
 ---

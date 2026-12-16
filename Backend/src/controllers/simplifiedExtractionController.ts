@@ -80,7 +80,7 @@ export class SimplifiedExtractionController {
 
       // Load category from DB (falls back to hardcoded if DB is empty)
       const dbCategory = await hierarchyService.getCategoryForExtraction(normalizedMajorCategory);
-      if (!dbCategory && !getMcCodeByMajorCategory(normalizedMajorCategory)) {
+      if (!dbCategory && !(await getMcCodeByMajorCategory(normalizedMajorCategory))) {
         res.status(400).json({
           success: false,
           error: 'Invalid majorCategory. Category not found.',
@@ -206,7 +206,7 @@ export class SimplifiedExtractionController {
 
       const normalizedMajorCategory = String(majorCategory || '').trim();
       const dbCategory = await hierarchyService.getCategoryForExtraction(normalizedMajorCategory);
-      if (!dbCategory && !getMcCodeByMajorCategory(normalizedMajorCategory)) {
+      if (!dbCategory && !(await getMcCodeByMajorCategory(normalizedMajorCategory))) {
         res.status(400).json({ success: false, error: 'Invalid majorCategory. Category not found.', timestamp: Date.now() });
         return;
       }

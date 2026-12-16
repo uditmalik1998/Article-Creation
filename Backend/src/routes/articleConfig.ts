@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getFieldConfigs, getSegmentRanges } from '../controllers/articleConfigController';
+import { getFieldConfigs, getSegmentRanges, getMcCatalog } from '../controllers/articleConfigController';
 import { getMajCatGridValues, getMandatoryGridValues } from '../controllers/adminController';
 
 const router = Router();
@@ -12,5 +12,6 @@ router.get('/fields', getFieldConfigs);
 router.get('/majcat-grid', getMajCatGridValues);
 router.get('/mandatory-grid', getMandatoryGridValues);
 router.get('/segment-ranges', getSegmentRanges);
+router.get('/mc-catalog', getMcCatalog);
 
 export default router;

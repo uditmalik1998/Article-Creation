@@ -1,5 +1,4 @@
 import { prismaClient as prisma } from '../utils/prisma';
-import { getSegmentByCategoryAndMrp } from '../utils/segmentRangeMapper';
 
 type Band = { segmentType: string; min: number; max: number };
 
@@ -26,9 +25,8 @@ async function getBands(mc: string): Promise<Band[]> {
 /**
  * Segment (E / V / P / SP) for a major category + MRP, read from Admin → Segment
  * Master (maj_cat_segment) — the table admins maintain and the article card uses.
- *
- * The bundled data/segment-ranges.json is an older snapshot with no set (S-…)
- * categories, so it is used only when the category has no rows in the table.
+ * A category with no rows in the table gets no segment (null). The old
+ * data/segment-ranges.json backup was removed on 2026-12-16.
  */
 export async function getSegmentFromMaster(majorCategory?: string | null, mrp?: unknown): Promise<string | null> {
   const mc = (majorCategory || '').trim().toUpperCase();
@@ -37,8 +35,6 @@ export async function getSegmentFromMaster(majorCategory?: string | null, mrp?: 
   if (!Number.isFinite(m)) return null;
 
   const bands = await getBands(mc);
-  if (bands.length === 0) return getSegmentByCategoryAndMrp(majorCategory, mrp);
-
   const hit = bands.find((b) => m >= b.min && m <= b.max);
   return hit ? hit.segmentType : null;
 }

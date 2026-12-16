@@ -706,8 +706,8 @@ async function insertRow(row: SrmRow, rawArticleId?: string): Promise<{ id: stri
   else if (month >= 4 && month <= 6) season = `S${yearShort}`;
   else if (month >= 7 && month <= 9) season = `A${yearShort}`;
 
-  const mcCode     = getMcCodeByMajorCategory(row.major_category) || null;
-  const hsnTaxCode = mcCode ? (getHsnCodeByMcCode(mcCode) || null) : null;
+  const mcCode     = (await getMcCodeByMajorCategory(row.major_category)) || null;
+  const hsnTaxCode = mcCode ? ((await getHsnCodeByMcCode(mcCode)) || null) : null;
   const rate       = row.price > 0 ? row.price : null;
   const segment    = (await getSegmentFromMaster(row.major_category, rate ? rate as any : null)) || null;
 

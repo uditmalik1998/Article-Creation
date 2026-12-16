@@ -130,7 +130,7 @@ enum GarmentType {
 | `articleDescription` | Max 40 chars. Auto-built from ordered attribute fields. |
 | `mcCode` | Derived from `majorCategory` via `getMcCodeByMajorCategory()` |
 | `hsnTaxCode` | Derived from `mcCode` via `getHsnCodeByMcCode()` |
-| `segment` | Derived from `(majorCategory, mrp)` via `getSegmentByCategoryAndMrp()` |
+| `segment` | Derived from `(majorCategory, mrp)` via `getSegmentFromMaster()` (`maj_cat_segment` table only) |
 | `sapArticleId` | SAP article number returned by ZMM_ART_CREATION_RFC |
 
 ---
@@ -141,7 +141,7 @@ enum GarmentType {
 |------|---------|
 | `Backend/data/MANDATORY GRID DATA.xlsx` | Source of truth for mandatory fields per major category |
 | `Backend/data/segment-ranges.json` | MRP ranges per major category/segment |
-| `Backend/data/hsncode.json` | HSN tax codes by MC code |
+| `major_category_details.hsn_code` (DB) | FG HSN tax codes by MC code — replaced `hsncode.json` on 2026-12-16 |
 
 ## Static Data Files (Frontend)
 
