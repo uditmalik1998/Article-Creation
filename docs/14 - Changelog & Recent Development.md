@@ -29,6 +29,16 @@
 - Checked before removing: of the 328 categories in the JSON, only L_D_JOGGER had no table rows (0 FG articles in the last 60 days).
 - Unchanged: the `/article-config/segment-ranges` endpoint, which always read the table. Backend only. Docs 05/08/12 updated.
 
+## 2026-12-16 — FG FAB card: FABRIC ARTICLE DESC uses the Fabric Article rule
+
+- Before: the FG FAB card joined **every** filled FAB row in card order (incl. M_WEAVE_02, M_CONSTRUCTION, M_FINISH …), e.g. `K-P-SLD-RIB-MLNG-150D-180-200-97%_P_3%_LYC-NS_FNSH-54"-N_LYC`.
+- Now: one shared builder, `Frontend/src/shared/utils/fabricArticleDesc.ts` (`buildFabricArticleDesc`), used by the Fabric Article pages and the FG FAB card. The FG card picks the sequence from **M_FAB_DIV**, because the FG division is MENS / LADIES:
+  - K / RFD_K (Knits): M_FAB_DIV-M_YARN-M_WEAVE_01-M_LYCRA-M_FAB_MAIN_MVGR_2-M_WIDTH-**M_GSM**-M_COUNT-M_COMPOSITION
+  - W / RFD_W / DNM (Woven / Denim): the same, with **M_OUNZ** in place of M_GSM.
+  - The same example article now gives `K-P-RIB-N_LYC-SLD-54"-180-200-150D-97%_P_3%_LYC`.
+- Used by the live rebuild effect (PENDING articles; it auto-saves when the value changes), by `handleSave` when a FAB attribute changes, and by the "Auto-fill" link. The Fabric pages behave the same as before; their builder just moved to the shared file.
+- Effect: a PENDING FG article that is opened gets its stored description rewritten to the new format. Approved / Created articles are not touched.
+
 ## 2026-12-16 — Fabric Created "With variants" download fixed
 
 - Bug: Fabric Article › Created › Download **With variants** called `/approver/fabric-article-data/export-all` with the same parameters as **All**, so it returned generic rows only.
