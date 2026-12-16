@@ -285,7 +285,7 @@ export async function duplicateForKidsDivision(flatId: string): Promise<void> {
           approvedAt: _approvedAt,
           sapSyncStatus: _sapSyncStatus,
           sapArticleId: _sapArticleId,
-          sapSyncMessage: _sapSyncMessage,
+          sapSyncMessage: _sapSyncMessage, displayError: _displayError,
           imageExtractionRawData: _imageExtractionRawData,
           ...rest
         } = original;

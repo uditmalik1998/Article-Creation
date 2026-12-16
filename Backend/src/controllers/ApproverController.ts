@@ -20,6 +20,7 @@ import { storageService, type WatermarkLabel } from '../services/storageService'
 import { ARTICLE_DESCRIPTION_SOURCE_FIELDS, buildArticleDescription } from '../utils/articleDescriptionBuilder';
 import { getExcludedDescriptionFields } from '../utils/categoryFieldVisibility';
 import { prismaClient as prisma } from '../utils/prisma';
+import { buildSapDisplayError } from '../services/sapDisplayError';
 import { syncGenericToVariants, addColorVariants, getSizesForMajCat, rebuildVariantsForMajCat, parseBigSizeSizes } from '../services/variantCreationService';
 import { hasVendorCode, isValidVendorCode, normalizeVendorCode } from '../utils/vendorCode';
 import { getSetMcIndex, setProblems, SET_PARTS_USE_SET_MC, normalMcForCategory } from '../services/setMcMasterService';
@@ -942,6 +943,7 @@ export class ApproverController {
                     approvedAt: true,
                     sapSyncStatus: true,
                     sapSyncMessage: true,
+                    displayError: true,
                     sapArticleId: true,
                     createdAt: true,
                     updatedAt: true,
@@ -2526,7 +2528,7 @@ export class ApproverController {
                     articleNumber: true, division: true, subDivision: true, majorCategory: true,
                     vendorName: true, vendorCode: true, designNumber: true, pptNumber: true,
                     referenceArticleNumber: true, referenceArticleDescription: true,
-                    approvalStatus: true, sapSyncStatus: true, sapSyncMessage: true, sapArticleId: true,
+                    approvalStatus: true, sapSyncStatus: true, sapSyncMessage: true, displayError: true, sapArticleId: true,
                     createdAt: true, updatedAt: true, userName: true, source: true,
                     rate: true, mrp: true, colour: true,
                     fabricMainMvgr: true, pattern: true, fit: true, neck: true, neckDetails: true,
@@ -4328,9 +4330,12 @@ export class ApproverController {
             const finalizedSyncResults = syncResults.map((syncResult: any) => ({ ...syncResult }));
 
             const syncUpdates = finalizedSyncResults.map((syncResult: any) => {
+                const src = approvedItemById.get(syncResult.id) as { majorCategory?: string | null; mcCode?: string | null } | undefined;
                 const data: any = {
                     sapSyncStatus: syncResult.success ? SapSyncStatus.SYNCED : SapSyncStatus.FAILED,
-                    sapSyncMessage: syncResult.message
+                    sapSyncMessage: syncResult.message,
+                    // Plain-language reason for users (2026-12-16); null when SAP succeeded or the error is unknown.
+                    displayError: syncResult.success ? null : buildSapDisplayError(syncResult.message, { majorCategory: src?.majorCategory, mcCode: src?.mcCode }),
                 };
 
                 if (syncResult.sapArticleNumber) {
@@ -4837,6 +4842,7 @@ export class ApproverController {
             approvalStatus: 'PENDING' as const,
             sapSyncStatus: SapSyncStatus.NOT_SYNCED,
             sapSyncMessage: null,
+            displayError: null,
             approvedBy: null,
             approvedAt: null,
         };
@@ -5352,7 +5358,7 @@ export class ApproverController {
                 approvedAt: _approvedAt,
                 sapSyncStatus: _sapSyncStatus,
                 sapArticleId: _sapArticleId,
-                sapSyncMessage: _sapSyncMessage,
+                sapSyncMessage: _sapSyncMessage, displayError: _displayError,
                 articleNumber: _articleNumber,
                 fabricArticleNumber: _fabricArticleNumber,
                 fabricArticleDescription: _fabricArticleDescription,
@@ -5404,6 +5410,7 @@ export class ApproverController {
                     sapSyncStatus: 'NOT_SYNCED',
                     sapArticleId: null,
                     sapSyncMessage: null,
+                    displayError: null,
                     articleNumber: null,
                     fabricArticleNumber: null,
                     fabricArticleDescription: null,
@@ -7899,7 +7906,43 @@ export class ApproverController {
             ...ApproverController.fabricArticleDataRowToItem(r),
             approvedByName: r.approvedBy != null ? approverNames.get(r.approvedBy) ?? null : null,
         }));
-        return res.json({ data });
+        if (query.withVariants !== '1') return res.json({ data });
+
+        // "With variants" (Created tab, 2026-12-16): each generic row is followed by its colour
+        // variants from fabric_variants_article_data (linked by generic_article_id = fabric_article_data.id).
+        const ids = rows.map((r) => String(r.id));
+        const variants: Awaited<ReturnType<typeof prisma.fabricVariantArticleData.findMany>> = [];
+        for (let i = 0; i < ids.length; i += 5000) {
+            variants.push(...await prisma.fabricVariantArticleData.findMany({
+                where: { genericArticleId: { in: ids.slice(i, i + 5000) } },
+                orderBy: [{ createdAt: 'asc' }],
+            }));
+        }
+        const byGeneric = new Map<string, typeof variants>();
+        for (const v of variants) {
+            const k = v.genericArticleId ?? '';
+            if (!byGeneric.has(k)) byGeneric.set(k, []);
+            byGeneric.get(k)!.push(v);
+        }
+        const out: Record<string, unknown>[] = [];
+        for (const g of data as Record<string, any>[]) {
+            const genericNo = g.fabricArticleNumber ?? null;
+            out.push({ ...g, _rowType: 'GENERIC', _parentArticleNumber: '', sapArticleId: genericNo });
+            for (const v of byGeneric.get(String(g.id)) ?? []) {
+                out.push({
+                    ...g,
+                    _rowType: 'VARIANT',
+                    _parentArticleNumber: genericNo ?? v.genericArticleNumber ?? '',
+                    variantColor: v.variantColor ?? null,
+                    variantSize: null, // fabric variants are colour-only
+                    sapArticleId: v.variantArticleNumber ?? null,
+                    sapSyncStatus: v.sapSyncStatus ?? g.sapSyncStatus,
+                    imageUrl: v.imageUrl || g.imageUrl,
+                    createdAt: v.createdAt ?? g.createdAt,
+                });
+            }
+        }
+        return res.json({ data: out, variantCount: variants.length });
     };
 
     static getFabricArticleDataById = async (req: Request, res: Response) => {

@@ -619,6 +619,7 @@ model ExtractionResultFlat {
   sapSyncStatus               SapSyncStatus  @default(NOT_SYNCED) @map("sap_sync_status")
   sapArticleId                String?        @map("sap_article_id") @db.VarChar(100)
   sapSyncMessage              String?        @map("sap_sync_message")
+  displayError                String?        @map("display_error") // plain-language SAP error for users (2026-12-16)
 
   // SRM dedup key — set ONCE on insert from SRM, NEVER updated even if user edits designNumber
   srmOriginalDesignNumber     String?        @map("srm_original_design_number") @db.VarChar(255)

@@ -37,6 +37,7 @@ export interface ApproverItem {
   // QUEUED / SENDING: FG variants of older articles held in the SAP quiet window (2026-11-30)
   sapSyncStatus: 'NOT_SYNCED' | 'PENDING' | 'SYNCED' | 'FAILED' | 'QUEUED' | 'SENDING';
   sapSyncMessage: string | null;
+  displayError?: string | null; // plain-language SAP error (2026-12-16)
   sapArticleId: string | null;
   createdAt: string;
   updatedAt: string;

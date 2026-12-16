@@ -29,6 +29,26 @@
 - Checked before removing: of the 328 categories in the JSON, only L_D_JOGGER had no table rows (0 FG articles in the last 60 days).
 - Unchanged: the `/article-config/segment-ranges` endpoint, which always read the table. Backend only. Docs 05/08/12 updated.
 
+## 2026-12-16 — Fabric Created "With variants" download fixed
+
+- Bug: Fabric Article › Created › Download **With variants** called `/approver/fabric-article-data/export-all` with the same parameters as **All**, so it returned generic rows only.
+- Fix: the frontend now sends `withVariants=1`. `getFabricArticleDataExportAll` then puts each generic row (Row Type GENERIC, SAP Article ID = fabric article number) followed by its colour variants from `fabric_variants_article_data`, linked by `generic_article_id` = `fabric_article_data.id`. Variant rows have Row Type VARIANT, Parent Fabric Article Number, Variant Color, SAP Article ID = variant article number, and the variant's SAP status and photo. Fabric variants have no size, so Variant Size is empty.
+- Columns: Row Type, Variant Color and SAP Article ID come right after Fabric Article Number. Variant Size and Parent Fabric Article Number were removed (fabric variants are colour-only; the GENERIC row above is the parent). VARIANT rows have a light slate fill (`FFEEF2F7`) via the new `rowFill` option of `exportToExcel`.
+- The success toast reads "Exported N articles + M variants". "All" is unchanged. At the time there were 86 fabric variants in the DB.
+
+## 2026-12-16 — FG failed articles: plain-language `display_error`
+
+- New column `extraction_results_flat.display_error` (TEXT, applied; SQL in `Backend/prisma/add_display_error.sql`; Prisma `displayError`). The raw SAP text stays in `sap_sync_message`.
+- `Backend/src/services/sapDisplayError.ts` → `buildSapDisplayError(message, { majorCategory, mcCode })`. Rules:
+  - "The transferred characteristic X does not exist" → "X does not exist in SAP for major category <MC> (MC <code>). Contact the MDM team."
+  - "No entry in key field MATNR" → "Major category <MC> is not set up in SAP (ZMC_MASTER). Contact the MDM team."
+  - "Classification was not possible" → "SAP could not classify this article under major category <MC> — a characteristic or value is missing in its SAP class. Contact the MDM team."
+  - Any other error → NULL, and the UI shows the raw text.
+- Set when the approve worker saves the SAP result (NULL on success). Cleared on revert and on the duplicate reset. Not copied by duplicate or the KIDS duplicate. Added to the getItems and getById selects.
+- Backfill: existing FAILED rows were updated with the same rules in SQL.
+- FG New page "⚠ SAP Remark" tooltip shows `displayError` first (bold), then "SAP message" with the raw text. The post-submit "SAP creation failed" dialog does the same.
+- FG only. Fabric, GM and Body still show the raw message.
+
 ## 2026-12-15 — Second Big Size slot: add the remaining sizes later
 
 - The **Big Size** header button (New page and Created page) now stays visible while the base has fewer than 2 Big Size articles and every existing one has its own size list (`bigSlotFree`). It hides once both slots are used, or when an old copy has no size list (that copy covers every size).
