@@ -1,3 +1,4 @@
+import { buildFabricArticleDesc } from '@/shared/utils/fabricArticleDesc';
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -1844,8 +1845,9 @@ const ArticleCard = React.memo(
           const v = prev[field] !== undefined ? prev[field] : (item as any)[field];
           return v ? String(v).trim() : null;
         };
-        const fabParts = FAB_FIELDS.map((f) => getVal(f.field)).filter((v): v is string => Boolean(v) && !/^-+$/.test(v as string));
-        const newFabDesc = fabParts.length > 0 ? fabParts.join('-').replace(/-{2,}/g, '-').replace(/-+$/, '') : null;
+        // Same rule as the Fabric Article pages (2026-12-16): fixed sequence, M_GSM for
+        // M_FAB_DIV K, M_OUNZ for W / DNM.
+        const newFabDesc = buildFabricArticleDesc(getVal, getVal('fabDiv'));
         const newBodyDesc = buildBodyDescription(getVal);
         // REFERENCE ARTICLE DESC = FABRIC ARTICLE DESC + BODY ARTICLE DESC joined by '-'
         const refParts = [newFabDesc, newBodyDesc].filter(Boolean) as string[];
@@ -2377,8 +2379,9 @@ const ArticleCard = React.memo(
           const v = updates[f] !== undefined ? updates[f] : (localValues[f] !== undefined ? localValues[f] : (item as any)[f]);
           return v ? String(v).trim() : null;
         };
-        const fabParts = FAB_FIELDS.map((f) => getVal(f.field)).filter((v): v is string => Boolean(v) && !/^-+$/.test(v as string));
-        const newFabDesc = fabParts.length > 0 ? fabParts.join('-').replace(/-{2,}/g, '-').replace(/-+$/, '') : null;
+        // Same rule as the Fabric Article pages (2026-12-16): fixed sequence, M_GSM for
+        // M_FAB_DIV K, M_OUNZ for W / DNM.
+        const newFabDesc = buildFabricArticleDesc(getVal, getVal('fabDiv'));
         if (newFabDesc) updates['fabricArticleDescription'] = newFabDesc;
         updates['fabricArticleNumber'] = null;
       }
@@ -4105,14 +4108,12 @@ const ArticleCard = React.memo(
                                   );
                                 };
                                 const fabAutoFill = () => {
-                                  const parts = FAB_FIELDS
-                                    .map((ff) => {
-                                      const v = localValues[ff.field] !== undefined ? localValues[ff.field] : (item as any)[ff.field];
-                                      return v ? String(v).trim() : null;
-                                    })
-                                    .filter((v): v is string => Boolean(v) && !/^-+$/.test(v as string));
-                                  if (parts.length > 0)
-                                    handleSave('fabricArticleDescription', parts.join('-').replace(/-{2,}/g, '-').replace(/-+$/, ''));
+                                  const getVal = (field: string) => {
+                                    const v = localValues[field] !== undefined ? localValues[field] : (item as any)[field];
+                                    return v ? String(v).trim() : null;
+                                  };
+                                  const desc = buildFabricArticleDesc(getVal, getVal('fabDiv'));
+                                  if (desc) handleSave('fabricArticleDescription', desc);
                                 };
                                 const isFabNoEditing = editingField === 'bot_fabricArticleNumber';
                                 const fabNoDisplayVal =

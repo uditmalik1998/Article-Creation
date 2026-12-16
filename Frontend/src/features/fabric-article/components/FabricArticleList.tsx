@@ -1,3 +1,4 @@
+import { buildFabricArticleDesc as buildSharedFabricArticleDesc, FAB_DESC_SEQUENCE_KNITS } from '@/shared/utils/fabricArticleDesc';
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import {
   FileText,
@@ -154,21 +155,12 @@ const lookupMainMvgr1 = async (mvgr2: string): Promise<string | null> => {
   return mvgr1;
 };
 
-// FABRIC ARTICLE DESC order per division ("FABRIC ARTICLE SEQUENCE.xlsx"):
-// M_FAB_DIV, M_YARN, M_WEAVE_01, M_LYCRA, M_FAB_MAIN_MVGR_2, M_WIDTH, M_GSM (Knits) /
-// M_OUNZ (Woven & Denim), M_COUNT, M_COMPOSITION. Other FAB fields are not part of it.
-const FAB_DESC_SEQUENCE_KNITS = ['fabDiv', 'yarn1', 'weave', 'lycra', 'fabricMainMvgr', 'fWidth', 'gsm', 'fCount', 'composition'];
-const FAB_DESC_SEQUENCE_WOVEN_DENIM = ['fabDiv', 'yarn1', 'weave', 'lycra', 'fabricMainMvgr', 'fWidth', 'fOunce', 'fCount', 'composition'];
+// FABRIC ARTICLE DESC: shared rule (shared/utils/fabricArticleDesc.ts) — the FG FAB card uses it too.
 /** Fields that change the description, plus the division that picks the sequence. */
 const FAB_DESC_TRIGGER_FIELDS = new Set([...FAB_DESC_SEQUENCE_KNITS, 'fOunce', 'division']);
-
-/** Builds FABRIC ARTICLE DESC; division is stored as K / Knits / KNITS, so K… = Knits, anything else = Woven/Denim. */
-const buildFabricArticleDesc = (getVal: (field: string) => string | null): string | null => {
-  const division = (getVal('division') || getVal('fabDiv') || '').trim().toUpperCase();
-  const sequence = division.startsWith('K') ? FAB_DESC_SEQUENCE_KNITS : FAB_DESC_SEQUENCE_WOVEN_DENIM;
-  const parts = sequence.map((field) => getVal(field)).filter((v): v is string => Boolean(v) && !/^-+$/.test(v as string));
-  return parts.length > 0 ? parts.join('-').replace(/-{2,}/g, '-').replace(/-+$/, '') : null;
-};
+/** Division is stored as K / Knits / KNITS, so K… = Knits, anything else = Woven/Denim. */
+const buildFabricArticleDesc = (getVal: (field: string) => string | null): string | null =>
+  buildSharedFabricArticleDesc(getVal, getVal('division') || getVal('fabDiv'));
 
 
 // Schema keys that live in the BOM section only — never shown in attribute card groups
