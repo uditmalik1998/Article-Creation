@@ -16799,6 +16799,7 @@ export namespace Prisma {
     sapSyncStatus: $Enums.SapSyncStatus | null
     sapArticleId: string | null
     sapSyncMessage: string | null
+    displayError: string | null
     srmOriginalDesignNumber: string | null
     srmUniqueId: string | null
   }
@@ -17179,6 +17180,7 @@ export namespace Prisma {
     sapSyncStatus: $Enums.SapSyncStatus | null
     sapArticleId: string | null
     sapSyncMessage: string | null
+    displayError: string | null
     srmOriginalDesignNumber: string | null
     srmUniqueId: string | null
   }
@@ -17563,6 +17565,7 @@ export namespace Prisma {
     sapSyncStatus: number
     sapArticleId: number
     sapSyncMessage: number
+    displayError: number
     srmOriginalDesignNumber: number
     srmUniqueId: number
     imageExtractionRawData: number
@@ -18437,6 +18440,7 @@ export namespace Prisma {
     sapSyncStatus?: true
     sapArticleId?: true
     sapSyncMessage?: true
+    displayError?: true
     srmOriginalDesignNumber?: true
     srmUniqueId?: true
   }
@@ -18817,6 +18821,7 @@ export namespace Prisma {
     sapSyncStatus?: true
     sapArticleId?: true
     sapSyncMessage?: true
+    displayError?: true
     srmOriginalDesignNumber?: true
     srmUniqueId?: true
   }
@@ -19201,6 +19206,7 @@ export namespace Prisma {
     sapSyncStatus?: true
     sapArticleId?: true
     sapSyncMessage?: true
+    displayError?: true
     srmOriginalDesignNumber?: true
     srmUniqueId?: true
     imageExtractionRawData?: true
@@ -19674,6 +19680,7 @@ export namespace Prisma {
     sapSyncStatus: $Enums.SapSyncStatus
     sapArticleId: string | null
     sapSyncMessage: string | null
+    displayError: string | null
     srmOriginalDesignNumber: string | null
     srmUniqueId: string | null
     imageExtractionRawData: JsonValue | null
@@ -20079,6 +20086,7 @@ export namespace Prisma {
     sapSyncStatus?: boolean
     sapArticleId?: boolean
     sapSyncMessage?: boolean
+    displayError?: boolean
     srmOriginalDesignNumber?: boolean
     srmUniqueId?: boolean
     imageExtractionRawData?: boolean
@@ -20471,6 +20479,7 @@ export namespace Prisma {
     sapSyncStatus?: boolean
     sapArticleId?: boolean
     sapSyncMessage?: boolean
+    displayError?: boolean
     srmOriginalDesignNumber?: boolean
     srmUniqueId?: boolean
     imageExtractionRawData?: boolean
@@ -20860,6 +20869,7 @@ export namespace Prisma {
     sapSyncStatus?: boolean
     sapArticleId?: boolean
     sapSyncMessage?: boolean
+    displayError?: boolean
     srmOriginalDesignNumber?: boolean
     srmUniqueId?: boolean
     imageExtractionRawData?: boolean
@@ -21249,13 +21259,14 @@ export namespace Prisma {
     sapSyncStatus?: boolean
     sapArticleId?: boolean
     sapSyncMessage?: boolean
+    displayError?: boolean
     srmOriginalDesignNumber?: boolean
     srmUniqueId?: boolean
     imageExtractionRawData?: boolean
     fgAiAttributes?: boolean
   }
 
-  export type ExtractionResultFlatOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "jobId" | "imageUrl" | "oldImageUrl" | "sourceImageUrl" | "aiCmpCostCutting" | "aiCmpCostStitching" | "aiCmpCostIroning" | "aiCmpCostFinishing" | "backImageUrl" | "articleNumber" | "extractionStatus" | "aiModel" | "avgConfidence" | "processingTimeMs" | "totalAttributes" | "extractedCount" | "inputTokens" | "outputTokens" | "totalTokens" | "apiCost" | "userId" | "userName" | "creatorUser" | "modifyUser" | "extractionDate" | "createdAt" | "updatedAt" | "majorCategory" | "vendorName" | "designNumber" | "pptNumber" | "rate" | "yarn1" | "yarn2" | "fabricMainMvgr" | "weave" | "weaveFullForm" | "composition" | "finish" | "gsm" | "macroMvgr" | "mainMvgr" | "mFab2" | "shade" | "weight" | "lycra" | "neck" | "neckDetails" | "collar" | "placket" | "sleeve" | "bottomFold" | "frontOpenStyle" | "pocketType" | "fit" | "pattern" | "length" | "colour" | "secondaryColour" | "drawcord" | "button" | "zipper" | "zipColour" | "printType" | "printStyle" | "printPlacement" | "patches" | "patchesType" | "embroidery" | "embroideryType" | "wash" | "fatherBelt" | "childBelt" | "division" | "subDivision" | "referenceArticleNumber" | "referenceArticleDescription" | "collarStyle" | "sleeveFold" | "mSet" | "noOfPocket" | "extraPocket" | "dcShape" | "btnColour" | "fCount" | "fConstruction" | "fOunce" | "fWidth" | "fabDiv" | "fabVdr" | "htrfType" | "htrfStyle" | "embPlacement" | "ageGroup" | "mNoOfSize" | "mNoOfClr" | "articleFashionType" | "articleDimension" | "autoBgt" | "roughV2" | "vendorFabricRate" | "finalCost" | "roughRatio" | "roughConsumptionKg" | "roughConsumptionMeter" | "preciseRatio" | "preciseConsumptionKg" | "preciseConsumptionMeter" | "cuttingBgtPrVal" | "cuttingActPrVal" | "cuttingVendorPrVal" | "cuttingFinalPrVal" | "stitchingBgtPrVal" | "stitchingActPrVal" | "stitchingVendorPrVal" | "stitchingFinalPrVal" | "ironingBgtPrVal" | "ironingActPrVal" | "ironingVendorPrVal" | "ironingFinalPrVal" | "finishingBgtPrVal" | "finishingActPrVal" | "finishingVendorPrVal" | "finishingFinalPrVal" | "totalBgtPrVal" | "totalActPrVal" | "totalVendorPrVal" | "totalFinalPrVal" | "bTrimType" | "bTrimTotalAutoBgt" | "bTrimTotalRoughV2" | "bTrimTotalVdrCost" | "bTrimTotalFinalCost" | "mBtnAutoBgt" | "mBtnRoughV2" | "mBtnVdrCost" | "mBtnFinalCost" | "dcAutoBgt" | "dcRoughV2" | "dcVdrCost" | "dcFinalCost" | "zipAutoBgt" | "zipRoughV2" | "zipVdrCost" | "zipFinalCost" | "patchAutoBgt" | "patchRoughV2" | "patchVdrCost" | "patchFinalCost" | "hTrfAutoBgt" | "hTrfRoughV2" | "hTrfVdrCost" | "hTrfFinalCost" | "elasticAutoBgt" | "elasticRoughV2" | "elasticVdrCost" | "elasticFinalCost" | "fusingAutoBgt" | "fusingRoughV2" | "fusingVdrCost" | "fusingFinalCost" | "badgeAutoBgt" | "badgeRoughV2" | "badgeVdrCost" | "badgeFinalCost" | "rivetAutoBgt" | "rivetRoughV2" | "rivetVdrCost" | "rivetFinalCost" | "tapeAutoBgt" | "tapeRoughV2" | "tapeVdrCost" | "tapeFinalCost" | "otherAutoBgt" | "otherRoughV2" | "otherVdrCost" | "otherFinalCost" | "adjusterAutoBgt" | "adjusterRoughV2" | "adjusterVdrCost" | "adjusterFinalCost" | "brotchAutoBgt" | "brotchRoughV2" | "brotchVdrCost" | "brotchFinalCost" | "buckleAutoBgt" | "buckleRoughV2" | "buckleVdrCost" | "buckleFinalCost" | "eyeletsAutoBgt" | "eyeletsRoughV2" | "eyeletsVdrCost" | "eyeletsFinalCost" | "hangingDRingAutoBgt" | "hangingDRingRoughV2" | "hangingDRingVdrCost" | "hangingDRingFinalCost" | "hookAutoBgt" | "hookRoughV2" | "hookVdrCost" | "hookFinalCost" | "labelAutoBgt" | "labelRoughV2" | "labelVdrCost" | "labelFinalCost" | "laceAutoBgt" | "laceRoughV2" | "laceVdrCost" | "laceFinalCost" | "pockettingFabricAutoBgt" | "pockettingFabricRoughV2" | "pockettingFabricVdrCost" | "pockettingFabricFinalCost" | "pockettingReadymadeAutoBgt" | "pockettingReadymadeRoughV2" | "pockettingReadymadeVdrCost" | "pockettingReadymadeFinalCost" | "santaAutoBgt" | "santaRoughV2" | "santaVdrCost" | "santaFinalCost" | "stopperAutoBgt" | "stopperRoughV2" | "stopperVdrCost" | "stopperFinalCost" | "tagAutoBgt" | "tagRoughV2" | "tagVdrCost" | "tagFinalCost" | "tasselsAutoBgt" | "tasselsRoughV2" | "tasselsVdrCost" | "tasselsFinalCost" | "collarAutoBgt" | "collarRoughV2" | "collarVdrCost" | "collarFinalCost" | "aopAutoBgt" | "aopRoughV2" | "aopVdrCost" | "aopFinalCost" | "ribAutoBgt" | "ribRoughV2" | "ribVdrCost" | "ribFinalCost" | "mBtnRate" | "mBtnQty" | "dcRate" | "dcQty" | "zipRate" | "zipQty" | "patchRate" | "patchQty" | "hTrfRate" | "hTrfQty" | "elasticRate" | "elasticQty" | "fusingRate" | "fusingQty" | "badgeRate" | "badgeQty" | "rivetRate" | "rivetQty" | "tapeRate" | "tapeQty" | "otherRate" | "otherQty" | "adjusterRate" | "adjusterQty" | "brotchRate" | "brotchQty" | "buckleRate" | "buckleQty" | "eyeletsRate" | "eyeletsQty" | "hangingDRingRate" | "hangingDRingQty" | "hookRate" | "hookQty" | "labelRate" | "labelQty" | "laceRate" | "laceQty" | "pockettingFabricRate" | "pockettingFabricQty" | "pockettingReadymadeRate" | "pockettingReadymadeQty" | "santaRate" | "santaQty" | "stopperRate" | "stopperQty" | "tagRate" | "tagQty" | "tasselsRate" | "tasselsQty" | "btCollarType" | "btCollarStyle" | "btCollarClr" | "collarRate" | "collarQty" | "btAopType" | "btAopStyle" | "btAopClr" | "aopRate" | "aopQty" | "btRibType" | "btRibStyle" | "btRibClr" | "ribRate" | "ribQty" | "printAutoBgt" | "printRoughV2" | "printVendorCost" | "printFinalCost" | "embAutoBgt" | "embRoughV2" | "embVendorCost" | "embFinalCost" | "washingAutoBgt" | "washingRoughV2" | "washingVendorCost" | "washingFinalCost" | "vaddPrintJson" | "vaddEmpJson" | "vaddTotalAutoBgt" | "vaddTotalRoughV2" | "vaddTotalVendorCost" | "vaddTotalFinalCost" | "pkgCostType" | "boppNetPrice" | "ctnNetPrice" | "barcodeNetPrice" | "kimbleNetPrice" | "taftaNetPrice" | "threadNetPrice" | "bodyArticle" | "bodyArticleDescription" | "fabricArticleNumber" | "fabricArticleDescription" | "attrArticleNums" | "mvgrBrandVendor" | "mcDescription" | "vendorCode" | "mrp" | "impAtrbt2" | "buyingType" | "mcCode" | "segment" | "season" | "hsnTaxCode" | "articleDescription" | "fashionGrid" | "year" | "presentationsType" | "approvalStatus" | "approvedBy" | "approvedAt" | "source" | "imageUncPath" | "isOldArticle" | "isGeneric" | "comboRole" | "comboParentId" | "comboChildOrder" | "setGroupId" | "setRole" | "setName" | "bigSizeId" | "bigSizeGenericArticle" | "bigSizeBaseMajCat" | "bigSizeSizes" | "setLinkStatus" | "setLinkMessage" | "setLinkAttempts" | "setLinkedAt" | "sapSyncStatus" | "sapArticleId" | "sapSyncMessage" | "srmOriginalDesignNumber" | "srmUniqueId" | "imageExtractionRawData" | "fgAiAttributes", ExtArgs["result"]["extractionResultFlat"]>
+  export type ExtractionResultFlatOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "jobId" | "imageUrl" | "oldImageUrl" | "sourceImageUrl" | "aiCmpCostCutting" | "aiCmpCostStitching" | "aiCmpCostIroning" | "aiCmpCostFinishing" | "backImageUrl" | "articleNumber" | "extractionStatus" | "aiModel" | "avgConfidence" | "processingTimeMs" | "totalAttributes" | "extractedCount" | "inputTokens" | "outputTokens" | "totalTokens" | "apiCost" | "userId" | "userName" | "creatorUser" | "modifyUser" | "extractionDate" | "createdAt" | "updatedAt" | "majorCategory" | "vendorName" | "designNumber" | "pptNumber" | "rate" | "yarn1" | "yarn2" | "fabricMainMvgr" | "weave" | "weaveFullForm" | "composition" | "finish" | "gsm" | "macroMvgr" | "mainMvgr" | "mFab2" | "shade" | "weight" | "lycra" | "neck" | "neckDetails" | "collar" | "placket" | "sleeve" | "bottomFold" | "frontOpenStyle" | "pocketType" | "fit" | "pattern" | "length" | "colour" | "secondaryColour" | "drawcord" | "button" | "zipper" | "zipColour" | "printType" | "printStyle" | "printPlacement" | "patches" | "patchesType" | "embroidery" | "embroideryType" | "wash" | "fatherBelt" | "childBelt" | "division" | "subDivision" | "referenceArticleNumber" | "referenceArticleDescription" | "collarStyle" | "sleeveFold" | "mSet" | "noOfPocket" | "extraPocket" | "dcShape" | "btnColour" | "fCount" | "fConstruction" | "fOunce" | "fWidth" | "fabDiv" | "fabVdr" | "htrfType" | "htrfStyle" | "embPlacement" | "ageGroup" | "mNoOfSize" | "mNoOfClr" | "articleFashionType" | "articleDimension" | "autoBgt" | "roughV2" | "vendorFabricRate" | "finalCost" | "roughRatio" | "roughConsumptionKg" | "roughConsumptionMeter" | "preciseRatio" | "preciseConsumptionKg" | "preciseConsumptionMeter" | "cuttingBgtPrVal" | "cuttingActPrVal" | "cuttingVendorPrVal" | "cuttingFinalPrVal" | "stitchingBgtPrVal" | "stitchingActPrVal" | "stitchingVendorPrVal" | "stitchingFinalPrVal" | "ironingBgtPrVal" | "ironingActPrVal" | "ironingVendorPrVal" | "ironingFinalPrVal" | "finishingBgtPrVal" | "finishingActPrVal" | "finishingVendorPrVal" | "finishingFinalPrVal" | "totalBgtPrVal" | "totalActPrVal" | "totalVendorPrVal" | "totalFinalPrVal" | "bTrimType" | "bTrimTotalAutoBgt" | "bTrimTotalRoughV2" | "bTrimTotalVdrCost" | "bTrimTotalFinalCost" | "mBtnAutoBgt" | "mBtnRoughV2" | "mBtnVdrCost" | "mBtnFinalCost" | "dcAutoBgt" | "dcRoughV2" | "dcVdrCost" | "dcFinalCost" | "zipAutoBgt" | "zipRoughV2" | "zipVdrCost" | "zipFinalCost" | "patchAutoBgt" | "patchRoughV2" | "patchVdrCost" | "patchFinalCost" | "hTrfAutoBgt" | "hTrfRoughV2" | "hTrfVdrCost" | "hTrfFinalCost" | "elasticAutoBgt" | "elasticRoughV2" | "elasticVdrCost" | "elasticFinalCost" | "fusingAutoBgt" | "fusingRoughV2" | "fusingVdrCost" | "fusingFinalCost" | "badgeAutoBgt" | "badgeRoughV2" | "badgeVdrCost" | "badgeFinalCost" | "rivetAutoBgt" | "rivetRoughV2" | "rivetVdrCost" | "rivetFinalCost" | "tapeAutoBgt" | "tapeRoughV2" | "tapeVdrCost" | "tapeFinalCost" | "otherAutoBgt" | "otherRoughV2" | "otherVdrCost" | "otherFinalCost" | "adjusterAutoBgt" | "adjusterRoughV2" | "adjusterVdrCost" | "adjusterFinalCost" | "brotchAutoBgt" | "brotchRoughV2" | "brotchVdrCost" | "brotchFinalCost" | "buckleAutoBgt" | "buckleRoughV2" | "buckleVdrCost" | "buckleFinalCost" | "eyeletsAutoBgt" | "eyeletsRoughV2" | "eyeletsVdrCost" | "eyeletsFinalCost" | "hangingDRingAutoBgt" | "hangingDRingRoughV2" | "hangingDRingVdrCost" | "hangingDRingFinalCost" | "hookAutoBgt" | "hookRoughV2" | "hookVdrCost" | "hookFinalCost" | "labelAutoBgt" | "labelRoughV2" | "labelVdrCost" | "labelFinalCost" | "laceAutoBgt" | "laceRoughV2" | "laceVdrCost" | "laceFinalCost" | "pockettingFabricAutoBgt" | "pockettingFabricRoughV2" | "pockettingFabricVdrCost" | "pockettingFabricFinalCost" | "pockettingReadymadeAutoBgt" | "pockettingReadymadeRoughV2" | "pockettingReadymadeVdrCost" | "pockettingReadymadeFinalCost" | "santaAutoBgt" | "santaRoughV2" | "santaVdrCost" | "santaFinalCost" | "stopperAutoBgt" | "stopperRoughV2" | "stopperVdrCost" | "stopperFinalCost" | "tagAutoBgt" | "tagRoughV2" | "tagVdrCost" | "tagFinalCost" | "tasselsAutoBgt" | "tasselsRoughV2" | "tasselsVdrCost" | "tasselsFinalCost" | "collarAutoBgt" | "collarRoughV2" | "collarVdrCost" | "collarFinalCost" | "aopAutoBgt" | "aopRoughV2" | "aopVdrCost" | "aopFinalCost" | "ribAutoBgt" | "ribRoughV2" | "ribVdrCost" | "ribFinalCost" | "mBtnRate" | "mBtnQty" | "dcRate" | "dcQty" | "zipRate" | "zipQty" | "patchRate" | "patchQty" | "hTrfRate" | "hTrfQty" | "elasticRate" | "elasticQty" | "fusingRate" | "fusingQty" | "badgeRate" | "badgeQty" | "rivetRate" | "rivetQty" | "tapeRate" | "tapeQty" | "otherRate" | "otherQty" | "adjusterRate" | "adjusterQty" | "brotchRate" | "brotchQty" | "buckleRate" | "buckleQty" | "eyeletsRate" | "eyeletsQty" | "hangingDRingRate" | "hangingDRingQty" | "hookRate" | "hookQty" | "labelRate" | "labelQty" | "laceRate" | "laceQty" | "pockettingFabricRate" | "pockettingFabricQty" | "pockettingReadymadeRate" | "pockettingReadymadeQty" | "santaRate" | "santaQty" | "stopperRate" | "stopperQty" | "tagRate" | "tagQty" | "tasselsRate" | "tasselsQty" | "btCollarType" | "btCollarStyle" | "btCollarClr" | "collarRate" | "collarQty" | "btAopType" | "btAopStyle" | "btAopClr" | "aopRate" | "aopQty" | "btRibType" | "btRibStyle" | "btRibClr" | "ribRate" | "ribQty" | "printAutoBgt" | "printRoughV2" | "printVendorCost" | "printFinalCost" | "embAutoBgt" | "embRoughV2" | "embVendorCost" | "embFinalCost" | "washingAutoBgt" | "washingRoughV2" | "washingVendorCost" | "washingFinalCost" | "vaddPrintJson" | "vaddEmpJson" | "vaddTotalAutoBgt" | "vaddTotalRoughV2" | "vaddTotalVendorCost" | "vaddTotalFinalCost" | "pkgCostType" | "boppNetPrice" | "ctnNetPrice" | "barcodeNetPrice" | "kimbleNetPrice" | "taftaNetPrice" | "threadNetPrice" | "bodyArticle" | "bodyArticleDescription" | "fabricArticleNumber" | "fabricArticleDescription" | "attrArticleNums" | "mvgrBrandVendor" | "mcDescription" | "vendorCode" | "mrp" | "impAtrbt2" | "buyingType" | "mcCode" | "segment" | "season" | "hsnTaxCode" | "articleDescription" | "fashionGrid" | "year" | "presentationsType" | "approvalStatus" | "approvedBy" | "approvedAt" | "source" | "imageUncPath" | "isOldArticle" | "isGeneric" | "comboRole" | "comboParentId" | "comboChildOrder" | "setGroupId" | "setRole" | "setName" | "bigSizeId" | "bigSizeGenericArticle" | "bigSizeBaseMajCat" | "bigSizeSizes" | "setLinkStatus" | "setLinkMessage" | "setLinkAttempts" | "setLinkedAt" | "sapSyncStatus" | "sapArticleId" | "sapSyncMessage" | "displayError" | "srmOriginalDesignNumber" | "srmUniqueId" | "imageExtractionRawData" | "fgAiAttributes", ExtArgs["result"]["extractionResultFlat"]>
   export type ExtractionResultFlatInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     approver?: boolean | ExtractionResultFlat$approverArgs<ExtArgs>
     comboParent?: boolean | ExtractionResultFlat$comboParentArgs<ExtArgs>
@@ -21664,6 +21675,7 @@ export namespace Prisma {
       sapSyncStatus: $Enums.SapSyncStatus
       sapArticleId: string | null
       sapSyncMessage: string | null
+      displayError: string | null
       srmOriginalDesignNumber: string | null
       srmUniqueId: string | null
       imageExtractionRawData: Prisma.JsonValue | null
@@ -22475,6 +22487,7 @@ export namespace Prisma {
     readonly sapSyncStatus: FieldRef<"ExtractionResultFlat", 'SapSyncStatus'>
     readonly sapArticleId: FieldRef<"ExtractionResultFlat", 'String'>
     readonly sapSyncMessage: FieldRef<"ExtractionResultFlat", 'String'>
+    readonly displayError: FieldRef<"ExtractionResultFlat", 'String'>
     readonly srmOriginalDesignNumber: FieldRef<"ExtractionResultFlat", 'String'>
     readonly srmUniqueId: FieldRef<"ExtractionResultFlat", 'String'>
     readonly imageExtractionRawData: FieldRef<"ExtractionResultFlat", 'Json'>
@@ -94108,6 +94121,7 @@ export namespace Prisma {
     sapSyncStatus: 'sapSyncStatus',
     sapArticleId: 'sapArticleId',
     sapSyncMessage: 'sapSyncMessage',
+    displayError: 'displayError',
     srmOriginalDesignNumber: 'srmOriginalDesignNumber',
     srmUniqueId: 'srmUniqueId',
     imageExtractionRawData: 'imageExtractionRawData',
@@ -95822,6 +95836,7 @@ export namespace Prisma {
     setLinkMessage: 'setLinkMessage',
     sapArticleId: 'sapArticleId',
     sapSyncMessage: 'sapSyncMessage',
+    displayError: 'displayError',
     srmOriginalDesignNumber: 'srmOriginalDesignNumber',
     srmUniqueId: 'srmUniqueId'
   };
@@ -98297,6 +98312,7 @@ export namespace Prisma {
     sapSyncStatus?: EnumSapSyncStatusFilter<"ExtractionResultFlat"> | $Enums.SapSyncStatus
     sapArticleId?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     sapSyncMessage?: StringNullableFilter<"ExtractionResultFlat"> | string | null
+    displayError?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     srmOriginalDesignNumber?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     srmUniqueId?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     imageExtractionRawData?: JsonNullableFilter<"ExtractionResultFlat">
@@ -98688,6 +98704,7 @@ export namespace Prisma {
     sapSyncStatus?: SortOrder
     sapArticleId?: SortOrderInput | SortOrder
     sapSyncMessage?: SortOrderInput | SortOrder
+    displayError?: SortOrderInput | SortOrder
     srmOriginalDesignNumber?: SortOrderInput | SortOrder
     srmUniqueId?: SortOrderInput | SortOrder
     imageExtractionRawData?: SortOrderInput | SortOrder
@@ -99083,6 +99100,7 @@ export namespace Prisma {
     sapSyncStatus?: EnumSapSyncStatusFilter<"ExtractionResultFlat"> | $Enums.SapSyncStatus
     sapArticleId?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     sapSyncMessage?: StringNullableFilter<"ExtractionResultFlat"> | string | null
+    displayError?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     srmOriginalDesignNumber?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     srmUniqueId?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     imageExtractionRawData?: JsonNullableFilter<"ExtractionResultFlat">
@@ -99474,6 +99492,7 @@ export namespace Prisma {
     sapSyncStatus?: SortOrder
     sapArticleId?: SortOrderInput | SortOrder
     sapSyncMessage?: SortOrderInput | SortOrder
+    displayError?: SortOrderInput | SortOrder
     srmOriginalDesignNumber?: SortOrderInput | SortOrder
     srmUniqueId?: SortOrderInput | SortOrder
     imageExtractionRawData?: SortOrderInput | SortOrder
@@ -99868,6 +99887,7 @@ export namespace Prisma {
     sapSyncStatus?: EnumSapSyncStatusWithAggregatesFilter<"ExtractionResultFlat"> | $Enums.SapSyncStatus
     sapArticleId?: StringNullableWithAggregatesFilter<"ExtractionResultFlat"> | string | null
     sapSyncMessage?: StringNullableWithAggregatesFilter<"ExtractionResultFlat"> | string | null
+    displayError?: StringNullableWithAggregatesFilter<"ExtractionResultFlat"> | string | null
     srmOriginalDesignNumber?: StringNullableWithAggregatesFilter<"ExtractionResultFlat"> | string | null
     srmUniqueId?: StringNullableWithAggregatesFilter<"ExtractionResultFlat"> | string | null
     imageExtractionRawData?: JsonNullableWithAggregatesFilter<"ExtractionResultFlat">
@@ -108435,6 +108455,7 @@ export namespace Prisma {
     sapSyncStatus?: $Enums.SapSyncStatus
     sapArticleId?: string | null
     sapSyncMessage?: string | null
+    displayError?: string | null
     srmOriginalDesignNumber?: string | null
     srmUniqueId?: string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -108826,6 +108847,7 @@ export namespace Prisma {
     sapSyncStatus?: $Enums.SapSyncStatus
     sapArticleId?: string | null
     sapSyncMessage?: string | null
+    displayError?: string | null
     srmOriginalDesignNumber?: string | null
     srmUniqueId?: string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -109211,6 +109233,7 @@ export namespace Prisma {
     sapSyncStatus?: EnumSapSyncStatusFieldUpdateOperationsInput | $Enums.SapSyncStatus
     sapArticleId?: NullableStringFieldUpdateOperationsInput | string | null
     sapSyncMessage?: NullableStringFieldUpdateOperationsInput | string | null
+    displayError?: NullableStringFieldUpdateOperationsInput | string | null
     srmOriginalDesignNumber?: NullableStringFieldUpdateOperationsInput | string | null
     srmUniqueId?: NullableStringFieldUpdateOperationsInput | string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -109602,6 +109625,7 @@ export namespace Prisma {
     sapSyncStatus?: EnumSapSyncStatusFieldUpdateOperationsInput | $Enums.SapSyncStatus
     sapArticleId?: NullableStringFieldUpdateOperationsInput | string | null
     sapSyncMessage?: NullableStringFieldUpdateOperationsInput | string | null
+    displayError?: NullableStringFieldUpdateOperationsInput | string | null
     srmOriginalDesignNumber?: NullableStringFieldUpdateOperationsInput | string | null
     srmUniqueId?: NullableStringFieldUpdateOperationsInput | string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -109990,6 +110014,7 @@ export namespace Prisma {
     sapSyncStatus?: $Enums.SapSyncStatus
     sapArticleId?: string | null
     sapSyncMessage?: string | null
+    displayError?: string | null
     srmOriginalDesignNumber?: string | null
     srmUniqueId?: string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -110373,6 +110398,7 @@ export namespace Prisma {
     sapSyncStatus?: EnumSapSyncStatusFieldUpdateOperationsInput | $Enums.SapSyncStatus
     sapArticleId?: NullableStringFieldUpdateOperationsInput | string | null
     sapSyncMessage?: NullableStringFieldUpdateOperationsInput | string | null
+    displayError?: NullableStringFieldUpdateOperationsInput | string | null
     srmOriginalDesignNumber?: NullableStringFieldUpdateOperationsInput | string | null
     srmUniqueId?: NullableStringFieldUpdateOperationsInput | string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -110759,6 +110785,7 @@ export namespace Prisma {
     sapSyncStatus?: EnumSapSyncStatusFieldUpdateOperationsInput | $Enums.SapSyncStatus
     sapArticleId?: NullableStringFieldUpdateOperationsInput | string | null
     sapSyncMessage?: NullableStringFieldUpdateOperationsInput | string | null
+    displayError?: NullableStringFieldUpdateOperationsInput | string | null
     srmOriginalDesignNumber?: NullableStringFieldUpdateOperationsInput | string | null
     srmUniqueId?: NullableStringFieldUpdateOperationsInput | string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -121121,6 +121148,7 @@ export namespace Prisma {
     sapSyncStatus?: SortOrder
     sapArticleId?: SortOrder
     sapSyncMessage?: SortOrder
+    displayError?: SortOrder
     srmOriginalDesignNumber?: SortOrder
     srmUniqueId?: SortOrder
     imageExtractionRawData?: SortOrder
@@ -121748,6 +121776,7 @@ export namespace Prisma {
     sapSyncStatus?: SortOrder
     sapArticleId?: SortOrder
     sapSyncMessage?: SortOrder
+    displayError?: SortOrder
     srmOriginalDesignNumber?: SortOrder
     srmUniqueId?: SortOrder
   }
@@ -122128,6 +122157,7 @@ export namespace Prisma {
     sapSyncStatus?: SortOrder
     sapArticleId?: SortOrder
     sapSyncMessage?: SortOrder
+    displayError?: SortOrder
     srmOriginalDesignNumber?: SortOrder
     srmUniqueId?: SortOrder
   }
@@ -131116,6 +131146,7 @@ export namespace Prisma {
     sapSyncStatus?: $Enums.SapSyncStatus
     sapArticleId?: string | null
     sapSyncMessage?: string | null
+    displayError?: string | null
     srmOriginalDesignNumber?: string | null
     srmUniqueId?: string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -131505,6 +131536,7 @@ export namespace Prisma {
     sapSyncStatus?: $Enums.SapSyncStatus
     sapArticleId?: string | null
     sapSyncMessage?: string | null
+    displayError?: string | null
     srmOriginalDesignNumber?: string | null
     srmUniqueId?: string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -132002,6 +132034,7 @@ export namespace Prisma {
     sapSyncStatus?: EnumSapSyncStatusFieldUpdateOperationsInput | $Enums.SapSyncStatus
     sapArticleId?: NullableStringFieldUpdateOperationsInput | string | null
     sapSyncMessage?: NullableStringFieldUpdateOperationsInput | string | null
+    displayError?: NullableStringFieldUpdateOperationsInput | string | null
     srmOriginalDesignNumber?: NullableStringFieldUpdateOperationsInput | string | null
     srmUniqueId?: NullableStringFieldUpdateOperationsInput | string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -132391,6 +132424,7 @@ export namespace Prisma {
     sapSyncStatus?: EnumSapSyncStatusFieldUpdateOperationsInput | $Enums.SapSyncStatus
     sapArticleId?: NullableStringFieldUpdateOperationsInput | string | null
     sapSyncMessage?: NullableStringFieldUpdateOperationsInput | string | null
+    displayError?: NullableStringFieldUpdateOperationsInput | string | null
     srmOriginalDesignNumber?: NullableStringFieldUpdateOperationsInput | string | null
     srmUniqueId?: NullableStringFieldUpdateOperationsInput | string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -132820,6 +132854,7 @@ export namespace Prisma {
     sapSyncStatus?: $Enums.SapSyncStatus
     sapArticleId?: string | null
     sapSyncMessage?: string | null
+    displayError?: string | null
     srmOriginalDesignNumber?: string | null
     srmUniqueId?: string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -133210,6 +133245,7 @@ export namespace Prisma {
     sapSyncStatus?: $Enums.SapSyncStatus
     sapArticleId?: string | null
     sapSyncMessage?: string | null
+    displayError?: string | null
     srmOriginalDesignNumber?: string | null
     srmUniqueId?: string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -133599,6 +133635,7 @@ export namespace Prisma {
     sapSyncStatus?: $Enums.SapSyncStatus
     sapArticleId?: string | null
     sapSyncMessage?: string | null
+    displayError?: string | null
     srmOriginalDesignNumber?: string | null
     srmUniqueId?: string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -133988,6 +134025,7 @@ export namespace Prisma {
     sapSyncStatus?: $Enums.SapSyncStatus
     sapArticleId?: string | null
     sapSyncMessage?: string | null
+    displayError?: string | null
     srmOriginalDesignNumber?: string | null
     srmUniqueId?: string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -134533,6 +134571,7 @@ export namespace Prisma {
     sapSyncStatus?: EnumSapSyncStatusFieldUpdateOperationsInput | $Enums.SapSyncStatus
     sapArticleId?: NullableStringFieldUpdateOperationsInput | string | null
     sapSyncMessage?: NullableStringFieldUpdateOperationsInput | string | null
+    displayError?: NullableStringFieldUpdateOperationsInput | string | null
     srmOriginalDesignNumber?: NullableStringFieldUpdateOperationsInput | string | null
     srmUniqueId?: NullableStringFieldUpdateOperationsInput | string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -134923,6 +134962,7 @@ export namespace Prisma {
     sapSyncStatus?: EnumSapSyncStatusFieldUpdateOperationsInput | $Enums.SapSyncStatus
     sapArticleId?: NullableStringFieldUpdateOperationsInput | string | null
     sapSyncMessage?: NullableStringFieldUpdateOperationsInput | string | null
+    displayError?: NullableStringFieldUpdateOperationsInput | string | null
     srmOriginalDesignNumber?: NullableStringFieldUpdateOperationsInput | string | null
     srmUniqueId?: NullableStringFieldUpdateOperationsInput | string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -135329,6 +135369,7 @@ export namespace Prisma {
     sapSyncStatus?: EnumSapSyncStatusFilter<"ExtractionResultFlat"> | $Enums.SapSyncStatus
     sapArticleId?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     sapSyncMessage?: StringNullableFilter<"ExtractionResultFlat"> | string | null
+    displayError?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     srmOriginalDesignNumber?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     srmUniqueId?: StringNullableFilter<"ExtractionResultFlat"> | string | null
     imageExtractionRawData?: JsonNullableFilter<"ExtractionResultFlat">
@@ -135935,6 +135976,7 @@ export namespace Prisma {
     sapSyncStatus?: $Enums.SapSyncStatus
     sapArticleId?: string | null
     sapSyncMessage?: string | null
+    displayError?: string | null
     srmOriginalDesignNumber?: string | null
     srmUniqueId?: string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -136324,6 +136366,7 @@ export namespace Prisma {
     sapSyncStatus?: $Enums.SapSyncStatus
     sapArticleId?: string | null
     sapSyncMessage?: string | null
+    displayError?: string | null
     srmOriginalDesignNumber?: string | null
     srmUniqueId?: string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -138255,6 +138298,7 @@ export namespace Prisma {
     sapSyncStatus?: $Enums.SapSyncStatus
     sapArticleId?: string | null
     sapSyncMessage?: string | null
+    displayError?: string | null
     srmOriginalDesignNumber?: string | null
     srmUniqueId?: string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -138645,6 +138689,7 @@ export namespace Prisma {
     sapSyncStatus?: $Enums.SapSyncStatus
     sapArticleId?: string | null
     sapSyncMessage?: string | null
+    displayError?: string | null
     srmOriginalDesignNumber?: string | null
     srmUniqueId?: string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -139082,6 +139127,7 @@ export namespace Prisma {
     sapSyncStatus?: EnumSapSyncStatusFieldUpdateOperationsInput | $Enums.SapSyncStatus
     sapArticleId?: NullableStringFieldUpdateOperationsInput | string | null
     sapSyncMessage?: NullableStringFieldUpdateOperationsInput | string | null
+    displayError?: NullableStringFieldUpdateOperationsInput | string | null
     srmOriginalDesignNumber?: NullableStringFieldUpdateOperationsInput | string | null
     srmUniqueId?: NullableStringFieldUpdateOperationsInput | string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -139472,6 +139518,7 @@ export namespace Prisma {
     sapSyncStatus?: EnumSapSyncStatusFieldUpdateOperationsInput | $Enums.SapSyncStatus
     sapArticleId?: NullableStringFieldUpdateOperationsInput | string | null
     sapSyncMessage?: NullableStringFieldUpdateOperationsInput | string | null
+    displayError?: NullableStringFieldUpdateOperationsInput | string | null
     srmOriginalDesignNumber?: NullableStringFieldUpdateOperationsInput | string | null
     srmUniqueId?: NullableStringFieldUpdateOperationsInput | string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -140478,6 +140525,7 @@ export namespace Prisma {
     sapSyncStatus?: $Enums.SapSyncStatus
     sapArticleId?: string | null
     sapSyncMessage?: string | null
+    displayError?: string | null
     srmOriginalDesignNumber?: string | null
     srmUniqueId?: string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -140871,6 +140919,7 @@ export namespace Prisma {
     sapSyncStatus?: EnumSapSyncStatusFieldUpdateOperationsInput | $Enums.SapSyncStatus
     sapArticleId?: NullableStringFieldUpdateOperationsInput | string | null
     sapSyncMessage?: NullableStringFieldUpdateOperationsInput | string | null
+    displayError?: NullableStringFieldUpdateOperationsInput | string | null
     srmOriginalDesignNumber?: NullableStringFieldUpdateOperationsInput | string | null
     srmUniqueId?: NullableStringFieldUpdateOperationsInput | string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -141260,6 +141309,7 @@ export namespace Prisma {
     sapSyncStatus?: EnumSapSyncStatusFieldUpdateOperationsInput | $Enums.SapSyncStatus
     sapArticleId?: NullableStringFieldUpdateOperationsInput | string | null
     sapSyncMessage?: NullableStringFieldUpdateOperationsInput | string | null
+    displayError?: NullableStringFieldUpdateOperationsInput | string | null
     srmOriginalDesignNumber?: NullableStringFieldUpdateOperationsInput | string | null
     srmUniqueId?: NullableStringFieldUpdateOperationsInput | string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -141647,6 +141697,7 @@ export namespace Prisma {
     sapSyncStatus?: EnumSapSyncStatusFieldUpdateOperationsInput | $Enums.SapSyncStatus
     sapArticleId?: NullableStringFieldUpdateOperationsInput | string | null
     sapSyncMessage?: NullableStringFieldUpdateOperationsInput | string | null
+    displayError?: NullableStringFieldUpdateOperationsInput | string | null
     srmOriginalDesignNumber?: NullableStringFieldUpdateOperationsInput | string | null
     srmUniqueId?: NullableStringFieldUpdateOperationsInput | string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -142100,6 +142151,7 @@ export namespace Prisma {
     sapSyncStatus?: $Enums.SapSyncStatus
     sapArticleId?: string | null
     sapSyncMessage?: string | null
+    displayError?: string | null
     srmOriginalDesignNumber?: string | null
     srmUniqueId?: string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -142598,6 +142650,7 @@ export namespace Prisma {
     sapSyncStatus?: EnumSapSyncStatusFieldUpdateOperationsInput | $Enums.SapSyncStatus
     sapArticleId?: NullableStringFieldUpdateOperationsInput | string | null
     sapSyncMessage?: NullableStringFieldUpdateOperationsInput | string | null
+    displayError?: NullableStringFieldUpdateOperationsInput | string | null
     srmOriginalDesignNumber?: NullableStringFieldUpdateOperationsInput | string | null
     srmUniqueId?: NullableStringFieldUpdateOperationsInput | string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -142987,6 +143040,7 @@ export namespace Prisma {
     sapSyncStatus?: EnumSapSyncStatusFieldUpdateOperationsInput | $Enums.SapSyncStatus
     sapArticleId?: NullableStringFieldUpdateOperationsInput | string | null
     sapSyncMessage?: NullableStringFieldUpdateOperationsInput | string | null
+    displayError?: NullableStringFieldUpdateOperationsInput | string | null
     srmOriginalDesignNumber?: NullableStringFieldUpdateOperationsInput | string | null
     srmUniqueId?: NullableStringFieldUpdateOperationsInput | string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue
@@ -143374,6 +143428,7 @@ export namespace Prisma {
     sapSyncStatus?: EnumSapSyncStatusFieldUpdateOperationsInput | $Enums.SapSyncStatus
     sapArticleId?: NullableStringFieldUpdateOperationsInput | string | null
     sapSyncMessage?: NullableStringFieldUpdateOperationsInput | string | null
+    displayError?: NullableStringFieldUpdateOperationsInput | string | null
     srmOriginalDesignNumber?: NullableStringFieldUpdateOperationsInput | string | null
     srmUniqueId?: NullableStringFieldUpdateOperationsInput | string | null
     imageExtractionRawData?: NullableJsonNullValueInput | InputJsonValue

@@ -763,7 +763,7 @@ export default function ArticleDetailPage({
               kind: 'sapSyncFailed',
               failures: [{
                 id: saved.articleNumber || saved.designNumber || saved.id,
-                message: saved.sapSyncMessage || 'SAP creation failed',
+                message: saved.displayError ? `${saved.displayError}\n\nSAP: ${saved.sapSyncMessage ?? ''}` : (saved.sapSyncMessage || 'SAP creation failed'),
               }],
               total: 1,
             });

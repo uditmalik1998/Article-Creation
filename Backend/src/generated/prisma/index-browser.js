@@ -615,6 +615,7 @@ exports.Prisma.ExtractionResultFlatScalarFieldEnum = {
   sapSyncStatus: 'sapSyncStatus',
   sapArticleId: 'sapArticleId',
   sapSyncMessage: 'sapSyncMessage',
+  displayError: 'displayError',
   srmOriginalDesignNumber: 'srmOriginalDesignNumber',
   srmUniqueId: 'srmUniqueId',
   imageExtractionRawData: 'imageExtractionRawData',
@@ -2119,6 +2120,7 @@ exports.Prisma.ExtractionResultFlatOrderByRelevanceFieldEnum = {
   setLinkMessage: 'setLinkMessage',
   sapArticleId: 'sapArticleId',
   sapSyncMessage: 'sapSyncMessage',
+  displayError: 'displayError',
   srmOriginalDesignNumber: 'srmOriginalDesignNumber',
   srmUniqueId: 'srmUniqueId'
 };

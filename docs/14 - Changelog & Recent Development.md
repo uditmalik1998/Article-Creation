@@ -29,6 +29,19 @@
 - Checked before removing: of the 328 categories in the JSON, only L_D_JOGGER had no table rows (0 FG articles in the last 60 days).
 - Unchanged: the `/article-config/segment-ranges` endpoint, which always read the table. Backend only. Docs 05/08/12 updated.
 
+## 2026-12-16 — FG failed articles: plain-language `display_error`
+
+- New column `extraction_results_flat.display_error` (TEXT, applied; SQL in `Backend/prisma/add_display_error.sql`; Prisma `displayError`). The raw SAP text stays in `sap_sync_message`.
+- `Backend/src/services/sapDisplayError.ts` → `buildSapDisplayError(message, { majorCategory, mcCode })`. Rules:
+  - "The transferred characteristic X does not exist" → "X does not exist in SAP for major category <MC> (MC <code>). Contact the MDM team."
+  - "No entry in key field MATNR" → "Major category <MC> is not set up in SAP (ZMC_MASTER). Contact the MDM team."
+  - "Classification was not possible" → "SAP could not classify this article under major category <MC> — a characteristic or value is missing in its SAP class. Contact the MDM team."
+  - Any other error → NULL, and the UI shows the raw text.
+- Set when the approve worker saves the SAP result (NULL on success). Cleared on revert and on the duplicate reset. Not copied by duplicate or the KIDS duplicate. Added to the getItems and getById selects.
+- Backfill: existing FAILED rows were updated with the same rules in SQL.
+- FG New page "⚠ SAP Remark" tooltip shows `displayError` first (bold), then "SAP message" with the raw text. The post-submit "SAP creation failed" dialog does the same.
+- FG only. Fabric, GM and Body still show the raw message.
+
 ## 2026-12-15 — Second Big Size slot: add the remaining sizes later
 
 - The **Big Size** header button (New page and Created page) now stays visible while the base has fewer than 2 Big Size articles and every existing one has its own size list (`bigSlotFree`). It hides once both slots are used, or when an old copy has no size list (that copy covers every size).
