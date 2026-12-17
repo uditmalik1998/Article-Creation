@@ -291,6 +291,17 @@ const canStoredUserEditPrice = (): boolean => {
 // M_FAB_VDR (FG FAB card): fixed options, always shown, mandatory; empty → NON-NOMINATED.
 const FAB_VDR_OPTIONS = ['NOMINATED', 'NON-NOMINATED'];
 const FAB_VDR_DEFAULT = 'NON-NOMINATED';
+// Shown names only (2026-12-17): DB, SAP (M_FAB_VDR), exports and Snowflake keep NOMINATED / NON-NOMINATED.
+const FAB_VDR_LABELS: Record<string, string> = {
+  NOMINATED: 'FABRIC NOMINATED',
+  'NON-NOMINATED': 'STYLE NOMINATED',
+};
+const fabVdrLabel = (v: string | null | undefined): string =>
+  FAB_VDR_LABELS[String(v ?? '').trim().toUpperCase()] ?? String(v ?? '');
+
+// FAB card read-only rows below M_FAB_TYPE: fabric vendor + vendor design number of the
+// FABRIC ARTICLE NO. (GET /approver/fabric-vendor; the DB trigger stores the same values on the FG).
+type FabVendorInfo = { vendorName: string | null; vendorCode: string | null; designNo: string | null; source: string };
 
 // FAB card "Create Fabric Article" button: hidden for now (not needed). The create flow
 // (onCreateFabricArticle, fabConfirmItem dialog) is kept — set true to bring the button back.
@@ -631,6 +642,7 @@ const ArticleCard = React.memo(
     // Major category save in flight → Variants table shows "Re-creating…".
     const [rebuildingVariants, setRebuildingVariants] = useState(false);
     const [localValues, setLocalValues] = useState<Record<string, string | null>>({});
+    const [fabVendorInfo, setFabVendorInfo] = useState<FabVendorInfo | null>(null);
     const navigate = useNavigate();
     const [dupConfirmOpen, setDupConfirmOpen] = useState(false);
     const [duplicating, setDuplicating] = useState(false);
@@ -1314,6 +1326,31 @@ const ArticleCard = React.memo(
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [item.id]);
 
+    // Fabric vendor / vendor design number for the card's FABRIC ARTICLE NO. (FG cards only).
+    // Re-fetched when the number, M_FAB_VDR or the FG vendor changes (incl. unsaved Modify edits).
+    const fvOf = (f: string) => String((f in localValues ? localValues[f] : (item as any)[f]) ?? '').trim();
+    const fvFabNo = fvOf('fabricArticleNumber');
+    const fvFabVdr = fvOf('fabVdr').toUpperCase() || FAB_VDR_DEFAULT;
+    const fvVendorName = fvOf('vendorName');
+    const fvVendorCode = fvOf('vendorCode');
+    useEffect(() => {
+      if (isBodyArticle || allowGroups) return;
+      if (!fvFabNo) { setFabVendorInfo(null); return; }
+      let cancelled = false;
+      const params = new URLSearchParams({
+        fabricArticleNumber: fvFabNo, fabVdr: fvFabVdr, vendorName: fvVendorName, vendorCode: fvVendorCode,
+      });
+      const token = localStorage.getItem('authToken');
+      fetch(`${APP_CONFIG.api.baseURL}/approver/fabric-vendor?${params.toString()}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: FabVendorInfo | null) => { if (!cancelled) setFabVendorInfo(d); })
+        .catch(() => { if (!cancelled) setFabVendorInfo(null); });
+      return () => { cancelled = true; };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [fvFabNo, fvFabVdr, fvVendorName, fvVendorCode, isBodyArticle, allowGroups]);
+
     // When M_GSM changes on an FG article, recompute roughConsumptionKg using existing meter.
     // Skips first mount (fWidth effect handles initial Kg); only fires on genuine GSM changes.
     const roughGsmMountRef = React.useRef(true);
@@ -1540,7 +1577,7 @@ const ArticleCard = React.memo(
             schemaKey: af.schemaKey,
             group: af.group,
             groupColor: af.groupColor,
-            values: FAB_VDR_OPTIONS.map((v) => ({ shortForm: v, fullForm: v })),
+            values: FAB_VDR_OPTIONS.map((v) => ({ shortForm: v, fullForm: fabVdrLabel(v) })),
             freeText: false,
             isMandatory: true,
             mandatory: true,
@@ -2749,6 +2786,58 @@ const ArticleCard = React.memo(
       const v = fgAiAttrs[schemaKey];
       return v == null ? '' : String(v).trim();
     };
+    // Read-only rows under M_FAB_TYPE (FAB card): filled from FABRIC ARTICLE NO., never typed.
+    const renderFabVendorRows = () => {
+      const vendor = fabVendorInfo?.vendorName
+        ? `${fabVendorInfo.vendorName}${fabVendorInfo.vendorCode ? ` (${fabVendorInfo.vendorCode})` : ''}`
+        : null;
+      const rows: { key: string; label: string; value: string | null; title: string }[] = [
+        {
+          key: 'fabVendorName', label: 'FAB VENDOR NAME', value: vendor,
+          title: fabVendorInfo?.source === 'style'
+            ? "STYLE NOMINATED: the FG's own vendor (the fabric article has no single vendor)"
+            : 'Vendor of the fabric article in FABRIC ARTICLE NO.',
+        },
+        {
+          key: 'fabVendorDesignNo', label: 'FAB VENDOR DESIGN NO', value: fabVendorInfo?.designNo ?? null,
+          title: 'Design number of the fabric article in FABRIC ARTICLE NO.',
+        },
+      ];
+      const out = rows.map((r) => {
+        _attrCounter += 1;
+        const num = _attrCounter;
+        return (
+          <div
+            key={r.key}
+            data-field-label={r.label}
+            title={r.title}
+            className="flex min-h-[34px] items-center gap-3 border-b border-slate-100 px-3 py-1 dark:border-slate-800"
+            style={{ background: num % 2 === 0 ? '#f8fafc' : '#ffffff', cursor: 'default' }}
+          >
+            <span className="w-7 shrink-0 text-right text-[13px] font-medium tabular-nums text-muted-foreground">{num}.</span>
+            <span className="flex-1 basis-0 truncate text-[14.5px] font-medium leading-snug text-foreground/80">{r.label}</span>
+            <span className="w-[110px] shrink-0" />
+            <div className="flex min-w-0 flex-1 basis-0 justify-end">
+              <span
+                className="w-[180px] max-w-full truncate text-right text-[15px]"
+                style={{ color: r.value ? '#0f172a' : '#cbd5e1', fontWeight: r.value ? 700 : 500 }}
+              >
+                {r.value || '—'}
+              </span>
+            </div>
+          </div>
+        );
+      });
+      if (!fabVendorInfo?.vendorName && !fabVendorInfo?.designNo) {
+        out.push(
+          <div key="fabVendorHint" className="border-b border-slate-100 px-3 pb-1 text-right text-[11.5px] italic text-slate-400 dark:border-slate-800">
+            {fvFabNo ? 'No vendor found for this fabric article' : 'Fills from FABRIC ARTICLE NO.'}
+          </div>,
+        );
+      }
+      return out;
+    };
+
     const renderAttributeRow = (attr: {
       field: string;
       label: string;
@@ -2769,13 +2858,16 @@ const ArticleCard = React.memo(
       const num = _attrCounter;
       const currentValue = getValue(attr.field);
       const isEffectivelyEmpty = !currentValue || currentValue.trim() === '';
+      // M_FAB_TYPE shows FABRIC / STYLE NOMINATED; the stored value stays NOMINATED / NON-NOMINATED.
+      const isFabVdrRow = attr.field === 'fabVdr';
+      const shownValue = isFabVdrRow ? fabVdrLabel(currentValue) : currentValue;
       const isEmpty = isEffectivelyEmpty;
       const isMandatory = attr.mandatory === true || (!attr.freeText && (attr.isMandatory ?? mandatoryKeys.has(attr.schemaKey)));
       const isEditing = editingField === attr.field;
       const isUserEdited = !!localValues[attr.field];
       const attrLocked = isFieldLocked(attr.field);
 
-      return (
+      const row = (
         <div
           key={attr.field}
           data-field-label={attr.label}
@@ -2870,7 +2962,7 @@ const ArticleCard = React.memo(
                       : isLocked
                       ? '—'
                       : 'Click'
-                    : currentValue}
+                    : shownValue}
                 </span>
               )
             ) : isEditing ? (
@@ -2892,7 +2984,7 @@ const ArticleCard = React.memo(
                     )}
                   >
                     <span className="truncate text-left">
-                      {isEffectivelyEmpty ? 'Select' : currentValue}
+                      {isEffectivelyEmpty ? 'Select' : shownValue}
                     </span>
                     <ChevronDown className="ml-1 h-3 w-3 shrink-0 text-muted-foreground" />
                   </button>
@@ -2953,8 +3045,8 @@ const ArticleCard = React.memo(
                             v.shortForm === currentValue && 'bg-accent/60',
                           )}
                         >
-                          <span className="font-medium">{v.shortForm}</span>
-                          {v.fullForm && v.fullForm !== v.shortForm && (
+                          <span className="font-medium">{isFabVdrRow ? v.fullForm : v.shortForm}</span>
+                          {!isFabVdrRow && v.fullForm && v.fullForm !== v.shortForm && (
                             <span className={`truncate ${allowGroups ? 'text-[10px]' : 'text-[12px]'} text-muted-foreground`}>
                               {v.fullForm}
                             </span>
@@ -2983,7 +3075,7 @@ const ArticleCard = React.memo(
                 }
               >
                 <span className="truncate">
-                  {isEffectivelyEmpty ? (isMandatory ? 'Required' : '—') : currentValue}
+                  {isEffectivelyEmpty ? (isMandatory ? 'Required' : '—') : shownValue}
                 </span>
                 <ChevronDown className={cn('shrink-0', big ? 'h-3.5 w-3.5 text-slate-400' : 'h-3 w-3 opacity-40')} />
               </span>
@@ -2991,6 +3083,13 @@ const ArticleCard = React.memo(
           </div>
           </div>
         </div>
+      );
+      if (!isFabVdrRow || !big) return row;
+      return (
+        <React.Fragment key={attr.field}>
+          {row}
+          {renderFabVendorRows()}
+        </React.Fragment>
       );
     };
 
