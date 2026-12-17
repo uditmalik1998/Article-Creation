@@ -588,19 +588,32 @@ export default function Admin() {
   };
 
   // ─────────────────────────────── Snowflake ───────────────────────────────
-  const loadSnowflakeStatus = useCallback(async () => {
+  /** Parses an API reply. When the backend is down, Cloudflare answers with an HTML error page
+   * (502 / 520-530), not JSON: say that plainly instead of "Unexpected token '<'". */
+  const readSnowflakeReply = async (res: Response) => {
+    const text = await res.text();
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw new Error(
+        `The Article Creation server is not responding (HTTP ${res.status}). ` +
+        'Nothing was sent to Snowflake. Try again in a few minutes.');
+    }
+  };
+
+  const loadSnowflakeStatus = useCallback(async (quiet = false) => {
     setSnowflakeStatusLoading(true);
     try {
       const token = localStorage.getItem('authToken');
       const res = await fetch(`${APP_CONFIG.api.baseURL}/admin/snowflake-sync/status`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
-      const data = await res.json();
+      const data = await readSnowflakeReply(res);
       if (!res.ok) throw new Error(data.error || 'Failed to load Snowflake sync status');
       setSnowflakeStatus(data.data);
       return data.data as SnowflakeSyncStatus;
     } catch (err: any) {
-      message.error(err?.message || 'Failed to load Snowflake sync status');
+      if (!quiet) message.error(err?.message || 'Failed to load Snowflake sync status');
       return null;
     } finally {
       setSnowflakeStatusLoading(false);
@@ -616,14 +629,23 @@ export default function Admin() {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
-      const data = await res.json();
+      const data = await readSnowflakeReply(res);
       if (!res.ok) throw new Error(data.error || 'Snowflake sync failed');
       message.info('Snowflake sync started — polling for completion…');
 
-      // Poll every 5s until the server reports it is no longer running.
+      // Poll every 5s until the server reports it is no longer running. A status call that
+      // fails (server restarting / 502) is retried a few times before giving up.
+      let pollFailures = 0;
       const poll = async () => {
-        const status = await loadSnowflakeStatus();
-        if (status?.inProgress) {
+        const status = await loadSnowflakeStatus(true);
+        if (!status) {
+          if (++pollFailures <= 6) { setTimeout(poll, 10000); return; }
+          setSnowflakeSyncing(false);
+          message.error('Lost contact with the Article Creation server while the sync was running. Check the last run below once it is back.');
+          return;
+        }
+        pollFailures = 0;
+        if (status.inProgress) {
           setTimeout(poll, 5000);
           return;
         }
@@ -3366,7 +3388,7 @@ export default function Admin() {
                 <span className="text-[13px] text-muted-foreground">Could not load Snowflake sync status</span>
               )}
               <div className="ml-auto flex flex-wrap items-center gap-2">
-                <Button size="icon" variant="ghost" className="h-8 w-8" onClick={loadSnowflakeStatus} disabled={snowflakeStatusLoading} aria-label="Refresh Snowflake sync status" title="Refresh status">
+                <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => loadSnowflakeStatus()} disabled={snowflakeStatusLoading} aria-label="Refresh Snowflake sync status" title="Refresh status">
                   <RotateCw className={snowflakeStatusLoading ? 'animate-spin' : ''} />
                 </Button>
                 <Popconfirm

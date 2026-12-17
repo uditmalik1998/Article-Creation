@@ -6,10 +6,13 @@
  * since the last successful run (updated_at watermark), plus approver name/email.
  *
  *   1. Watermark = last OK run in ARTICLE_CREATION_SYNC_LOG − 10 min (none → full load).
+ *      Columns new in Supabase are added to the Snowflake table first (ADD COLUMN only,
+ *      never drop / rename) and named in the log MESSAGE.
  *   2. Export changed APPROVED rows (NDJSON) and every APPROVED id from Supabase.
  *   3. PUT both to the user stage, COPY into per-run staging tables,
  *      MERGE on id, delete rows whose id is no longer APPROVED.
- *   4. Log the run to ARTICLE_CREATION_SYNC_LOG.
+ *   4. Log the run to ARTICLE_CREATION_SYNC_LOG. A FAIL also posts to
+ *      SNOWFLAKE_SYNC_ALERT_WEBHOOK_URL (Slack / Teams incoming webhook) when it is set.
  *
  * Triggered by the nightly cron (index.ts, 00:00 IST) or Admin › Expenses › Sync Now.
  * Staging names are per run, so prod / local / dev can run it without clashing.
@@ -27,6 +30,9 @@ import path from 'path';
 import crypto from 'crypto';
 import snowflake from 'snowflake-sdk';
 import { prismaClient as prisma } from '../utils/prisma';
+import {
+  SourceColumn, ColumnToAdd, missingColumns, addMissingColumns, describeColumns, sendSyncAlert,
+} from './snowflakeColumnSync';
 
 snowflake.configure({ logLevel: 'ERROR' });
 
@@ -112,16 +118,19 @@ function sourceName(): string {
  * fg_ai_attributes = FG card "AI result" JSON (2026-11-25, user: keep out of Snowflake). */
 const EXCLUDED_COLUMNS = new Set(['fg_ai_attributes']);
 
-/** Column list in target order (approver name/email right after approved_by) + select expressions. */
-async function buildSelect(): Promise<{ cols: string[]; select: string }> {
-  const info = await prisma.$queryRawUnsafe<{ column_name: string; data_type: string }[]>(
-    `select column_name, data_type from information_schema.columns
+/** Column list in target order (approver name/email right after approved_by) + select expressions,
+ * plus each column's Supabase type (to add it to Snowflake when it is new). */
+async function buildSelect(): Promise<{ cols: string[]; select: string; source: SourceColumn[] }> {
+  const info = await prisma.$queryRawUnsafe<{ column_name: string; data_type: string; numeric_precision: number | null; numeric_scale: number | null }[]>(
+    `select column_name, data_type, numeric_precision, numeric_scale from information_schema.columns
      where table_schema = 'public' and table_name = 'extraction_results_flat' order by ordinal_position`);
   const cols: string[] = [];
   const exprs: string[] = [];
-  for (const { column_name: c, data_type: t } of info) {
+  const source: SourceColumn[] = [];
+  for (const { column_name: c, data_type: t, numeric_precision, numeric_scale } of info) {
     if (EXCLUDED_COLUMNS.has(c)) continue;
     cols.push(c);
+    source.push({ name: c, dataType: t, numericPrecision: numeric_precision, numericScale: numeric_scale });
     // timestamptz → plain UTC timestamp so Snowflake stores it as TIMESTAMP_NTZ like the rest.
     exprs.push(t === 'timestamp with time zone'
       ? `(f.${ident(c)} at time zone 'utc') as ${ident(c)}`
@@ -129,9 +138,10 @@ async function buildSelect(): Promise<{ cols: string[]; select: string }> {
     if (c === 'approved_by') {
       cols.push('approved_by_name', 'approved_by_email');
       exprs.push('u.name as approved_by_name', 'u.email as approved_by_email');
+      source.push({ name: 'approved_by_name', dataType: 'text' }, { name: 'approved_by_email', dataType: 'text' });
     }
   }
-  return { cols, select: exprs.join(', ') };
+  return { cols, select: exprs.join(', '), source };
 }
 
 /** Write changed APPROVED rows as NDJSON, paging by id. Returns the row count. */
@@ -192,6 +202,7 @@ export async function syncFlatToSnowflake(triggeredBy: string): Promise<Snowflak
   let conn: snowflake.Connection | null = null;
   let wmFrom: string | null = null;
   let wmTo: string | null = null;
+  let addedCols: ColumnToAdd[] = [];
 
   console.log(`[SnowflakeSync] Starting (${triggeredBy}, ${sourceName()})`);
   try {
@@ -206,13 +217,16 @@ export async function syncFlatToSnowflake(triggeredBy: string): Promise<Snowflak
     const now = await prisma.$queryRawUnsafe<{ t: string }[]>(`select (now() at time zone 'utc')::timestamp::text as t`);
     wmTo = now[0].t;
 
-    // Columns must exist on both sides.
-    const { cols, select } = await buildSelect();
+    // Columns must exist on both sides: add any column that is new in Supabase (never drop / rename).
+    const { cols, select, source } = await buildSelect();
     const tcols = (await exec<{ COLUMN_NAME: string }>(conn,
       `SELECT COLUMN_NAME FROM V2RETAIL.INFORMATION_SCHEMA.COLUMNS
        WHERE TABLE_SCHEMA = 'BRONZE' AND TABLE_NAME = 'ARTICLE_CREATION_EXTRACTION_RESULTS_FLAT'`)).map(r => r.COLUMN_NAME);
-    const missing = cols.filter(c => !tcols.includes(c));
-    if (missing.length) throw new Error(`Snowflake table is missing columns (add them first): ${missing.join(', ')}`);
+    const missing = missingColumns(source, tcols);
+    if (missing.length) {
+      console.log(`[SnowflakeSync] Adding ${missing.length} new column(s): ${describeColumns(missing)}`);
+      addedCols = await addMissingColumns(sql => exec(conn!, sql), TARGET, missing);
+    }
 
     const changed = await exportChanged(changedFile, select, wmFrom);
     const sbApproved = await exportApprovedIds(idsFile);
@@ -263,7 +277,8 @@ export async function syncFlatToSnowflake(triggeredBy: string): Promise<Snowflak
 
     const sfAfter = Number((await exec<{ N: number }>(conn, `SELECT COUNT(*) AS N FROM ${TARGET}`))[0].N);
     const status = sfAfter === sbApproved ? 'OK' : 'OK_COUNT_DIFF';
-    const message = `rows before=${sfBefore} after=${sfAfter}`;
+    const message = `rows before=${sfBefore} after=${sfAfter}` +
+      (addedCols.length ? `; added columns: ${describeColumns(addedCols)}` : '');
     await exec(conn, `INSERT INTO ${LOG} (RUN_STARTED, RUN_FINISHED, STATUS, WATERMARK_FROM, WATERMARK_TO,
         CHANGED_ROWS, DELETED_ROWS, SUPABASE_APPROVED, SNOWFLAKE_ROWS, MESSAGE, TRIGGERED_BY, SOURCE)
       VALUES (${q(startedAt.toISOString().replace('T', ' ').replace('Z', ''))}, SYSDATE(), ${q(status)},
@@ -279,11 +294,16 @@ export async function syncFlatToSnowflake(triggeredBy: string): Promise<Snowflak
   } catch (err: any) {
     const msg = String(err?.message ?? err).slice(0, 4000);
     console.error(`[SnowflakeSync] Failed: ${msg}`);
+    let logged = false;
     if (conn) {
-      await exec(conn, `INSERT INTO ${LOG} (RUN_STARTED, RUN_FINISHED, STATUS, WATERMARK_FROM, WATERMARK_TO, MESSAGE, TRIGGERED_BY, SOURCE)
+      logged = await exec(conn, `INSERT INTO ${LOG} (RUN_STARTED, RUN_FINISHED, STATUS, WATERMARK_FROM, WATERMARK_TO, MESSAGE, TRIGGERED_BY, SOURCE)
         VALUES (${q(startedAt.toISOString().replace('T', ' ').replace('Z', ''))}, SYSDATE(), 'FAIL',
-          ${q(wmFrom)}, ${q(wmTo)}, ${q(msg)}, ${q(triggeredBy)}, ${q(sourceName())})`).catch(() => undefined);
+          ${q(wmFrom)}, ${q(wmTo)}, ${q(msg)}, ${q(triggeredBy)}, ${q(sourceName())})`).then(() => true, () => false);
     }
+    await sendSyncAlert(
+      `Article Creation -> Snowflake sync FAILED (${triggeredBy}, ${sourceName()}). ` +
+      `Nothing was copied to ${TARGET}; PD / weave / fabric reports stay stale until it runs OK.\n${msg}` +
+      (logged ? '' : `\n(Could not write the FAIL row to ${LOG}.)`));
     throw err;
   } finally {
     if (conn) {
