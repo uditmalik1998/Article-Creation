@@ -6855,6 +6855,50 @@ export class ApproverController {
         const typeFilter = fabVdr === 'NON-NOMINATED'
             ? 'FG'
             : { in: ['Fabric Article', 'UPLOADER'] };
+        const fabSelect = {
+            fabricArticleNumber: true,
+            fabricArticleDescription: true,
+            fabricRate: true,
+            mFabDiv: true,
+            mYarn: true,
+            mFabMainMvgr1: true,
+            mFabMainMvgr2: true,
+            mConstruction: true,
+            mOunz: true,
+            mWidth: true,
+            mWeave01: true,
+            mWeave02: true,
+            mCount: true,
+            mComposition: true,
+            mFinish: true,
+            mGsm: true,
+            mLycra: true,
+            fabricArticleType: true,
+        } as const;
+
+        // exactNo=1: the FG card's typed FABRIC ARTICLE NO. (Enter) — that exact number, APPROVED,
+        // from any fabric list (a number is unique; the M_FAB_VDR list only orders the matches),
+        // so the whole FAB grid fills just like picking it from the dropdown (2026-12-17).
+        if (req.query.exactNo === '1' && q) {
+            const rows = await prisma.fabricArticleData.findMany({
+                where: { fabricArticleNumber: q, approvalStatus: 'APPROVED' },
+                select: fabSelect,
+                orderBy: { updatedAt: 'desc' },
+                take: 10,
+            });
+            const preferred = fabVdr === 'NON-NOMINATED' ? ['FG'] : ['Fabric Article', 'UPLOADER'];
+            rows.sort((a, b) => Number(!preferred.includes(String(a.fabricArticleType)))
+                              - Number(!preferred.includes(String(b.fabricArticleType))));
+            return res.json({
+                results: rows.slice(0, 1).map(({ fabricArticleType: _t, ...r }) => ({
+                    ...r,
+                    fabricArticleNumber: r.fabricArticleNumber ? String(r.fabricArticleNumber) : null,
+                    fabricRate: r.fabricRate ? Number(r.fabricRate) : null,
+                })),
+                attributeFallbackRate: null,
+            });
+        }
+
         const descResults = await prisma.fabricArticleData.findMany({
             where: {
                 fabricArticleType: typeFilter,
@@ -6866,30 +6910,12 @@ export class ApproverController {
                     ],
                 }),
             },
-            select: {
-                fabricArticleNumber: true,
-                fabricArticleDescription: true,
-                fabricRate: true,
-                mFabDiv: true,
-                mYarn: true,
-                mFabMainMvgr1: true,
-                mFabMainMvgr2: true,
-                mConstruction: true,
-                mOunz: true,
-                mWidth: true,
-                mWeave01: true,
-                mWeave02: true,
-                mCount: true,
-                mComposition: true,
-                mFinish: true,
-                mGsm: true,
-                mLycra: true,
-            },
+            select: fabSelect,
             take: 15,
             orderBy: { fabricArticleNumber: 'asc' },
         });
 
-        const results = descResults.map((r) => ({
+        const results = descResults.map(({ fabricArticleType: _t, ...r }) => ({
             ...r,
             fabricArticleNumber: r.fabricArticleNumber ? String(r.fabricArticleNumber) : null,
             fabricRate: r.fabricRate ? Number(r.fabricRate) : null,
