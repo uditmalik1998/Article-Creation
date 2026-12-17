@@ -4247,6 +4247,49 @@ const ArticleCard = React.memo(
                                   if (isFabVdrNominated && r.fabricRate != null) gridUpdates.roughV2 = String(r.fabricRate);
                                   return gridUpdates;
                                 };
+                                // Apply a fabric article to the card (number, desc + whole FAB grid) in one save.
+                                const applyFabPick = (r: (typeof fabNoResults)[number]) => {
+                                  const gridUpdates = fabPickUpdates(r);
+                                  setLocalValues((prev) => ({ ...prev, ...gridUpdates }));
+                                  setEditingField(null);
+                                  setFabNoResults([]);
+                                  if (isModifyMode) {
+                                    setPendingChanges((prev) => ({ ...prev, ...gridUpdates }));
+                                  } else {
+                                    onSave({ ...item, ...gridUpdates } as any, gridUpdates);
+                                  }
+                                };
+                                // Typed FABRIC ARTICLE NO. + Enter (2026-12-17): fill the whole grid from that exact
+                                // fabric article (any fabric list), same as picking it; unknown number → number only.
+                                const applyTypedFabNo = (typed: string) => {
+                                  const no = typed.trim();
+                                  if (!no) return;
+                                  setEditingField(null);
+                                  setFabNoResults([]);
+                                  const listed = fabNoResults.find((x) => String(x.fabricArticleNumber ?? '').trim() === no);
+                                  if (listed) { applyFabPick(listed); return; }
+                                  const token = localStorage.getItem('authToken');
+                                  const params = new URLSearchParams({ q: no, exactNo: '1' });
+                                  if (fabVdrVal) params.set('fabVdr', fabVdrVal);
+                                  fetch(`${APP_CONFIG.api.baseURL}/approver/fabric-article-data/search?${params.toString()}`, {
+                                    headers: { Authorization: `Bearer ${token}` },
+                                  })
+                                    .then((res) => (res.ok ? res.json() : { results: [] }))
+                                    .then((d) => {
+                                      const hit = (d.results ?? [])[0];
+                                      if (hit) {
+                                        applyFabPick(hit);
+                                        message.success(`Fabric article ${no}: FAB grid filled`);
+                                      } else {
+                                        handleSave('fabricArticleNumber', no);
+                                        message.warning(`Fabric article ${no} not found (approved) — only the number was saved`);
+                                      }
+                                    })
+                                    .catch(() => {
+                                      handleSave('fabricArticleNumber', no);
+                                      message.warning('Could not look up the fabric article — only the number was saved');
+                                    });
+                                };
 
                                 return (
                                   <>
@@ -4277,7 +4320,7 @@ const ArticleCard = React.memo(
                                           <Input
                                             autoFocus
                                             value={fabNoQuery}
-                                            placeholder="Search fabric article no…"
+                                            placeholder="Search or type fabric article no + Enter"
                                             className="h-6 px-1 text-[11px]"
                                             onChange={(e) => {
                                               const q = e.target.value;
@@ -4306,9 +4349,7 @@ const ArticleCard = React.memo(
                                                 setFabNoResults([]);
                                               }
                                               if (e.key === 'Enter' && fabNoQuery.trim()) {
-                                                handleSave('fabricArticleNumber', fabNoQuery.trim() || null);
-                                                setEditingField(null);
-                                                setFabNoResults([]);
+                                                applyTypedFabNo(fabNoQuery);
                                               }
                                             }}
                                           />
@@ -4337,15 +4378,7 @@ const ArticleCard = React.memo(
                                                     className="flex w-full flex-col gap-0.5 px-3 py-1.5 text-left hover:bg-[#FF6F61]/10"
                                                     onMouseDown={(e) => {
                                                       e.preventDefault();
-                                                      const gridUpdates = fabPickUpdates(r);
-                                                      setLocalValues((prev) => ({ ...prev, ...gridUpdates }));
-                                                      setEditingField(null);
-                                                      setFabNoResults([]);
-                                                      if (isModifyMode) {
-                                                        setPendingChanges((prev) => ({ ...prev, ...gridUpdates }));
-                                                      } else {
-                                                        onSave({ ...item, ...gridUpdates } as any, gridUpdates);
-                                                      }
+                                                      applyFabPick(r);
                                                     }}
                                                   >
                                                     <span className="text-[11px] font-medium text-gray-900">{r.fabricArticleNumber}</span>
