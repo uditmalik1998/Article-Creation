@@ -41,7 +41,7 @@ import testApiRoutes from './routes/testApi';
 import ksmlRoutes from './routes/ksml';
 import poolBRoutes from './routes/poolB';
 import { syncVendorMaster } from './services/vendorMasterSyncService';
-import { syncFlatToSnowflake, isSnowflakeSyncConfigured } from './services/snowflakeFlatSyncService';
+import { syncFlatToSnowflake, isSnowflakeSyncConfigured, isSnowflakeSyncInProgress, getSnowflakeSyncStatus } from './services/snowflakeFlatSyncService';
 import { runRawArticleExtraction, isExtractionRunning } from './services/rawArticleExtractionService';
 import { runFabricRawDataProcessing, isFabricRawRunning } from './services/fabricRawDataService';
 import { runGmRawDataProcessing, isGmRawRunning } from './services/gmRawDataService';
@@ -453,28 +453,58 @@ app.use(errorHandler);
       }
     }, 60_000);
 
-    // Snowflake flat sync — daily at 00:00 IST: changed APPROVED extraction_results_flat
-    // rows → V2RETAIL.BRONZE.ARTICLE_CREATION_EXTRACTION_RESULTS_FLAT. Needs SNOWFLAKE_* env.
+    // Snowflake flat sync: changed APPROVED extraction_results_flat rows →
+    // V2RETAIL.BRONZE.ARTICLE_CREATION_EXTRACTION_RESULTS_FLAT. Needs SNOWFLAKE_* env.
+    // Every SNOWFLAKE_SYNC_EVERY_HOURS hours (default 1; was once a day at 00:00 IST until
+    // 2026-12-17). Each run only sends rows changed since the last OK run, so it is cheap.
+    // A slot runs at any minute of its hour (not only :00), so a restart at :00 no longer
+    // skips it; and 3 min after startup a catch-up run starts if the last OK run is older
+    // than the interval (deploys / restarts). A failed run is retried next slot.
     // Explicit SNOWFLAKE_SYNC_CRON=true/false wins; otherwise ON in production only
     // (local / dev can still run it any time from Admin › Expenses › Sync Now).
     const snowflakeCronEnabled = process.env.SNOWFLAKE_SYNC_CRON !== undefined
       ? process.env.SNOWFLAKE_SYNC_CRON === 'true'
       : process.env.NODE_ENV === 'production';
     if (snowflakeCronEnabled && isSnowflakeSyncConfigured()) {
-      let lastSnowflakeSyncKey = '';
-      setInterval(() => {
-        const istNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
-        if (istNow.getUTCHours() === 0 && istNow.getUTCMinutes() === 0) {
-          const key = istNow.toISOString().slice(0, 10); // one run per calendar day
-          if (key !== lastSnowflakeSyncKey) {
-            lastSnowflakeSyncKey = key;
-            console.log('[Snowflake Cron] Starting scheduled sync at IST 00:00');
-            syncFlatToSnowflake('cron')
-              .then(r => console.log(`[Snowflake Cron] ${r.status} — changed:${r.changedRows} deleted:${r.deletedRows}`))
-              .catch(err => console.error('[Snowflake Cron] Sync failed:', err?.message));
-          }
+      const everyHours = Math.min(24, Math.max(1, Math.floor(Number(process.env.SNOWFLAKE_SYNC_EVERY_HOURS) || 1)));
+      const runSnowflakeSync = (why: string) => {
+        if (isSnowflakeSyncInProgress()) {
+          console.log(`[Snowflake Cron] ${why}: skipped, a sync is already running`);
+          return;
         }
+        console.log(`[Snowflake Cron] Starting sync (${why})`);
+        syncFlatToSnowflake('cron')
+          .then(r => console.log(`[Snowflake Cron] ${r.status} — changed:${r.changedRows} deleted:${r.deletedRows}`))
+          .catch(err => console.error('[Snowflake Cron] Sync failed:', err?.message));
+      };
+      let lastSnowflakeSlot = '';
+      const slotOf = (d: Date) => {
+        const ist = new Date(d.getTime() + 5.5 * 60 * 60 * 1000);
+        const h = ist.getUTCHours();
+        return { due: h % everyHours === 0, key: `${ist.toISOString().slice(0, 10)}T${h}` };
+      };
+      // The slot we start in counts as done: the catch-up below covers it.
+      lastSnowflakeSlot = slotOf(new Date()).key;
+      setInterval(() => {
+        const { due, key } = slotOf(new Date());
+        if (!due || key === lastSnowflakeSlot) return;
+        lastSnowflakeSlot = key;
+        runSnowflakeSync(`every ${everyHours}h, IST slot ${key}`);
       }, 60_000);
+      setTimeout(() => {
+        getSnowflakeSyncStatus()
+          .then(({ lastOk }) => {
+            const okAt = lastOk?.runFinished ? Date.parse(lastOk.runFinished) : 0;
+            const ageH = (Date.now() - okAt) / 3_600_000;
+            if (!okAt || ageH > everyHours) runSnowflakeSync(`startup catch-up, last OK ${okAt ? ageH.toFixed(1) + 'h ago' : 'never'}`);
+            else console.log(`[Snowflake Cron] Startup: last OK ${ageH.toFixed(1)}h ago, no catch-up needed`);
+          })
+          .catch(err => {
+            console.error('[Snowflake Cron] Startup status check failed, syncing anyway:', err?.message);
+            runSnowflakeSync('startup catch-up, status unknown');
+          });
+      }, 3 * 60_000);
+      console.log(`[Snowflake Cron] Enabled: every ${everyHours}h (IST hours divisible by ${everyHours}) + startup catch-up`);
     }
 
     // raw_articles Extraction Cron — runs every 5 minutes AND immediately on startup.
