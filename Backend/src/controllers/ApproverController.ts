@@ -6933,6 +6933,35 @@ export class ApproverController {
         return res.json({ results: [], attributeFallbackRate });
     }
 
+    // FG FAB card: fabric vendor + vendor design number for a FABRIC ARTICLE NO. (2026-12-17).
+    // Same rule as the DB trigger that stores them on the FG (public.resolve_fabric_vendor, see
+    // prisma/migrations/20261217_flat_fabric_vendor.sql), so the card shows what gets saved.
+    // GET /approver/fabric-vendor?fabricArticleNumber=&fabVdr=&vendorName=&vendorCode=
+    static async getFabricVendor(req: Request, res: Response) {
+        const p = (k: string) => {
+            const v = String(req.query[k] ?? '').trim();
+            return v ? v.slice(0, 200) : null;
+        };
+        try {
+            const rows = await prisma.$queryRawUnsafe<{ vendor_name: string | null; vendor_code: string | null; design_no: string | null; source: string }[]>(
+                `select vendor_name, vendor_code, design_no, source from public.resolve_fabric_vendor($1, $2, $3, $4)`,
+                p('fabricArticleNumber'), p('fabVdr'), p('vendorName'), p('vendorCode'));
+            const r = rows[0];
+            return res.json({
+                vendorName: r?.vendor_name ?? null,
+                vendorCode: r?.vendor_code ?? null,
+                designNo:   r?.design_no ?? null,
+                source:     r?.source ?? 'none',
+            });
+        } catch (err: any) {
+            // Function not created yet (migration not applied): the card just shows "—".
+            if (/resolve_fabric_vendor/.test(String(err?.message))) {
+                return res.json({ vendorName: null, vendorCode: null, designNo: null, source: 'unavailable' });
+            }
+            return res.status(500).json({ error: err?.message ?? 'Fabric vendor lookup failed' });
+        }
+    }
+
     // Rough-V2 rate lookup — exact match on 5 fabric attributes in precise_fabric_article_data,
     // returns the lowest fabric_rate among matches (or null if no match).
     static async getRoughV2Rate(req: Request, res: Response) {
