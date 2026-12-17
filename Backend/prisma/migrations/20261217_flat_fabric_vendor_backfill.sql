@@ -17,11 +17,14 @@ from public.fabric_article_data
 where fabric_article_type = 'Fabric Article' and upper(vendor_name) like 'MIX VENDOR%'
 order by approval_status, created_at;
 
--- 2) WRITE (run only after checking the preview).
+-- 2) WRITE (run only after checking the preview). Ran 2026-12-17: 14,154 FGs updated.
 -- update public.extraction_results_flat f
 --    set fabric_article_number = f.fabric_article_number,   -- fires trg_flat_fabric_vendor
 --        updated_at = now() at time zone 'utc'
---  where nullif(trim(f.fabric_article_number), '') is not null
---    and (f.fabric_vendor_name, f.fabric_vendor_code, f.fabric_vendor_design_no) is distinct from
---        (select r.vendor_name, r.vendor_code, r.design_no
---           from public.resolve_fabric_vendor(f.fabric_article_number, f.m_fab_vdr, f.vendor_name, f.vendor_code) r);
+--   from (select g.id, r.vendor_name, r.vendor_code, r.design_no
+--           from public.extraction_results_flat g
+--           cross join lateral public.resolve_fabric_vendor(g.fabric_article_number, g.m_fab_vdr, g.vendor_name, g.vendor_code) r
+--          where nullif(trim(g.fabric_article_number), '') is not null) x
+--  where x.id = f.id
+--    and (f.fabric_vendor_name, f.fabric_vendor_code, f.fabric_vendor_design_no)
+--        is distinct from (x.vendor_name, x.vendor_code, x.design_no);

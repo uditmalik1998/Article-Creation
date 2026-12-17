@@ -10,12 +10,13 @@
 --   * no fabric article number                       -> all empty
 --   * the fabric article has a real vendor            -> that vendor + its design number
 --     (SRM fabrics = M_FAB_TYPE "FABRIC NOMINATED")
+--     MIX VENDOR is never stored: if the FG's own vendor is MIX VENDOR the fabric vendor stays empty.
 --   * the fabric says MIX VENDOR / empty, and it is a fabric made from an FG, or the FG is
 --     NON-NOMINATED ("STYLE NOMINATED")               -> the FG's own vendor (it brings the fabric)
 --   * otherwise                                       -> vendor empty, design number from the fabric
 -- Vendor codes are stored without leading zeros (0000200681 -> 200681), like vendor_code.
 --
--- Apply in Supabase (Ai-auto-mdm). Safe to re-run. Backfill: see 20261217_flat_fabric_vendor_backfill.sql.
+-- Applied to Supabase (Ai-auto-mdm) 2026-12-17. Safe to re-run. Backfill: see 20261217_flat_fabric_vendor_backfill.sql.
 
 alter table public.extraction_results_flat
   add column if not exists fabric_vendor_name      varchar(200),
@@ -33,6 +34,7 @@ declare
   fab_no text := nullif(trim(p_fab_no), '');
   f record;
   real_vendor boolean;
+  fg_real boolean := nullif(trim(p_fg_vendor_name), '') is not null and upper(trim(p_fg_vendor_name)) not like 'MIX VENDOR%';
 begin
   if fab_no is null then
     return query select null::text, null::text, null::text, 'none'::text;
@@ -53,7 +55,9 @@ begin
   if real_vendor then
     return query select trim(f.vn), nullif(ltrim(trim(f.vc), '0'), ''), nullif(trim(f.dn), ''), 'fabric'::text;
   elsif (found and f.ft = 'FG') or upper(trim(coalesce(p_fab_vdr, ''))) = 'NON-NOMINATED' then
-    return query select nullif(trim(p_fg_vendor_name), ''), nullif(ltrim(trim(p_fg_vendor_code), '0'), ''),
+    -- The FG's own vendor; never MIX VENDOR (a placeholder, not a vendor) -> empty.
+    return query select case when fg_real then trim(p_fg_vendor_name) end,
+                        case when fg_real then nullif(ltrim(trim(p_fg_vendor_code), '0'), '') end,
                         case when found then nullif(trim(f.dn), '') end, 'style'::text;
   else
     return query select null::text, null::text, case when found then nullif(trim(f.dn), '') end,
@@ -94,10 +98,13 @@ begin
   update public.extraction_results_flat f
      set fabric_article_number = f.fabric_article_number,   -- fires trg_flat_fabric_vendor
          updated_at = now() at time zone 'utc'
-   where f.fabric_article_number = any(nums)
-     and (f.fabric_vendor_name, f.fabric_vendor_code, f.fabric_vendor_design_no) is distinct from
-         (select r.vendor_name, r.vendor_code, r.design_no
-            from public.resolve_fabric_vendor(f.fabric_article_number, f.m_fab_vdr, f.vendor_name, f.vendor_code) r);
+    from (select g.id, r.vendor_name, r.vendor_code, r.design_no
+            from public.extraction_results_flat g
+            cross join lateral public.resolve_fabric_vendor(g.fabric_article_number, g.m_fab_vdr, g.vendor_name, g.vendor_code) r
+           where g.fabric_article_number = any(nums)) x
+   where x.id = f.id
+     and (f.fabric_vendor_name, f.fabric_vendor_code, f.fabric_vendor_design_no)
+         is distinct from (x.vendor_name, x.vendor_code, x.design_no);
   return null;
 end $$;
 
