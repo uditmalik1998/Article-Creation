@@ -999,7 +999,7 @@ export default function ArticleDetailPage({
         missing.push('BODY ARTICLE NO. (must be exactly 10 digits)');
       }
       if (!(item.bodyArticleDescription || '').trim()) missing.push('BODY ARTICLE DESC.');
-      // M_FAB_VDR is mandatory (NOMINATED / NON-NOMINATED; the card fills NON-NOMINATED by default).
+      // M_FAB_VDR is mandatory (NOMINATED / STYLE-NOMINATED / NON-NOMINATED; the card fills NON-NOMINATED by default).
       // A set parent copies it from its Top piece, which is checked itself.
       const fabVdr = String(item.fabVdr ?? '').trim();
       if (item.comboRole !== 'PARENT' && (!fabVdr || /^-+$/.test(fabVdr))) missing.push('M_FAB_TYPE'); // shown as M_FAB_TYPE on the card (2026-12-14)

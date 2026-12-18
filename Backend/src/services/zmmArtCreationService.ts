@@ -248,7 +248,7 @@ const RFC_ALWAYS_SEND_IF_PRESENT = new Set([
     'M_FAB_WEIGHT',        // weight (Supabase: weight column, SAP key: M_FAB_WEIGHT)
     'PRICE_BAND_CATEGORY', // segment
     'FASHION_GRADE',       // articleFashionType (ARTICLE FASHION TYPE)
-    // FG FAB card M_FAB_VDR — always shown (NOMINATED / NON-NOMINATED, default NON-NOMINATED);
+    // FG FAB card M_FAB_VDR — always shown (NOMINATED / STYLE-NOMINATED / NON-NOMINATED, default NON-NOMINATED);
     // in no grid, so without this it would be skipped as a Tier-3 field.
     'M_FAB_VDR',
 ]);
