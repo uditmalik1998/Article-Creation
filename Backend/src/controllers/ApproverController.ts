@@ -6848,11 +6848,12 @@ export class ApproverController {
             return res.json({ results: [], attributeFallbackRate: null });
         }
 
-        // fabVdr = the FG card's M_FAB_VDR. NON-NOMINATED searches the Fabric Article › FG Created
+        // fabVdr = the FG card's M_FAB_VDR. NON-NOMINATED and STYLE-NOMINATED (2026-12-18) search the Fabric Article › FG Created
         // rows (fabric_article_type 'FG'); NOMINATED or not sent searches the Fabric Article › Created
         // rows ('Fabric Article' from SRM + 'UPLOADER'). Always APPROVED only.
         const fabVdr = String(req.query.fabVdr ?? '').trim().toUpperCase();
-        const typeFilter = fabVdr === 'NON-NOMINATED'
+        const fgFabricList = fabVdr === 'NON-NOMINATED' || fabVdr === 'STYLE-NOMINATED';
+        const typeFilter = fgFabricList
             ? 'FG'
             : { in: ['Fabric Article', 'UPLOADER'] };
         const fabSelect = {
@@ -6886,7 +6887,7 @@ export class ApproverController {
                 orderBy: { updatedAt: 'desc' },
                 take: 10,
             });
-            const preferred = fabVdr === 'NON-NOMINATED' ? ['FG'] : ['Fabric Article', 'UPLOADER'];
+            const preferred = fgFabricList ? ['FG'] : ['Fabric Article', 'UPLOADER'];
             rows.sort((a, b) => Number(!preferred.includes(String(a.fabricArticleType)))
                               - Number(!preferred.includes(String(b.fabricArticleType))));
             return res.json({

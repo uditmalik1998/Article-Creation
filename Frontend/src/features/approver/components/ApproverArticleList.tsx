@@ -288,13 +288,18 @@ const canStoredUserEditPrice = (): boolean => {
   }
 };
 
-// M_FAB_VDR (FG FAB card): fixed options, always shown, mandatory; empty → NON-NOMINATED.
-const FAB_VDR_OPTIONS = ['NOMINATED', 'NON-NOMINATED'];
+// M_FAB_VDR (FG FAB card, shown as M_FAB_TYPE): fixed options, always shown, mandatory;
+// empty → NON-NOMINATED. Three values since 2026-12-18 (stored value → shown name):
+//   NOMINATED       → FABRIC NOMINATED (all FGs saved as NOMINATED before)
+//   STYLE-NOMINATED → STYLE NOMINATED  (new; only FGs set from now on)
+//   NON-NOMINATED   → NON NOMINATED    (all FGs saved as NON-NOMINATED before)
+// Stored values are what the DB, SAP (M_FAB_VDR), exports and Snowflake get.
+const FAB_VDR_OPTIONS = ['NOMINATED', 'STYLE-NOMINATED', 'NON-NOMINATED'];
 const FAB_VDR_DEFAULT = 'NON-NOMINATED';
-// Shown names only (2026-12-17): DB, SAP (M_FAB_VDR), exports and Snowflake keep NOMINATED / NON-NOMINATED.
 const FAB_VDR_LABELS: Record<string, string> = {
   NOMINATED: 'FABRIC NOMINATED',
-  'NON-NOMINATED': 'STYLE NOMINATED',
+  'STYLE-NOMINATED': 'STYLE NOMINATED',
+  'NON-NOMINATED': 'NON NOMINATED',
 };
 const fabVdrLabel = (v: string | null | undefined): string =>
   FAB_VDR_LABELS[String(v ?? '').trim().toUpperCase()] ?? String(v ?? '');
@@ -1838,7 +1843,7 @@ const ArticleCard = React.memo(
     const FAB_FIELDS = useMemo(
       () =>
         // Fields that make up FABRIC ARTICLE DESC (in card order). M_FAB_VDR is left out — it
-        // always has a value (NOMINATED / NON-NOMINATED) and isn't part of the fabric description.
+        // always has a value (NOMINATED / STYLE-NOMINATED / NON-NOMINATED) and isn't part of the fabric description.
         (cardGroups.find((g) => g.group === 'FAB' || g.group === 'FABRIC')?.fields ?? []).filter(
           (f) => !f.freeText && f.field !== 'mainMvgr' && f.field !== 'fabVdr',
         ),
@@ -2511,7 +2516,7 @@ const ArticleCard = React.memo(
     const showPkgCard = !allowGroups && selectedGroupKeys.has('PKG');
     // CMP COST has no tab of its own — it shows with the BODY tab (FG articles only).
     const showCmpCard = !allowGroups && !isBodyArticle && selectedGroupKeys.has('BODY');
-    // M_FAB_VDR decides where the FABRIC ARTICLE NO. / DESC dropdowns search: NON-NOMINATED
+    // M_FAB_VDR decides where the FABRIC ARTICLE NO. / DESC dropdowns search: NON- / STYLE-NOMINATED
     // (also the default when blank) → Fabric Article › FG Created; NOMINATED → Fabric Article › Created.
     // Only sent when the card shows the M_FAB_VDR row; otherwise the backend keeps the Created search.
     const fabVdrShown = (groupMap['FAB']?.attrs ?? []).some((a) => a.field === 'fabVdr');
@@ -2858,7 +2863,7 @@ const ArticleCard = React.memo(
       const num = _attrCounter;
       const currentValue = getValue(attr.field);
       const isEffectivelyEmpty = !currentValue || currentValue.trim() === '';
-      // M_FAB_TYPE shows FABRIC / STYLE NOMINATED; the stored value stays NOMINATED / NON-NOMINATED.
+      // M_FAB_TYPE shows FABRIC / STYLE / NON NOMINATED; stored NOMINATED / STYLE-NOMINATED / NON-NOMINATED.
       const isFabVdrRow = attr.field === 'fabVdr';
       const shownValue = isFabVdrRow ? fabVdrLabel(currentValue) : currentValue;
       const isEmpty = isEffectivelyEmpty;
