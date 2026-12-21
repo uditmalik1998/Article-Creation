@@ -25,8 +25,9 @@ const BATCH = 5;
 // so the browser never decodes hundreds of full-size photos at once.
 const PAGE = 25;
 // At most this many photos in the list at once (2026-12-21, user rule): a bigger folder gives its
-// first 100 photos by file name, with a warning; the rest are left for the next pick.
-const MAX_FILES = 100;
+// first 200 photos by file name, with a warning; the rest are left for the next pick.
+const MAX_FILES = 200;
+const TYPE_KEY = 'hoWarehouse.type';
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
 
 type Status = 'ready' | 'exists' | 'uploading' | 'done' | 'replaced' | 'failed' | 'skipped';
@@ -126,7 +127,12 @@ const PILL: Record<Status, { text: string; cls: string }> = {
 };
 
 const HoWarehousePage: React.FC = () => {
-  const [type, setType] = useState<HoWarehouseType>('BODY');
+  // Remember the chosen type across reloads (a hard refresh fell back to Body and the Fabric folder's
+  // photos looked "new" — 2026-12-21).
+  const [type, setType] = useState<HoWarehouseType>(() => {
+    const saved = localStorage.getItem(TYPE_KEY);
+    return TYPES.some((t) => t.id === saved) ? (saved as HoWarehouseType) : 'BODY';
+  });
   const [rows, setRows] = useState<Row[]>([]);
   const [dragOver, setDragOver] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -182,7 +188,7 @@ const HoWarehousePage: React.FC = () => {
         if (run !== readRunRef.current) return;
         // Only photos, by file name; open just the first MAX_FILES (no point reading 800 files).
         const allImages = handles.filter((h) => OK_EXT.test(h.name)).sort((a, b) => byName(a.name, b.name));
-        // Skip photos already in the R2 folder (or already in the list), so each pick gives the NEXT 100.
+        // Skip photos already in the R2 folder (or already in the list), so each pick gives the NEXT MAX_FILES.
         const done = await uploadedNames(allImages.map((h) => h.name));
         if (run !== readRunRef.current) return;
         const inList = new Set(rowsRef.current.map((r) => r.name));
@@ -221,10 +227,16 @@ const HoWarehousePage: React.FC = () => {
           setMessage(`All ${allImages.length} photos in "${dir.name}" are already uploaded to ${current.folder}/ — nothing new to add.`);
           return;
         }
+        const wrongType = await otherTypeNote(candidates.map((h) => h.name));
         addFiles(files, {
           uploadedBefore: done.size,
           totalImages: candidates.length - slow,
-          note: slow > 0 ? `${slow} file${slow === 1 ? '' : 's'} could not be read (not on this computer yet, e.g. OneDrive "online only")` : undefined,
+          note: [
+            wrongType,
+            slow > 0 ? `${slow} file${slow === 1 ? '' : 's'} could not be read (not on this computer yet, e.g. OneDrive "online only")` : undefined,
+          ]
+            .filter(Boolean)
+            .join(' · ') || undefined,
         });
       } else {
         const handles = await w.showOpenFilePicker({
@@ -319,7 +331,7 @@ const HoWarehousePage: React.FC = () => {
       const seen = new Set(keep.map((r) => r.name));
       const added: Row[] = [];
       let room = MAX_FILES - keep.length;
-      let left = 0; // good photos beyond the 100 limit
+      let left = 0; // good photos beyond the MAX_FILES limit
       for (const f of incoming) {
         const name = f.name;
         if (seen.has(name)) continue; // same name twice (sub-folders) → only the first is kept
@@ -372,6 +384,24 @@ const HoWarehousePage: React.FC = () => {
     }
   };
 
+  /** Photos that are not in this type's folder but ARE in another type's folder → a warning line. */
+  const otherTypeNote = async (names: string[]): Promise<string | undefined> => {
+    if (names.length === 0) return undefined;
+    const hits = await Promise.all(
+      TYPES.filter((t) => t.id !== type).map(async (t) => {
+        try {
+          return { t, n: (await checkHoWarehouseNames(t.id, names)).length };
+        } catch {
+          return { t, n: 0 };
+        }
+      }),
+    );
+    const top = hits.filter((h) => h.n > 0).sort((a, b) => b.n - a.n)[0];
+    return top
+      ? `${top.n} of these photos are already in ${top.t.folder}/ — check you picked the right type (now: ${current.label})`
+      : undefined;
+  };
+
   /** Browse files / drag & drop / old-browser folder pick: drop photos already in R2, then add the next 100. */
   const addNewFiles = async (files: FileList | File[]) => {
     const list = Array.from(files);
@@ -385,12 +415,14 @@ const HoWarehousePage: React.FC = () => {
       setMessage(`All ${imgNames.length} photos are already uploaded to ${current.folder}/ — nothing new to add.`);
       return;
     }
-    addFiles(fresh, { uploadedBefore: done.size });
+    const note = await otherTypeNote(fresh.filter((f) => OK_EXT.test(f.name)).map((f) => f.name));
+    addFiles(fresh, { uploadedBefore: done.size, note });
   };
 
   const pickType = (t: HoWarehouseType) => {
     if (busy || t === type) return;
     setType(t);
+    localStorage.setItem(TYPE_KEY, t);
     const next = rowsRef.current.map((r) => (r.status === 'exists' ? { ...r, status: 'ready' as Status } : r));
     setRows(next);
     void refreshExisting(t, next);
@@ -682,7 +714,7 @@ const HoWarehousePage: React.FC = () => {
         {message && (() => {
           const tone = /failed|Could not|could not|no JPG/.test(message)
             ? 'bg-red-50 text-red-700'
-            : /Only the first|already uploaded/.test(message)
+            : /Only the first|already uploaded|already in|right type/.test(message)
               ? 'bg-amber-50 text-amber-800'
               : 'bg-emerald-50 text-emerald-800';
           return (
