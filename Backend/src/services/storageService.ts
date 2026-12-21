@@ -879,6 +879,20 @@ export class StorageService {
      * Upload a buffer to an exact key in the primary R2 bucket.
      * Returns the public URL when R2_PUBLIC_URL_BASE is configured, otherwise a 7-day signed URL.
      */
+    /** Every key under a prefix in the primary bucket (1,000 per R2 call). HO Warehouse name check. */
+    async listPrimaryKeys(prefix: string): Promise<string[]> {
+        const keys: string[] = [];
+        let token: string | undefined;
+        do {
+            const out: ListObjectsV2CommandOutput = await this.s3Client.send(new ListObjectsV2Command({
+                Bucket: this.bucket, Prefix: prefix, ContinuationToken: token, MaxKeys: 1000,
+            }));
+            for (const o of out.Contents ?? []) if (o.Key) keys.push(o.Key);
+            token = out.IsTruncated ? out.NextContinuationToken : undefined;
+        } while (token);
+        return keys;
+    }
+
     /** True when the key exists in the primary bucket (HO Warehouse "name exists" check). */
     async primaryObjectExists(key: string): Promise<boolean> {
         try {

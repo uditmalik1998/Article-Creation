@@ -27,14 +27,10 @@ function folderOf(type: unknown): string | null {
 export async function checkNames(req: Request, res: Response) {
     const folder = folderOf(req.body?.type);
     if (!folder) return res.status(400).json({ error: 'Pick Body, Fabric or Accessories Article.' });
-    const names: string[] = Array.isArray(req.body?.names) ? req.body.names.map(cleanName).filter(Boolean).slice(0, 2000) : [];
-    const existing: string[] = [];
-    const CONC = 10;
-    for (let i = 0; i < names.length; i += CONC) {
-        const chunk = names.slice(i, i + CONC);
-        const hits = await Promise.all(chunk.map((n) => storageService.primaryObjectExists(`${folder}/${n}`)));
-        chunk.forEach((n, j) => { if (hits[j]) existing.push(n); });
-    }
+    const names: string[] = Array.isArray(req.body?.names) ? req.body.names.map(cleanName).filter(Boolean).slice(0, 20000) : [];
+    // One folder listing (1,000 keys per R2 call) instead of one HEAD per file — 861 HEADs took ~70 s.
+    const inFolder = new Set((await storageService.listPrimaryKeys(`${folder}/`)).map((k) => k.slice(folder.length + 1)));
+    const existing = names.filter((n) => inFolder.has(n));
     return res.json({ folder, existing });
 }
 
