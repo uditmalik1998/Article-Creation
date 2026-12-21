@@ -115,6 +115,8 @@ router.get('/vendor-search', h(ApproverController.vendorSearch));
 router.get('/fabric-article-data/search',    h(ApproverController.searchFabricArticleData));
 // Rough-V2 rate — lowest fabric_rate from precise_fabric_article_data matching 5 exact attributes
 router.get('/fabric-article-data/rough-v2-rate', h(ApproverController.getRoughV2Rate));
+// FG FAB card: fabric vendor + vendor design number for a fabric article number (DB function resolve_fabric_vendor)
+router.get('/fabric-vendor', h(ApproverController.getFabricVendor));
 
 // Body article data search — returns up to 10 matching body_article_data rows by number or description
 // (an exact Body Article Number match is always included even if outside the top 10)

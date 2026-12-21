@@ -6848,13 +6848,58 @@ export class ApproverController {
             return res.json({ results: [], attributeFallbackRate: null });
         }
 
-        // fabVdr = the FG card's M_FAB_VDR. NON-NOMINATED searches the Fabric Article › FG Created
+        // fabVdr = the FG card's M_FAB_VDR. NON-NOMINATED and STYLE-NOMINATED (2026-12-18) search the Fabric Article › FG Created
         // rows (fabric_article_type 'FG'); NOMINATED or not sent searches the Fabric Article › Created
         // rows ('Fabric Article' from SRM + 'UPLOADER'). Always APPROVED only.
         const fabVdr = String(req.query.fabVdr ?? '').trim().toUpperCase();
-        const typeFilter = fabVdr === 'NON-NOMINATED'
+        const fgFabricList = fabVdr === 'NON-NOMINATED' || fabVdr === 'STYLE-NOMINATED';
+        const typeFilter = fgFabricList
             ? 'FG'
             : { in: ['Fabric Article', 'UPLOADER'] };
+        const fabSelect = {
+            fabricArticleNumber: true,
+            fabricArticleDescription: true,
+            fabricRate: true,
+            mFabDiv: true,
+            mYarn: true,
+            mFabMainMvgr1: true,
+            mFabMainMvgr2: true,
+            mConstruction: true,
+            mOunz: true,
+            mWidth: true,
+            mWeave01: true,
+            mWeave02: true,
+            mCount: true,
+            mComposition: true,
+            mFinish: true,
+            mGsm: true,
+            mLycra: true,
+            fabricArticleType: true,
+        } as const;
+
+        // exactNo=1: the FG card's typed FABRIC ARTICLE NO. (Enter) — that exact number, APPROVED,
+        // from any fabric list (a number is unique; the M_FAB_VDR list only orders the matches),
+        // so the whole FAB grid fills just like picking it from the dropdown (2026-12-17).
+        if (req.query.exactNo === '1' && q) {
+            const rows = await prisma.fabricArticleData.findMany({
+                where: { fabricArticleNumber: q, approvalStatus: 'APPROVED' },
+                select: fabSelect,
+                orderBy: { updatedAt: 'desc' },
+                take: 10,
+            });
+            const preferred = fgFabricList ? ['FG'] : ['Fabric Article', 'UPLOADER'];
+            rows.sort((a, b) => Number(!preferred.includes(String(a.fabricArticleType)))
+                              - Number(!preferred.includes(String(b.fabricArticleType))));
+            return res.json({
+                results: rows.slice(0, 1).map(({ fabricArticleType: _t, ...r }) => ({
+                    ...r,
+                    fabricArticleNumber: r.fabricArticleNumber ? String(r.fabricArticleNumber) : null,
+                    fabricRate: r.fabricRate ? Number(r.fabricRate) : null,
+                })),
+                attributeFallbackRate: null,
+            });
+        }
+
         const descResults = await prisma.fabricArticleData.findMany({
             where: {
                 fabricArticleType: typeFilter,
@@ -6866,30 +6911,12 @@ export class ApproverController {
                     ],
                 }),
             },
-            select: {
-                fabricArticleNumber: true,
-                fabricArticleDescription: true,
-                fabricRate: true,
-                mFabDiv: true,
-                mYarn: true,
-                mFabMainMvgr1: true,
-                mFabMainMvgr2: true,
-                mConstruction: true,
-                mOunz: true,
-                mWidth: true,
-                mWeave01: true,
-                mWeave02: true,
-                mCount: true,
-                mComposition: true,
-                mFinish: true,
-                mGsm: true,
-                mLycra: true,
-            },
+            select: fabSelect,
             take: 15,
             orderBy: { fabricArticleNumber: 'asc' },
         });
 
-        const results = descResults.map((r) => ({
+        const results = descResults.map(({ fabricArticleType: _t, ...r }) => ({
             ...r,
             fabricArticleNumber: r.fabricArticleNumber ? String(r.fabricArticleNumber) : null,
             fabricRate: r.fabricRate ? Number(r.fabricRate) : null,
@@ -6931,6 +6958,35 @@ export class ApproverController {
         }
 
         return res.json({ results: [], attributeFallbackRate });
+    }
+
+    // FG FAB card: fabric vendor + vendor design number for a FABRIC ARTICLE NO. (2026-12-17).
+    // Same rule as the DB trigger that stores them on the FG (public.resolve_fabric_vendor, see
+    // prisma/migrations/20261217_flat_fabric_vendor.sql), so the card shows what gets saved.
+    // GET /approver/fabric-vendor?fabricArticleNumber=&fabVdr=&vendorName=&vendorCode=
+    static async getFabricVendor(req: Request, res: Response) {
+        const p = (k: string) => {
+            const v = String(req.query[k] ?? '').trim();
+            return v ? v.slice(0, 200) : null;
+        };
+        try {
+            const rows = await prisma.$queryRawUnsafe<{ vendor_name: string | null; vendor_code: string | null; design_no: string | null; source: string }[]>(
+                `select vendor_name, vendor_code, design_no, source from public.resolve_fabric_vendor($1, $2, $3, $4)`,
+                p('fabricArticleNumber'), p('fabVdr'), p('vendorName'), p('vendorCode'));
+            const r = rows[0];
+            return res.json({
+                vendorName: r?.vendor_name ?? null,
+                vendorCode: r?.vendor_code ?? null,
+                designNo:   r?.design_no ?? null,
+                source:     r?.source ?? 'none',
+            });
+        } catch (err: any) {
+            // Function not created yet (migration not applied): the card just shows "—".
+            if (/resolve_fabric_vendor/.test(String(err?.message))) {
+                return res.json({ vendorName: null, vendorCode: null, designNo: null, source: 'unavailable' });
+            }
+            return res.status(500).json({ error: err?.message ?? 'Fabric vendor lookup failed' });
+        }
     }
 
     // Rough-V2 rate lookup — exact match on 5 fabric attributes in precise_fabric_article_data,
