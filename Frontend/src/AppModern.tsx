@@ -37,6 +37,7 @@ import GMArticleDashboard from './features/gm-article/pages/GMArticleDashboard';
 import GMArticleDetailPage from './features/gm-article/pages/GMArticleDetailPage'; // GM Article detail view (wraps ArticleDetailPage)
 import POPresentationPage from './features/po-presentation/pages/POPresentationPage'; // PO Presentation
 import ModelGenerationPage from './features/model-generation/pages/ModelGenerationPage';
+import HoWarehousePage from './features/ho-warehouse/pages/HoWarehousePage';
 
 // Shared Components
 import { ErrorBoundary } from './shared/components/ErrorBoundary';
@@ -834,6 +835,18 @@ const App: React.FC = () => {
                       <ModelGenerationPage />
                     </MainLayout>
                   </ModelGenerationRoute>
+                }
+              />
+
+              {/* HO Warehouse — ADMIN only */}
+              <Route
+                path="/ho-warehouse"
+                element={
+                  <AdminRoute>
+                    <MainLayout>
+                      <HoWarehousePage />
+                    </MainLayout>
+                  </AdminRoute>
                 }
               />
 

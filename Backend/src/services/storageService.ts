@@ -879,6 +879,17 @@ export class StorageService {
      * Upload a buffer to an exact key in the primary R2 bucket.
      * Returns the public URL when R2_PUBLIC_URL_BASE is configured, otherwise a 7-day signed URL.
      */
+    /** True when the key exists in the primary bucket (HO Warehouse "name exists" check). */
+    async primaryObjectExists(key: string): Promise<boolean> {
+        try {
+            await this.s3Client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
+            return true;
+        } catch (err: any) {
+            if (err?.$metadata?.httpStatusCode === 404 || err?.name === 'NotFound' || err?.Code === 'NoSuchKey') return false;
+            throw err;
+        }
+    }
+
     async uploadToPrimaryKey(key: string, buffer: Buffer, mimeType: string): Promise<string> {
         await this.s3Client.send(new PutObjectCommand({
             Bucket: this.bucket,

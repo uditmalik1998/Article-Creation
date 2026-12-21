@@ -7,6 +7,7 @@ import * as adminController from '../controllers/adminController';
 import * as expenseAccessController from '../controllers/expenseAccessController';
 import * as setMcMasterController from '../controllers/setMcMasterController';
 import * as weaveWiseMcController from '../controllers/weaveWiseMcController';
+import * as hoWarehouseController from '../controllers/hoWarehouseController';
 import * as gmSizeMasterController from '../controllers/gmSizeMasterController';
 import * as expenseAuditLogController from '../controllers/expenseAuditLogController';
 import { hierarchyService } from '../services/hierarchyService';
@@ -221,6 +222,21 @@ router.get('/weave-wise-mc/folder-counts', h(weaveWiseMcController.getFolderCoun
 router.get('/weave-wise-mc/images', h(weaveWiseMcController.getImages));
 router.post('/weave-wise-mc/images', weaveWiseImageUpload.array('images', 10), h(weaveWiseMcController.uploadImages));
 router.delete('/weave-wise-mc/images/:id', h(weaveWiseMcController.deleteImage));
+
+// ═══════════════════════════════════════════════════════
+// HO WAREHOUSE (ADMIN) — photos to R2 articlecreation/V2-PULSE-<TYPE>/ (2026-12-21)
+// ═══════════════════════════════════════════════════════
+// 10 MB per photo, up to 10 per request; the page sends big folders 5 at a time.
+const hoWarehouseUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024, files: 10 },
+  fileFilter: (_req, file, cb) => {
+    if (file.mimetype.startsWith('image/')) cb(null, true);
+    else cb(new Error(`Only image files are allowed (${file.originalname} is ${file.mimetype}).`));
+  },
+});
+router.post('/ho-warehouse/check', h(hoWarehouseController.checkNames));
+router.post('/ho-warehouse/upload', hoWarehouseUpload.array('images', 10), h(hoWarehouseController.uploadImages));
 
 router.get('/gm-size-master/status',   h(gmSizeMasterController.getGmSizeMasterStatus));
 router.get('/gm-size-master/template', h(gmSizeMasterController.downloadGmSizeMasterTemplate));

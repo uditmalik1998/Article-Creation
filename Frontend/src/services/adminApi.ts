@@ -1367,3 +1367,22 @@ export const uploadWeaveWiseImages = async (
 export const deleteWeaveWiseImage = async (id: number): Promise<void> => {
   await adminApi.delete(`/weave-wise-mc/images/${id}`);
 };
+
+// ─── HO WAREHOUSE (ADMIN) — photos to R2 articlecreation/V2-PULSE-<TYPE>/ ────
+export type HoWarehouseType = 'BODY' | 'FABRIC' | 'ACCESSORIES';
+export interface HoWarehouseResult { name: string; ok: boolean; key?: string; url?: string; replaced?: boolean; error?: string }
+
+export const checkHoWarehouseNames = async (type: HoWarehouseType, names: string[]): Promise<string[]> => {
+  const response = await adminApi.post('/ho-warehouse/check', { type, names });
+  return response.data.existing ?? [];
+};
+
+export const uploadHoWarehouseImages = async (type: HoWarehouseType, files: File[]): Promise<HoWarehouseResult[]> => {
+  const form = new FormData();
+  form.append('type', type);
+  for (const f of files) form.append('images', f, f.name);
+  const response = await adminApi.post('/ho-warehouse/upload', form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return response.data.results ?? [];
+};

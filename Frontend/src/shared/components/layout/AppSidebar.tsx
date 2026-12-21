@@ -28,6 +28,7 @@ import {
   Moon,
   Monitor,
   Layers,
+  Warehouse,
   Shirt,
   Package,
   MoreVertical,
@@ -208,6 +209,10 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ collapsed, onCollapsedCh
     // (PD_DESIGNER already has it via the items init above).
     if (isAdmin || ['CREATOR', 'APPROVER', 'CATEGORY_HEAD', 'SUB_DIVISION_HEAD'].includes(role)) {
       items.push({ key: '/model-generation', Icon: Camera, label: 'Model Generation', section: 'WORKSPACE' });
+    }
+    // HO Warehouse — photo upload to R2 (V2-PULSE-* folders), ADMIN only.
+    if (isAdmin) {
+      items.push({ key: '/ho-warehouse', Icon: Warehouse, label: 'HO Warehouse', section: 'WORKSPACE' });
     }
   }
 

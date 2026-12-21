@@ -5,6 +5,15 @@
 
 ---
 
+## 2026-12-21 — Workspace › HO Warehouse (photo upload to R2, ADMIN only)
+
+- New sidebar item **HO Warehouse** under WORKSPACE, route `/ho-warehouse`, ADMIN only (sidebar + `AdminRoute`; backend under `/api/admin` = `requireAdmin`).
+- Design Option A (type cards + drop zone + "Ready to upload" list), canvas https://claude.ai/artifact/XCqRzXXS43SwWqRCLzxxLg.
+- Pick Body / Fabric / Accessories Article, then Browse files, Select folder or drag & drop. Photos go to R2 bucket `articlecreation` (`R2_BUCKET_NAME`) at `V2-PULSE-BODY_ARTICLE/`, `V2-PULSE-FABRIC_ARTICLE/` or `V2-PULSE-ACCESSORIES_ARTICLE/` + the file's own name (folder path from a folder pick is dropped).
+- JPG/PNG/WEBP only, 10 MB each; others are listed as Skipped. Same name already in the folder → amber "Name exists · will replace", then "Replaced". Sent 5 per request.
+- Backend: `controllers/hoWarehouseController.ts` (`POST /admin/ho-warehouse/check`, `POST /admin/ho-warehouse/upload` multer `images` ×10), `storageService.primaryObjectExists`. No DB table — nothing is recorded besides the R2 object and a console log line.
+- Frontend: `features/ho-warehouse/pages/HoWarehousePage.tsx`, `adminApi.checkHoWarehouseNames / uploadHoWarehouseImages`.
+
 ## 2026-12-16 — Frontend major category catalog from `major_category_details` (frontend JSON removed)
 - New `GET /api/article-config/mc-catalog` (articleConfigController `getMcCatalog` → `listMcCatalog()` in mcCodeMapper). It returns name, MC code, division, sub-division and active (mc_status ≠ IN), using the same matching rules as the backend lookups.
 - `Frontend/src/data/majorCategoryMcCodeMap.ts` keeps its sync exports (`getMcCodeByMajorCategory`, `MAJOR_CATEGORY_ALLOWED_VALUES`, `getMajorCategoriesByDivision`), now filled by `loadMcCatalog()`. `MainLayout` calls it once after login and shows "Loading…" in the content area until it finishes. A failed load doesn't block the page; it retries on the next mount.
