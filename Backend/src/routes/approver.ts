@@ -210,6 +210,8 @@ router.get('/gm-articles/export-all', requireArticleType('GM'), h(ApproverContro
 // Get / Update a single gm_article_data record
 router.get('/gm-articles/:id', h(ApproverController.getGmArticleById));
 router.put('/gm-articles/:id', h(ApproverController.updateGmArticleData));
+// Duplicate a PENDING GM article (GM New page, 2026-12-22)
+router.post('/gm-articles/:id/duplicate', requireArticleType('GM'), h(ApproverController.duplicateGmArticle));
 
 // GM Created page "Modify" (2026-12-08): validate → page patches SAP (V69) → DB save.
 // A 524 is parked in fg_modify_pending (same worker as FG). GRC greys out RATE / MRP.

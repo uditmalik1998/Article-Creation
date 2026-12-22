@@ -514,6 +514,12 @@ export const getStatusDashboard = async (): Promise<StatusDashboard> => {
 // GM SUB-DIVISIONS
 // ═══════════════════════════════════════════════════════
 
+/** FG sub-divisions from major_category_details (Mens / Ladies / Kids). */
+export const getFGSubDivisions = async (): Promise<{ subDivisions: string[]; divBySubDiv: Record<string, string> }> => {
+  const { data } = await adminApi.get<{ subDivisions: string[]; divBySubDiv: Record<string, string> }>('/fg-sub-divisions');
+  return data;
+};
+
 export const getFabricSubDivisions = async (): Promise<{ subDivisions: string[]; divBySubDiv: Record<string, string> }> => {
   const { data } = await adminApi.get<{ subDivisions: string[]; divBySubDiv: Record<string, string> }>('/fabric-sub-divisions');
   return data;

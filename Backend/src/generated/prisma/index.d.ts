@@ -63811,6 +63811,7 @@ export namespace Prisma {
     backImageUrl: string | null
     gmArticleType: string | null
     source: string | null
+    isDuplicate: boolean | null
     userName: string | null
     createdAt: Date | null
     updatedAt: Date | null
@@ -63924,6 +63925,7 @@ export namespace Prisma {
     backImageUrl: string | null
     gmArticleType: string | null
     source: string | null
+    isDuplicate: boolean | null
     userName: string | null
     createdAt: Date | null
     updatedAt: Date | null
@@ -64037,6 +64039,7 @@ export namespace Prisma {
     backImageUrl: number
     gmArticleType: number
     source: number
+    isDuplicate: number
     userName: number
     createdAt: number
     updatedAt: number
@@ -64170,6 +64173,7 @@ export namespace Prisma {
     backImageUrl?: true
     gmArticleType?: true
     source?: true
+    isDuplicate?: true
     userName?: true
     createdAt?: true
     updatedAt?: true
@@ -64283,6 +64287,7 @@ export namespace Prisma {
     backImageUrl?: true
     gmArticleType?: true
     source?: true
+    isDuplicate?: true
     userName?: true
     createdAt?: true
     updatedAt?: true
@@ -64396,6 +64401,7 @@ export namespace Prisma {
     backImageUrl?: true
     gmArticleType?: true
     source?: true
+    isDuplicate?: true
     userName?: true
     createdAt?: true
     updatedAt?: true
@@ -64596,6 +64602,7 @@ export namespace Prisma {
     backImageUrl: string | null
     gmArticleType: string | null
     source: string | null
+    isDuplicate: boolean
     userName: string | null
     createdAt: Date
     updatedAt: Date
@@ -64728,6 +64735,7 @@ export namespace Prisma {
     backImageUrl?: boolean
     gmArticleType?: boolean
     source?: boolean
+    isDuplicate?: boolean
     userName?: boolean
     createdAt?: boolean
     updatedAt?: boolean
@@ -64841,6 +64849,7 @@ export namespace Prisma {
     backImageUrl?: boolean
     gmArticleType?: boolean
     source?: boolean
+    isDuplicate?: boolean
     userName?: boolean
     createdAt?: boolean
     updatedAt?: boolean
@@ -64954,6 +64963,7 @@ export namespace Prisma {
     backImageUrl?: boolean
     gmArticleType?: boolean
     source?: boolean
+    isDuplicate?: boolean
     userName?: boolean
     createdAt?: boolean
     updatedAt?: boolean
@@ -65067,12 +65077,13 @@ export namespace Prisma {
     backImageUrl?: boolean
     gmArticleType?: boolean
     source?: boolean
+    isDuplicate?: boolean
     userName?: boolean
     createdAt?: boolean
     updatedAt?: boolean
   }
 
-  export type GmArticleDataOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "gmAgeGrade" | "gmApplicator" | "gmBaseType" | "gmBatteryType" | "gmBpaFree" | "gmBpcForm" | "gmBrand" | "gmBrandType" | "gmCapacityMl" | "gmCareInstruction" | "gmCertification" | "gmClosureType" | "gmCoating" | "gmColourFamily" | "gmColourShade" | "gmCompartmentCount" | "gmComposition" | "gmCosmeticFinish" | "gmDiameterCm" | "gmDimStandard" | "gmDishwasherSafe" | "gmFoldable" | "gmFoodContactSafe" | "gmFragranceConc" | "gmFragranceFamily" | "gmFreeFrom" | "gmFwHeelHtCm" | "gmFwHeelType" | "gmFwSize" | "gmFwSole" | "gmFwToe" | "gmFwUpper" | "gmGsm" | "gmHeatRetentionHr" | "gmHeightCm" | "gmInsulationType" | "gmKeyIngredient" | "gmLeakProof" | "gmLengthCm" | "gmLicence" | "gmLidType" | "gmLifestage" | "gmLiningMaterial" | "gmManufacturer" | "gmMaterial" | "gmMaterialGroup" | "gmMaterialSecondary" | "gmMicrowaveSafe" | "gmMountType" | "gmNetContent" | "gmNetContentUom" | "gmNetWeightG" | "gmPackQty" | "gmPattern" | "gmPlayPattern" | "gmPlayerCount" | "gmPowerSource" | "gmPriceTier" | "gmPrintTheme" | "gmSeason" | "gmSellUom" | "gmSetContents" | "gmShelfLifeMonths" | "gmSkinType" | "gmSpf" | "gmSport" | "gmStrapType" | "gmSurfaceFinish" | "gmTextileFabric" | "gmThreadCount" | "gmUsageOccasion" | "gmVoltageV" | "gmWarrantyMonths" | "gmWattageW" | "gmWeave" | "gmWheelCount" | "gmWidthCm" | "gmYarn" | "gmArticleNumber" | "gmArticleDescription" | "flatId" | "division" | "subDivision" | "majorCategory" | "mcDescription" | "vendorName" | "vendorCode" | "designNumber" | "pptNumber" | "rate" | "mrp" | "roughV2" | "vdrCost" | "finalCost" | "segment" | "articleFashionType" | "buyingType" | "approvalStatus" | "approvedAt" | "approvedBy" | "sapSyncStatus" | "sapSyncMessage" | "imageUrl" | "backImageUrl" | "gmArticleType" | "source" | "userName" | "createdAt" | "updatedAt", ExtArgs["result"]["gmArticleData"]>
+  export type GmArticleDataOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "gmAgeGrade" | "gmApplicator" | "gmBaseType" | "gmBatteryType" | "gmBpaFree" | "gmBpcForm" | "gmBrand" | "gmBrandType" | "gmCapacityMl" | "gmCareInstruction" | "gmCertification" | "gmClosureType" | "gmCoating" | "gmColourFamily" | "gmColourShade" | "gmCompartmentCount" | "gmComposition" | "gmCosmeticFinish" | "gmDiameterCm" | "gmDimStandard" | "gmDishwasherSafe" | "gmFoldable" | "gmFoodContactSafe" | "gmFragranceConc" | "gmFragranceFamily" | "gmFreeFrom" | "gmFwHeelHtCm" | "gmFwHeelType" | "gmFwSize" | "gmFwSole" | "gmFwToe" | "gmFwUpper" | "gmGsm" | "gmHeatRetentionHr" | "gmHeightCm" | "gmInsulationType" | "gmKeyIngredient" | "gmLeakProof" | "gmLengthCm" | "gmLicence" | "gmLidType" | "gmLifestage" | "gmLiningMaterial" | "gmManufacturer" | "gmMaterial" | "gmMaterialGroup" | "gmMaterialSecondary" | "gmMicrowaveSafe" | "gmMountType" | "gmNetContent" | "gmNetContentUom" | "gmNetWeightG" | "gmPackQty" | "gmPattern" | "gmPlayPattern" | "gmPlayerCount" | "gmPowerSource" | "gmPriceTier" | "gmPrintTheme" | "gmSeason" | "gmSellUom" | "gmSetContents" | "gmShelfLifeMonths" | "gmSkinType" | "gmSpf" | "gmSport" | "gmStrapType" | "gmSurfaceFinish" | "gmTextileFabric" | "gmThreadCount" | "gmUsageOccasion" | "gmVoltageV" | "gmWarrantyMonths" | "gmWattageW" | "gmWeave" | "gmWheelCount" | "gmWidthCm" | "gmYarn" | "gmArticleNumber" | "gmArticleDescription" | "flatId" | "division" | "subDivision" | "majorCategory" | "mcDescription" | "vendorName" | "vendorCode" | "designNumber" | "pptNumber" | "rate" | "mrp" | "roughV2" | "vdrCost" | "finalCost" | "segment" | "articleFashionType" | "buyingType" | "approvalStatus" | "approvedAt" | "approvedBy" | "sapSyncStatus" | "sapSyncMessage" | "imageUrl" | "backImageUrl" | "gmArticleType" | "source" | "isDuplicate" | "userName" | "createdAt" | "updatedAt", ExtArgs["result"]["gmArticleData"]>
 
   export type $GmArticleDataPayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     name: "GmArticleData"
@@ -65185,6 +65196,7 @@ export namespace Prisma {
       backImageUrl: string | null
       gmArticleType: string | null
       source: string | null
+      isDuplicate: boolean
       userName: string | null
       createdAt: Date
       updatedAt: Date
@@ -65718,6 +65730,7 @@ export namespace Prisma {
     readonly backImageUrl: FieldRef<"GmArticleData", 'String'>
     readonly gmArticleType: FieldRef<"GmArticleData", 'String'>
     readonly source: FieldRef<"GmArticleData", 'String'>
+    readonly isDuplicate: FieldRef<"GmArticleData", 'Boolean'>
     readonly userName: FieldRef<"GmArticleData", 'String'>
     readonly createdAt: FieldRef<"GmArticleData", 'DateTime'>
     readonly updatedAt: FieldRef<"GmArticleData", 'DateTime'>
@@ -95017,6 +95030,7 @@ export namespace Prisma {
     backImageUrl: 'backImageUrl',
     gmArticleType: 'gmArticleType',
     source: 'source',
+    isDuplicate: 'isDuplicate',
     userName: 'userName',
     createdAt: 'createdAt',
     updatedAt: 'updatedAt'
@@ -103960,6 +103974,7 @@ export namespace Prisma {
     backImageUrl?: StringNullableFilter<"GmArticleData"> | string | null
     gmArticleType?: StringNullableFilter<"GmArticleData"> | string | null
     source?: StringNullableFilter<"GmArticleData"> | string | null
+    isDuplicate?: BoolFilter<"GmArticleData"> | boolean
     userName?: StringNullableFilter<"GmArticleData"> | string | null
     createdAt?: DateTimeFilter<"GmArticleData"> | Date | string
     updatedAt?: DateTimeFilter<"GmArticleData"> | Date | string
@@ -104073,6 +104088,7 @@ export namespace Prisma {
     backImageUrl?: SortOrderInput | SortOrder
     gmArticleType?: SortOrderInput | SortOrder
     source?: SortOrderInput | SortOrder
+    isDuplicate?: SortOrder
     userName?: SortOrderInput | SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
@@ -104190,6 +104206,7 @@ export namespace Prisma {
     backImageUrl?: StringNullableFilter<"GmArticleData"> | string | null
     gmArticleType?: StringNullableFilter<"GmArticleData"> | string | null
     source?: StringNullableFilter<"GmArticleData"> | string | null
+    isDuplicate?: BoolFilter<"GmArticleData"> | boolean
     userName?: StringNullableFilter<"GmArticleData"> | string | null
     createdAt?: DateTimeFilter<"GmArticleData"> | Date | string
     updatedAt?: DateTimeFilter<"GmArticleData"> | Date | string
@@ -104303,6 +104320,7 @@ export namespace Prisma {
     backImageUrl?: SortOrderInput | SortOrder
     gmArticleType?: SortOrderInput | SortOrder
     source?: SortOrderInput | SortOrder
+    isDuplicate?: SortOrder
     userName?: SortOrderInput | SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
@@ -104424,6 +104442,7 @@ export namespace Prisma {
     backImageUrl?: StringNullableWithAggregatesFilter<"GmArticleData"> | string | null
     gmArticleType?: StringNullableWithAggregatesFilter<"GmArticleData"> | string | null
     source?: StringNullableWithAggregatesFilter<"GmArticleData"> | string | null
+    isDuplicate?: BoolWithAggregatesFilter<"GmArticleData"> | boolean
     userName?: StringNullableWithAggregatesFilter<"GmArticleData"> | string | null
     createdAt?: DateTimeWithAggregatesFilter<"GmArticleData"> | Date | string
     updatedAt?: DateTimeWithAggregatesFilter<"GmArticleData"> | Date | string
@@ -115651,6 +115670,7 @@ export namespace Prisma {
     backImageUrl?: string | null
     gmArticleType?: string | null
     source?: string | null
+    isDuplicate?: boolean
     userName?: string | null
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -115764,6 +115784,7 @@ export namespace Prisma {
     backImageUrl?: string | null
     gmArticleType?: string | null
     source?: string | null
+    isDuplicate?: boolean
     userName?: string | null
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -115877,6 +115898,7 @@ export namespace Prisma {
     backImageUrl?: NullableStringFieldUpdateOperationsInput | string | null
     gmArticleType?: NullableStringFieldUpdateOperationsInput | string | null
     source?: NullableStringFieldUpdateOperationsInput | string | null
+    isDuplicate?: BoolFieldUpdateOperationsInput | boolean
     userName?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -115990,6 +116012,7 @@ export namespace Prisma {
     backImageUrl?: NullableStringFieldUpdateOperationsInput | string | null
     gmArticleType?: NullableStringFieldUpdateOperationsInput | string | null
     source?: NullableStringFieldUpdateOperationsInput | string | null
+    isDuplicate?: BoolFieldUpdateOperationsInput | boolean
     userName?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -116103,6 +116126,7 @@ export namespace Prisma {
     backImageUrl?: string | null
     gmArticleType?: string | null
     source?: string | null
+    isDuplicate?: boolean
     userName?: string | null
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -116216,6 +116240,7 @@ export namespace Prisma {
     backImageUrl?: NullableStringFieldUpdateOperationsInput | string | null
     gmArticleType?: NullableStringFieldUpdateOperationsInput | string | null
     source?: NullableStringFieldUpdateOperationsInput | string | null
+    isDuplicate?: BoolFieldUpdateOperationsInput | boolean
     userName?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -116329,6 +116354,7 @@ export namespace Prisma {
     backImageUrl?: NullableStringFieldUpdateOperationsInput | string | null
     gmArticleType?: NullableStringFieldUpdateOperationsInput | string | null
     source?: NullableStringFieldUpdateOperationsInput | string | null
+    isDuplicate?: BoolFieldUpdateOperationsInput | boolean
     userName?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -125470,6 +125496,7 @@ export namespace Prisma {
     backImageUrl?: SortOrder
     gmArticleType?: SortOrder
     source?: SortOrder
+    isDuplicate?: SortOrder
     userName?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
@@ -125592,6 +125619,7 @@ export namespace Prisma {
     backImageUrl?: SortOrder
     gmArticleType?: SortOrder
     source?: SortOrder
+    isDuplicate?: SortOrder
     userName?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
@@ -125705,6 +125733,7 @@ export namespace Prisma {
     backImageUrl?: SortOrder
     gmArticleType?: SortOrder
     source?: SortOrder
+    isDuplicate?: SortOrder
     userName?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder

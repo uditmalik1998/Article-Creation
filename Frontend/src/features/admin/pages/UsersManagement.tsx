@@ -38,7 +38,7 @@ import {
   updateUser,
   deactivateUser,
   getUsers,
-  getDepartments,
+  getFGSubDivisions,
   getGMSubDivisions,
   getFabricSubDivisions,
   type AdminUser,
@@ -193,7 +193,7 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 
 interface ScopeDepartment {
   name?: string | null;
-  subDepartments?: { code: string; name: string }[];
+  subDepartments?: { code: string }[];
 }
 
 /**
@@ -289,7 +289,7 @@ function AccessScopeEditor({
             {subs.length > 0 ? (
               <div className="flex flex-wrap gap-1.5">
                 {subs.map((s) => (
-                  <button key={s.code} type="button" title={s.name} aria-pressed={selected.has(s.code)} onClick={() => toggleCode(s.code)} className={chipClass(selected.has(s.code))}>
+                  <button key={s.code} type="button" aria-pressed={selected.has(s.code)} onClick={() => toggleCode(s.code)} className={chipClass(selected.has(s.code))}>
                     {s.code}
                   </button>
                 ))}
@@ -305,7 +305,7 @@ function AccessScopeEditor({
         <div className="flex flex-col gap-2.5 rounded-xl border border-dashed border-border px-3.5 py-3">
           <div className="flex items-center gap-2">
             <strong className="text-[13.5px]">Other codes</strong>
-            <span className="text-[12.5px] text-muted-foreground">Not listed under the selected divisions — click to remove</span>
+            <span className="text-[12.5px] text-muted-foreground">Old codes, or codes of a division not selected — click to remove</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {otherCodes.map((code) => (
@@ -435,10 +435,20 @@ export default function UsersManagement() {
     queryFn: getUsers,
   });
 
-  const { data: departments = [] } = useQuery({
-    queryKey: ['admin-departments'],
-    queryFn: () => getDepartments(true),
+  // FG divisions → sub-divisions, from major_category_details (same table as Admin › Hierarchy).
+  const { data: fgSubDivData } = useQuery({
+    queryKey: ['admin-fg-sub-divisions'],
+    queryFn: getFGSubDivisions,
+    staleTime: 5 * 60 * 1000,
   });
+  const departments = useMemo<ScopeDepartment[]>(() => {
+    const byDiv = new Map<string, { code: string }[]>();
+    (fgSubDivData?.subDivisions ?? []).forEach((code) => {
+      const div = fgSubDivData?.divBySubDiv[code];
+      if (div) byDiv.set(div, [...(byDiv.get(div) ?? []), { code }]);
+    });
+    return Array.from(byDiv, ([name, subDepartments]) => ({ name, subDepartments }));
+  }, [fgSubDivData]);
 
   const { data: gmSubDivData } = useQuery({
     queryKey: ['admin-gm-sub-divisions'],
@@ -633,7 +643,16 @@ export default function UsersManagement() {
     const remainingCodes = new Set(remainingDepts.flatMap((d) => (d.subDepartments || []).map((s) => s.code)));
 
     const currentSubDivisions = form.getValues('subDivision') ?? [];
-    const orphans = currentSubDivisions.filter((code) => removedCodes.has(code) && !remainingCodes.has(code));
+    // Old codes a user still holds (KBW, INFANT, L_UPPER…) aren't in the list any more. Their first
+    // letter tells the division (K/I = Kids, L = Ladies, M = Mens), so they go with it too.
+    const initials = (codes: Set<string>) => new Set(Array.from(codes, (c) => c[0]));
+    const removedInitials = initials(removedCodes);
+    const remainingInitials = initials(remainingCodes);
+    const isOldCodeOfRemoved = (code: string) =>
+      !fgSubDivData?.divBySubDiv[code] && !gmCodeSet.has(code) && !fabricCodeSet.has(code)
+      && removedInitials.has(code[0]) && !remainingInitials.has(code[0]);
+    const orphans = currentSubDivisions.filter((code) =>
+      (removedCodes.has(code) && !remainingCodes.has(code)) || isOldCodeOfRemoved(code));
 
     if (orphans.length > 0) {
       pendingDivisionChangeRef.current = { newIds, orphans };

@@ -6091,7 +6091,7 @@ export class ApproverController {
         imageUrl: true, backImageUrl: true, source: true, userName: true,
         rate: true, mrp: true, roughV2: true, vdrCost: true, finalCost: true,
         segment: true, articleFashionType: true, buyingType: true, flatId: true,
-        createdAt: true, updatedAt: true,
+        isDuplicate: true, createdAt: true, updatedAt: true,
         // GM attribute columns
         gmAgeGrade: true, gmApplicator: true, gmBaseType: true, gmBatteryType: true,
         gmBpaFree: true, gmBpcForm: true, gmBrand: true, gmBrandType: true,
@@ -6154,6 +6154,7 @@ export class ApproverController {
             articleFashionType:      r.articleFashionType ?? null,
             buyingType:              r.buyingType ?? null,
             flatId:                  r.flatId ?? null,
+            isDuplicate:             r.isDuplicate ?? false,
             // GM attribute fields — keyed by family_code (uppercase) so frontend can use attr.code directly
             GM_AGE_GRADE: r.gmAgeGrade ?? null, GM_APPLICATOR: r.gmApplicator ?? null,
             GM_BASE_TYPE: r.gmBaseType ?? null, GM_BATTERY_TYPE: r.gmBatteryType ?? null,
@@ -6611,11 +6612,74 @@ export class ApproverController {
             const isDecimal = ['rate', 'mrp', 'roughV2', 'vdrCost', 'finalCost'].includes(dbKey);
             data[dbKey] = value === undefined || (isDecimal && value === '') ? null : value;
         }
+        // A duplicate keeps the division / sub-division / major category of its source (2026-12-22).
+        if (existing.isDuplicate) {
+            const changed = (['division', 'subDivision', 'majorCategory'] as const)
+                .some((f) => f in data && (data[f] ?? '') !== (existing[f] ?? ''));
+            if (changed) {
+                return res.status(400).json({ error: 'This is a duplicate article. Its division, sub-division and major category cannot be changed.' });
+            }
+        }
         if (Object.keys(data).length === 0) {
             return res.json(ApproverController.gmArticleDataRowToItem(existing));
         }
         const row = await prisma.gmArticleData.update({ where: { id }, data });
         return res.json(ApproverController.gmArticleDataRowToItem(row));
+    };
+
+    // POST /api/approver/gm-articles/:id/duplicate — GM New page "Duplicate" (2026-12-22).
+    // Body: { designNumber, imageUrl? }. PENDING source only, any GM division. Same rules as the
+    // FG KIDS duplicate: attributes, vendor and cost copy over; variants and SAP fields don't.
+    static duplicateGmArticle = async (req: Request, res: Response) => {
+        const designNumber = String(req.body?.designNumber ?? '').trim();
+        if (!designNumber) return res.status(400).json({ error: 'Design Number is required to duplicate an article.' });
+        if (designNumber.length > 100) return res.status(400).json({ error: 'Design Number can have at most 100 characters.' });
+
+        // Optional new photo, uploaded first via /approver/upload-image — only our own R2 URLs.
+        const newImageUrl = typeof req.body?.imageUrl === 'string' ? req.body.imageUrl.trim() : '';
+        if (newImageUrl) {
+            const base = (process.env.R2_PUBLIC_URL_BASE || '').trim().replace(/\/+$/, '');
+            if (!/^https:\/\//i.test(newImageUrl) || (base && !newImageUrl.startsWith(base))) {
+                return res.status(400).json({ error: 'The uploaded image URL is not valid. Please upload the image again.' });
+            }
+        }
+
+        const where: any = { id: req.params.id };
+        ApproverController.applyGmSubDivScope(where, req.user);
+        const source = await prisma.gmArticleData.findFirst({ where });
+        if (!source) return res.status(404).json({ error: 'Article not found' });
+        if (source.approvalStatus !== 'PENDING') {
+            return res.status(400).json({ error: 'Only a New (pending) article can be duplicated.' });
+        }
+        // These are locked on the copy, so an empty one could never be filled there.
+        const missing = [
+            !source.division?.trim() && 'Division',
+            !source.subDivision?.trim() && 'Sub-division',
+            !source.majorCategory?.trim() && 'Major category',
+        ].filter(Boolean);
+        if (missing.length > 0) {
+            return res.status(400).json({ error: `Fill ${missing.join(', ')} first. They can't be changed on the copy.` });
+        }
+
+        const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...rest } = source;
+        const copy = await prisma.gmArticleData.create({
+            data: {
+                ...rest,
+                designNumber,
+                isDuplicate: true,
+                // The old back photo doesn't match a new front photo.
+                ...(newImageUrl ? { imageUrl: newImageUrl, backImageUrl: null } : {}),
+                gmArticleNumber: null,
+                flatId: null,
+                approvalStatus: 'PENDING',
+                approvedAt: null,
+                approvedBy: null,
+                sapSyncStatus: 'NOT_SYNCED',
+                sapSyncMessage: null,
+            },
+        });
+        console.log(`[GmDuplicate] ${copy.id} created from ${source.id}`);
+        return res.json({ success: true, id: copy.id });
     };
 
     // ── GM Created page "Modify" (2026-12-08) ────────────────────────────────

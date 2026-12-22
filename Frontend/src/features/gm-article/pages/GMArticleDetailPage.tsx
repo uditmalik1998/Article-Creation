@@ -781,7 +781,6 @@ export default function ArticleDetailPage({
           onSelectionChange={setSelectedRowKeys}
           onCreateFabricArticle={item => setConfirmDialog({ kind: 'createFabric', item })}
           onCreateBodyArticle={item => setConfirmDialog({ kind: 'createBody', item })}
-          onDuplicate={async () => {}}
           onModify={async (row, changes) => {
             if (!changes || Object.keys(changes).length === 0) return;
 

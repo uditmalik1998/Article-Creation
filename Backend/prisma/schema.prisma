@@ -1994,6 +1994,7 @@ model GmArticleData {
   backImageUrl         String?   @map("back_image_url")         @db.Text
   gmArticleType        String?   @map("gm_article_type")        @db.VarChar(100)
   source               String?   @map("source")                 @db.VarChar(50)
+  isDuplicate          Boolean   @default(false) @map("isduplicate") // made with the GM Duplicate button; division / sub-division / major category locked
 
   // Audit
   userName             String?   @map("user_name")              @db.VarChar(200)

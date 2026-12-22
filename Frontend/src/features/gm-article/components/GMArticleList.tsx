@@ -19,11 +19,6 @@ import {
   Badge,
   Button,
   Checkbox,
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   Input,
   Popover,
   PopoverContent,
@@ -59,11 +54,15 @@ import { APP_CONFIG } from '../../../constants/app/config';
 import { formatDivisionLabel } from '../../../shared/utils/ui/formatters';
 import { SIMPLIFIED_HIERARCHY } from '../../extraction/components/SimplifiedCategorySelector';
 import GMVariantTable from './GMVariantTable';
+import { GMDuplicateDialog } from './GMDuplicateDialog';
 import { ImagePreviewDialog } from '@/shared/components/articles/ArticleSpecCard';
 
 // Module-level segment range cache (shared across card instances, keyed by UPPER major category)
 // BOM cost fields saved to gm_article_data NUMERIC(10,2) columns.
 const GM_COST_FIELDS = new Set(['roughV2', 'vdrCost', 'finalCost']);
+
+// A copy made with Duplicate keeps its source's hierarchy (the backend refuses these too).
+const DUPLICATE_LOCKED_FIELDS = new Set(['division', 'subDivision', 'majorCategory']);
 
 // GM MRP rule (BOM card), same as FG OTH GRID-1: RATE fills MRP = rate + 30%;
 // a typed MRP must keep the markdown ((MRP − rate) ÷ MRP) between 15% and 50%, like FG.
@@ -262,7 +261,6 @@ export interface ApproverArticleListProps {
   onSave: (item: ApproverItem, updates: Record<string, unknown>, options?: { silent?: boolean }) => void;
   onCreateFabricArticle: (item: ApproverItem) => void;
   onCreateBodyArticle: (item: ApproverItem) => void;
-  onDuplicate: (item: ApproverItem) => Promise<void>;
   /**
    * Modify an already-created (SAP-synced) article. Receives only the changed
    * fields. Used by the "Modify" button on the Created Articles page; pushes to
@@ -308,7 +306,6 @@ const ArticleCard = React.memo(
     onSave,
     onCreateFabricArticle,
     onCreateBodyArticle,
-    onDuplicate,
     onModify,
     onRefresh,
     cardGroups,
@@ -323,7 +320,6 @@ const ArticleCard = React.memo(
     onSave: (item: ApproverItem, updates: Record<string, unknown>, options?: { silent?: boolean }) => void;
     onCreateFabricArticle: (item: ApproverItem) => void;
     onCreateBodyArticle: (item: ApproverItem) => void;
-    onDuplicate: (item: ApproverItem) => Promise<void>;
     onModify?: (item: ApproverItem, changes: Record<string, unknown>) => Promise<void>;
     onRefresh: () => void;
     cardGroups: CardGroup[];
@@ -342,7 +338,6 @@ const ArticleCard = React.memo(
     const [localValues, setLocalValues] = useState<Record<string, string | null>>({});
     const [dupConfirmOpen, setDupConfirmOpen] = useState(false);
     const autoSavedFabDescRef = useRef<string | null>(null);
-    const [duplicating, setDuplicating] = useState(false);
     const [gmDescFormat, setGmDescFormat] = useState<GmDescFormatRow[]>([]);
     // Search term for every dropdown on the card. A single shared term is
     // enough because only one dropdown (editingField) is open at a time.
@@ -576,12 +571,15 @@ const ArticleCard = React.memo(
       ...(canEditPrice && !grcLocked ? [] : ['mrp', 'rate']),
     ]);
     const isFieldLocked = (field: string) =>
-      isLocked || (isModifyMode && MODIFY_LOCKED_FIELDS.has(field));
+      isLocked
+      || (isModifyMode && MODIFY_LOCKED_FIELDS.has(field))
+      || (!!item.isDuplicate && DUPLICATE_LOCKED_FIELDS.has(field));
 
     // Division is non-editable for APPROVER/CATEGORY_HEAD users locked to a specific division
     const canEditDivision = useMemo(() => {
       if (isLocked) return false;
       if (isModifyMode) return false; // locked on the Created page
+      if (item.isDuplicate) return false;
       try {
         const raw = localStorage.getItem('user');
         if (raw) {
@@ -592,7 +590,7 @@ const ArticleCard = React.memo(
         /* ignore */
       }
       return true;
-    }, [isLocked, isModifyMode]);
+    }, [isLocked, isModifyMode, item.isDuplicate]);
 
     const imgSrc = refreshedUrl || item.imageUrl;
     const imgUrl = imgSrc && !failedImg ? getImageUrl(imgSrc) : null;
@@ -1301,6 +1299,13 @@ const ArticleCard = React.memo(
             >
               {status.label}
             </Badge>
+            {item.isDuplicate && (
+              <Tooltip title="Copy of another article. Division, sub-division and major category can't be changed.">
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/40 px-2 py-0.5 text-[12px] font-semibold text-slate-100">
+                  <Copy className="h-3 w-3" /> Duplicate copy
+                </span>
+              </Tooltip>
+            )}
             {item.sapSyncMessage && (
               <Tooltip
                 title={
@@ -1330,7 +1335,7 @@ const ArticleCard = React.memo(
                 )}
               </Button>
             )}
-            {pathType === 'new' && item.approvalStatus === 'PENDING' && item.division?.toUpperCase() === 'KIDS' && (
+            {pathType === 'new' && item.approvalStatus === 'PENDING' && (
               <Button
                 size="sm"
                 variant="outline"
@@ -1662,36 +1667,7 @@ const ArticleCard = React.memo(
           />
         )}
 
-        {/* Duplicate confirmation */}
-        <Dialog open={dupConfirmOpen} onOpenChange={(o) => !duplicating && setDupConfirmOpen(o)}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Confirm Duplicate</DialogTitle>
-            </DialogHeader>
-            <p className="m-0">A new copy of this article will be created with all the same values. Do you want to continue?</p>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setDupConfirmOpen(false)} disabled={duplicating}>
-                Cancel
-              </Button>
-              <Button
-                disabled={duplicating}
-                onClick={async () => {
-                  setDuplicating(true);
-                  try {
-                    await onDuplicate(item);
-                  } catch (err) {
-                    message.error(err instanceof Error ? err.message : 'Failed to duplicate article');
-                  } finally {
-                    setDuplicating(false);
-                    setDupConfirmOpen(false);
-                  }
-                }}
-              >
-                {duplicating ? 'Duplicating…' : 'Continue'}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        {dupConfirmOpen && <GMDuplicateDialog item={item} onClose={() => setDupConfirmOpen(false)} />}
       </>
     );
   },
@@ -1733,23 +1709,6 @@ export const GMArticleList: React.FC<ApproverArticleListProps> = ({
     onSelectionChange(allOn ? [] : ids);
   }, [items, selectedRowKeys, onSelectionChange]);
 
-  const handleDuplicate = useCallback(
-    async (item: ApproverItem): Promise<void> => {
-      const token = localStorage.getItem('authToken');
-      const res = await fetch(`${APP_CONFIG.api.baseURL}/approver/items/${item.id}/duplicate`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => null);
-        throw new Error(data?.error || 'Failed to duplicate article');
-      }
-      message.success('Article duplicated successfully');
-      onRefresh();
-    },
-    [onRefresh],
-  );
-
   if (loading) {
     return (
       <div className="py-16 text-center">
@@ -1776,7 +1735,6 @@ export const GMArticleList: React.FC<ApproverArticleListProps> = ({
           onSave={onSave}
           onCreateFabricArticle={onCreateFabricArticle}
           onCreateBodyArticle={onCreateBodyArticle}
-          onDuplicate={handleDuplicate}
           onModify={onModify}
           onRefresh={onRefresh}
           cardGroups={cardGroups}
