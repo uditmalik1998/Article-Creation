@@ -1113,6 +1113,25 @@ export const getGMSubDivisions = async (_req: Request, res: Response): Promise<v
   }
 };
 
+/** FG sub-divisions (Mens / Ladies / Kids) for the Users page, from major_category_details (2026-12-22). */
+export const getFGSubDivisions = async (_req: Request, res: Response): Promise<void> => {
+  try {
+    const rows = await prisma.$queryRaw<{ sub_div: string; div: string }[]>`
+      SELECT DISTINCT TRIM(sub_div) AS sub_div, UPPER(TRIM(div)) AS div
+      FROM major_category_details
+      WHERE TRIM(sub_div) <> '' AND TRIM(div) <> ''
+        AND UPPER(TRIM(mc_status)) = 'ACT'
+      ORDER BY 2, 1
+    `;
+    const subDivisions = rows.map((r) => r.sub_div);
+    const divBySubDiv: Record<string, string> = {};
+    rows.forEach((r) => { divBySubDiv[r.sub_div] = r.div; });
+    res.json({ subDivisions, divBySubDiv });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+};
+
 /** Fabric sub-divisions (Denim / Knits / Woven) for the Users page "Fabric Article" access scope. */
 export const getFabricSubDivisions = async (_req: Request, res: Response): Promise<void> => {
   try {

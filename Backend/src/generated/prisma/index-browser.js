@@ -1409,6 +1409,7 @@ exports.Prisma.GmArticleDataScalarFieldEnum = {
   backImageUrl: 'backImageUrl',
   gmArticleType: 'gmArticleType',
   source: 'source',
+  isDuplicate: 'isDuplicate',
   userName: 'userName',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'

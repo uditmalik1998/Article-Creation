@@ -5,6 +5,20 @@
 
 ---
 
+## 2026-12-22 — Users page: FG sub-divisions from `major_category_details`
+
+- Admin › Users FG access scope, bulk-upload template and bulk-upload check now read `GET /admin/fg-sub-divisions` (`getFGSubDivisions`: distinct `div` / `sub_div` where `mc_status = ACT`). Before: `departments` + `sub_departments` (old hierarchy tables, still used by extraction).
+- Newly available for Kids: IA, IBW, IGW. No longer offered: KB, KBW, KG, KGW, KBW-SETS, INFANT, K_INNER, L_UPPER, L_LOWER, L_SETS, L_WINTER.
+- Users who hold an old code keep it (shown under "Other codes", click to remove). Removing a division also removes its old codes, matched by first letter.
+- Deploy: backend first (new endpoint), then frontend.
+
+## 2026-12-22 — GM New Article: Duplicate button
+
+- **Duplicate** button on the GM New Article detail page for PENDING articles, all GM divisions (`GMDuplicateDialog.tsx`). Same popup as FG KIDS: design number required, new photo optional, then "Open the copy". The old GM button only showed for KIDS (never a GM division) and called the FG endpoint; removed.
+- New column `gm_article_data.isduplicate` (boolean, default false; `prisma/add_gm_isduplicate.sql`, applied to Supabase 2026-12-22). Prisma field `isDuplicate`.
+- `POST /approver/gm-articles/:id/duplicate` (`duplicateGmArticle`): PENDING source only, inside the user's sub-divisions. Copies attributes, vendor, cost, description and photos. Not copied: colours/variants, article number, approval and SAP fields. Refused when division, sub-division or major category is empty, because they can't be filled on the copy.
+- On a copy, division, sub-division and major category are locked on the page and refused by `PUT /approver/gm-articles/:id`. The header shows a "Duplicate copy" tag. MC description stays editable.
+
 ## 2026-12-21 — Workspace › HO Warehouse (photo upload to R2, ADMIN only)
 
 - New sidebar item **HO Warehouse** under WORKSPACE, route `/ho-warehouse`, ADMIN only (sidebar + `AdminRoute`; backend under `/api/admin` = `requireAdmin`).

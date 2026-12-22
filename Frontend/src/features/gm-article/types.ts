@@ -18,6 +18,8 @@ export interface ApproverItem {
   imageUrl: string | null;
   /** Back photo from SRM (front stays in imageUrl). */
   backImageUrl?: string | null;
+  /** Made with the Duplicate button — division, sub-division and major category are locked. */
+  isDuplicate?: boolean;
   articleNumber: string | null;
   division: string | null;
   subDivision: string | null;
