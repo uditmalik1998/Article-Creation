@@ -65,6 +65,13 @@ import { ImagePreviewDialog } from '@/shared/components/articles/ArticleSpecCard
 // M_BUYING_TYPE (BOM card): fixed options, same as the FG OTH GRID-1 row.
 const BUYING_TYPE_OPTIONS = ['PLANNED', 'READY'];
 
+// UOM (FAB card): fixed options, no default. Saved to fabric_article_data.uom only, not sent to SAP.
+const UOM_OPTIONS = [
+  { shortForm: 'YD', fullForm: 'YARD' },
+  { shortForm: 'KG', fullForm: 'KILOGRAM' },
+  { shortForm: 'M', fullForm: 'METER' },
+];
+
 // localStorage key for the folded left panel (Option A dark rail).
 const LEFT_PANEL_KEY = 'fabricLeftPanelCollapsed';
 // FAB row field → key in fabric_article_data.fabric_ai_attributes ({"M_FAB_DIV":"K", ...}).
@@ -135,6 +142,7 @@ const f = (schemaKey: string) => SCHEMA_KEY_TO_EXCEL_ATTR[schemaKey] ?? schemaKe
 const FAB_CARD_LABELS: Record<string, string> = {
   M_FAB_MAIN_MVGR_1: 'M_MVGR_1',
   M_FAB_MAIN_MVGR_2: 'M_MVGR_2',
+  uom: 'UOM',
 };
 const cardLabel = (schemaKey: string) => { const l = f(schemaKey); return FAB_CARD_LABELS[l] ?? l; };
 
@@ -221,6 +229,7 @@ const ATTRIBUTE_GROUPS: { group: string; color: string; fields: { field: string;
       { field: 'finish', schemaKey: 'finish' },
       { field: 'fWidth', schemaKey: 'f_width' },
       { field: 'lycra', schemaKey: 'lycra_non_lycra' },
+      { field: 'uom', schemaKey: 'uom' },
       { field: 'shade', schemaKey: 'shade', freeText: true },
       { field: 'weight', schemaKey: 'weight', freeText: true },
     ],
@@ -525,8 +534,11 @@ const ArticleCard = React.memo(
         // M_OUNZ / M_GSM hidden by the picked M_FAB_DIV (unsaved pick counts too)
         if (isFabRowHiddenByDiv(af.schemaKey, 'fabDiv' in localValues ? localValues['fabDiv'] : (item as any).fabDiv)) continue;
 
+        const uomRequired = af.field === 'uom' && item.approvalStatus === 'PENDING';
         let values: AttrValue[] = [];
-        if (!af.freeText) {
+        if (af.field === 'uom') {
+          values = UOM_OPTIONS;
+        } else if (!af.freeText) {
           const gridExcelAttr = SCHEMA_KEY_TO_EXCEL_ATTR[af.schemaKey];
           const fabGridVals = af.group === 'FAB' && gridExcelAttr && fabricGridReady
             ? (fabricGrid[gridExcelAttr] ?? null)
@@ -542,14 +554,15 @@ const ArticleCard = React.memo(
           values,
           freeText: af.freeText,
           // GSM is only visible for K / RFD_K, and required there.
-          isMandatory: af.schemaKey === 'gsm',
+          // UOM is required for Save & Submit, so only on pending articles.
+          isMandatory: af.schemaKey === 'gsm' || uomRequired,
         });
-        if (af.schemaKey === 'gsm') mandatory.add(af.schemaKey);
+        if (af.schemaKey === 'gsm' || uomRequired) mandatory.add(af.schemaKey);
       }
 
       return { visibleAttrs: visible, mandatoryKeys: mandatory };
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [effectiveMajCat, attributeFields, localValues, fabricGrid, fabricGridReady]);
+    }, [effectiveMajCat, attributeFields, localValues, fabricGrid, fabricGridReady, item.approvalStatus]);
 
     const [editingField, setEditingField] = useState<string | null>(null);
 
@@ -648,6 +661,7 @@ const ArticleCard = React.memo(
     const MODIFY_LOCKED_FIELDS = new Set<string>([
       'vendorCode', 'vendorName', 'mrp', 'rate', 'colour',
       'designNumber', 'division', 'subDivision', 'majorCategory', 'segment',
+      'uom', // DB only; the Created page's Modify covers SAP fields
     ]);
     // FG Created (isFGMode) Modify sends FAB only, so fashion type stays locked there.
     const isFieldLocked = (field: string) =>

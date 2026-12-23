@@ -110,6 +110,7 @@ export interface ApproverItem {
   ageGroup: string | null;
   articleFashionType: string | null;
   buyingType?: string | null; // M_BUYING_TYPE (PLANNED / READY), DB only
+  uom?: string | null; // YD / KG / M, DB only (not sent to SAP)
   mvgrBrandVendor: string | null;
   impAtrbt2: string | null;
   isGeneric: boolean;

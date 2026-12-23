@@ -436,6 +436,9 @@ export default function ArticleDetailPage({
         if (!item.segment) missing.push('SEGMENT');
         if (!item.articleFashionType) missing.push('ARTICLE FASHION TYPE');
       }
+      // UOM: Save & Submit only. Not in getMissingMandatoryFields, which Modify also uses —
+      // created articles have UOM locked and may be empty.
+      if (!String(item.uom ?? '').trim()) missing.push('UOM');
       missing.push(...getMissingMandatoryFields(item, isFGMode));
       if (missing.length > 0) acc.push({ articleId: item.sapArticleId || item.articleNumber || item.id, missing });
       return acc;

@@ -150,6 +150,7 @@ interface FabricArticleMasterMeta {
   total?: number;
   categories?: number;
   skipped?: number;
+  duplicates?: number;
 }
 
 interface FabricGridMeta {
@@ -1758,7 +1759,9 @@ export default function Admin() {
       setFabricArticleMasterProgress(100);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Upload failed');
-      message.success(data.message);
+      // Repeated rows were left out → show it as a warning so the lower count is explained.
+      if ((data.data?.duplicates ?? 0) > 0) message.warning(data.message);
+      else message.success(data.message);
       setFabricArticleMasterMeta(data.data);
     } catch (err: any) {
       message.error(err?.message || 'Upload failed');
@@ -4731,6 +4734,11 @@ export default function Admin() {
                           </Badge>
                         </Descriptions.Item>
                       )}
+                      {(fabricArticleMasterMeta.duplicates ?? 0) > 0 && (
+                        <Descriptions.Item label="Repeated Rows">
+                          <Badge variant="warning">{(fabricArticleMasterMeta.duplicates ?? 0).toLocaleString()}</Badge>
+                        </Descriptions.Item>
+                      )}
                     </Descriptions>
                   ) : (
                     <Alert
@@ -4748,8 +4756,8 @@ export default function Admin() {
                   <div className="rounded-md border border-border p-4">
                     <div className="mb-1 font-semibold">Upload Fabric Major Category Excel</div>
                     <div className="mb-3 text-xs text-muted-foreground">
-                      Sheet <strong>HIERARCHY MASTER</strong> (or first sheet), headers in row 3, data from row 5 —
-                      columns: SEG, DIV, SUB DIV, MAJ CAT, MC CODE, MC DES, STATUS, HSN CD, ART_TYPE. Replaces the entire table.
+                      Sheet <strong>HIERARCHY MASTER</strong> (or first sheet), the template or the downloaded data file —
+                      columns: SEG, DIV, SUB DIV, MAJ CAT, MC CODE, MC DES, STATUS, HSN CD, ART_TYPE. Replaces the entire table; repeated rows are added once.
                     </div>
 
                     <input

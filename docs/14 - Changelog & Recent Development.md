@@ -5,6 +5,37 @@
 
 ---
 
+## 2026-12-23 — Fabric Major Category upload: 262 rows in the file, 260 in the table
+
+- Not lost data: KNITS_MIX (911601001) and WOVEN_MIX (921501001) are in the file twice. The table is unique on MC CODE + MC DES, and the upload dropped repeats silently.
+- `uploadFabricArticleMaster` now names the repeated Excel rows in the message (shown as a warning) and returns `duplicates`.
+- Header row is found by name. It always read from row 5, so re-uploading the **downloaded** file (header in row 1) lost its first 3 rows.
+- A file with no usable rows is rejected (400) instead of emptying the table. The template's note row is ignored.
+
+## 2026-12-22 — Fabric Article: UOM row in the FAB card
+
+- **UOM** row below M_LYCRA on the Fabric Article tab pages (`FabricArticleList.tsx`, shared by New, Created, Rejected, FG New Articles, FG Created). Options YD (YARD), KG (KILOGRAM), M (METER). FG Articles' own FAB card is unchanged.
+- New column `fabric_article_data.uom` varchar(10) (`prisma/add_fabric_uom.sql`, applied to Supabase 2026-12-22). PUT `/approver/fabric-article-data/:id` accepts only YD / KG / M.
+- **DB only, not sent to SAP** (user decision, same day): `ZMM_FAB_ART_CREATION_RFC` still gets the fixed `ZUOM = KG`. No default: the row is empty until someone picks a unit.
+- Locked on the Created page, like the other fields Modify doesn't cover.
+- **Mandatory for Save & Submit** on the New and FG New Articles pages (check in `FabricArticleDetailPage.tsx`, red star on pending articles). Not checked by Modify on the Created pages.
+
+## 2026-12-22 — Body article "No entry in key field MATNR" for sub-division IA (no code change)
+
+- `ZMM_BODY_ART_CRT_V3` picks the article type from SAP table `ZMC_BODYDIV` by SUB_DIV (not from `ZMC_MASTER`). No row → empty type → "No entry in key field MATNR of header segment".
+- `ZMC_BODYDIV` (prod) has 29 sub-divisions, all MTART 2176. Missing against `major_category_details` ACT: **IA, IBW, IGW**.
+- Failed so far: 2 body rows, both KI_PILLOW (135330105). KI_TOWEL worked on 2026-12-18 because it was sent as IB.
+- Fix: SAP team adds IA, IBW, IGW → 2176, then retry from the article page. IA worked the same day: body 2176038216 created for KI_PILLOW. IBW / IGW rows not re-checked.
+
+## 2026-12-22 — Users: Fabric Article type for all active Approvers and Creators (data only)
+
+- Data change in `users`, no code. 54 active APPROVER / CREATOR users: 42 blank → FG + FABRIC, 9 FG → FG + FABRIC, 3 already FG + FABRIC only got the sub-divisions.
+- All 54 also got the 37 fabric sub-divisions from `fabric_article_master`; a Fabric user with none sees an empty Fabric list (`applyFabricUserScope`).
+- Unchanged: Fabric-only approvers, the FG + FABRIC creator who already had fabric sub-divisions, the GM-only approver (user's choice), inactive users, GM_* roles.
+- The 42 blank users could open GM pages before (blank = everything); now they can't.
+- **Later the same day:** Fabric taken off all active Approvers except SATY PRAKASH (76) and kuldeep singh (123), who stay Fabric only. The other 21 are now FG only (15 of them were blank before), fabric sub-divisions removed. Creators keep FG + FABRIC.
+- Undo script, Creators only: `Backend/prisma/rollback_users_fabric_type_2026_12_22.sql` (not applied).
+
 ## 2026-12-22 — Users page: FG sub-divisions from `major_category_details`
 
 - Admin › Users FG access scope, bulk-upload template and bulk-upload check now read `GET /admin/fg-sub-divisions` (`getFGSubDivisions`: distinct `div` / `sub_div` where `mc_status = ACT`). Before: `departments` + `sub_departments` (old hierarchy tables, still used by extraction).
