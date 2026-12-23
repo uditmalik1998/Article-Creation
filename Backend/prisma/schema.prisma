@@ -1782,6 +1782,7 @@ model FabricArticleData {
   mFinish                  String?   @map("m_finish")           @db.VarChar(100)
   mGsm                     String?   @map("m_gsm")              @db.VarChar(50)
   mLycra                   String?   @map("m_lycra")            @db.VarChar(50)
+  uom                      String?   @map("uom")                @db.VarChar(10) // FAB card UOM: YD / KG / M (not sent to SAP)
 
   // AI extraction result for the FAB attributes, keyed by SAP name: {"M_FAB_DIV":"K", ...}. Read-only in the UI.
   fabricAiAttributes       Json?     @map("fabric_ai_attributes")

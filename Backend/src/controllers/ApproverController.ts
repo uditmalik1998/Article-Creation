@@ -7961,7 +7961,7 @@ export class ApproverController {
         mFabDiv: true, mYarn: true, mFabMainMvgr1: true, mFabMainMvgr2: true,
         mConstruction: true, mOunz: true, mWidth: true, mWeave02: true,
         mCount: true, mWeave01: true, mComposition: true, mFinish: true,
-        mGsm: true, mLycra: true, fabricRate: true, v2FabricRate: true, valueAddCost: true, articleFashionType: true, buyingType: true,
+        mGsm: true, mLycra: true, uom: true, fabricRate: true, v2FabricRate: true, valueAddCost: true, articleFashionType: true, buyingType: true,
         designNumber: true, pptNumber: true, mcDescription: true, source: true,
         rate: true, segment: true, fabricAiAttributes: true,
     } as const;
@@ -8117,6 +8117,7 @@ export class ApproverController {
         finish:        'mFinish',
         gsm:           'mGsm',
         lycra:         'mLycra',
+        uom:           'uom',
     };
 
     static updateFabricArticleData = async (req: Request, res: Response) => {
@@ -8140,6 +8141,13 @@ export class ApproverController {
         for (const [clientKey, value] of Object.entries(body)) {
             const dbKey = ApproverController.FABRIC_ARTICLE_DATA_FIELD_MAP[clientKey];
             if (dbKey) data[dbKey] = value === undefined ? null : value;
+        }
+        if ('uom' in data) {
+            const uom = String(data.uom ?? '').trim().toUpperCase();
+            if (uom && !['YD', 'KG', 'M'].includes(uom)) {
+                return res.status(400).json({ error: 'UOM must be YD, KG or M.' });
+            }
+            data.uom = uom || null;
         }
         if (Object.keys(data).length === 0) {
             return res.json(ApproverController.fabricArticleDataRowToItem(existing));
@@ -8360,6 +8368,7 @@ export class ApproverController {
             finish:      r.mFinish ?? null,
             gsm:         r.mGsm ?? null,
             lycra:       r.mLycra ?? null,
+            uom:         r.uom ?? null,
             designNumber:       r.designNumber ?? null,
             fabricRate:         r.fabricRate != null ? Number(r.fabricRate) : null,
             v2FabricRate:       r.v2FabricRate != null ? Number(r.v2FabricRate) : null,

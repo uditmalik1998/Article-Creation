@@ -6816,8 +6816,9 @@ export const downloadFabricArticleMasterData = async (_req: Request, res: Respon
 /**
  * POST /api/admin/fabric-article-master/upload
  * Accepts Excel with sheet "FAB UPLAODER FORMAT" (or first sheet).
- * Headers in row 3, data from row 5.
- * Columns used: A=DIV, B=SUB-DIV, C=MJ_CAT, D=MC_CD, E=MC_DESC
+ * The header row is found by name (template: row 3, downloaded data: row 1); data starts below it.
+ * Columns: SEG, DIV, SUB DIV, MAJ CAT, MC CODE, MC DES, STATUS, HSN CD, ART_TYPE.
+ * Repeated MC CODE + MC DES rows are dropped and reported in the message.
  * seg defaults to "FAB", status defaults to "ACT".
  * Replaces the entire fabric_article_master table.
  */
@@ -6851,9 +6852,19 @@ export const uploadFabricArticleMaster = async (req: Request, res: Response): Pr
     type FabRow = { seg: string; div: string; sub_div: string; maj_cat: string; mc_code: string; mc_des: string; status: string; hsn_cd: string; art_type: string };
     const rows: FabRow[] = [];
     const seen = new Set<string>();
+    const duplicateRows: number[] = []; // Excel row numbers repeating an earlier MC CODE + MC DES
     let skipped = 0;
 
-    for (let r = 5; r <= ws.rowCount; r++) {
+    // Find the header row: the template has it in row 3, the downloaded data file in row 1.
+    const norm = (v: string) => v.toUpperCase().replace(/[^A-Z]/g, '');
+    let headerRowNo = 0;
+    for (let r = 1; r <= Math.min(10, ws.rowCount); r++) {
+      const h = ws.getRow(r);
+      if (norm(cell(h, C_MAJ)) === 'MAJCAT' && norm(cell(h, C_MC)) === 'MCCODE') { headerRowNo = r; break; }
+    }
+    const firstDataRow = headerRowNo ? headerRowNo + 1 : 5;
+
+    for (let r = firstDataRow; r <= ws.rowCount; r++) {
       const row = ws.getRow(r);
       const seg    = cell(row, C_SEG) || 'FAB';
       const div    = cell(row, C_DIV);
@@ -6867,12 +6878,19 @@ export const uploadFabricArticleMaster = async (req: Request, res: Response): Pr
 
       if (!div && !sub && !maj && !mc && !desc) { skipped++; continue; }
       if (!mc || !desc) { skipped++; continue; }
+      if (cell(row, C_SEG).startsWith('⚠')) { skipped++; continue; } // the template's note row
 
       const key = `${mc}||${desc}`;
-      if (seen.has(key)) continue;
+      if (seen.has(key)) { duplicateRows.push(r); continue; }
       seen.add(key);
 
       rows.push({ seg, div, sub_div: sub, maj_cat: maj, mc_code: mc, mc_des: desc, status, hsn_cd: hsn, art_type: artType });
+    }
+
+    // Nothing usable in the file → keep the current table instead of emptying it.
+    if (rows.length === 0) {
+      res.status(400).json({ success: false, error: 'No data rows found in the file. Nothing was changed.' });
+      return;
     }
 
     const total = rows.length;
@@ -6898,8 +6916,11 @@ export const uploadFabricArticleMaster = async (req: Request, res: Response): Pr
 
     res.json({
       success: true,
-      message: `Fabric article master uploaded. Inserted ${total} rows across ${categories} major categories.`,
-      data: { uploadedAt: new Date().toISOString(), fileName: req.file.originalname, total, categories, skipped },
+      message: `Fabric article master uploaded. Inserted ${total} rows across ${categories} major categories.`
+        + (duplicateRows.length > 0
+          ? ` ${duplicateRows.length} repeated row${duplicateRows.length > 1 ? 's' : ''} not added (same MC CODE + MC DES as an earlier row): Excel row ${duplicateRows.slice(0, 10).join(', ')}${duplicateRows.length > 10 ? '…' : ''}.`
+          : ''),
+      data: { uploadedAt: new Date().toISOString(), fileName: req.file.originalname, total, categories, skipped, duplicates: duplicateRows.length },
     });
   } catch (error: any) {
     console.error('[FabricArticleMaster] Upload error:', error);
