@@ -5,6 +5,23 @@
 
 ---
 
+## 2026-12-23 — Fabric / GM raw jobs: rows no longer stay PROCESSING after a restart
+
+- PRES-05172 and PRES-05196 stayed PROCESSING in `fabric_raw_data`: the server most likely restarted after the article was created but before `flat_id` + COMPLETED were saved, and only PENDING rows were ever picked up. Both articles exist in SAP (2111085426, 2111085467); the 2 rows were linked and marked COMPLETED.
+- `fabricRawDataService.ts` and `gmRawDataService.ts`: article and `flat_id` are saved in one transaction. PROCESSING rows whose 20-minute lock has expired are taken back and continue with the article they already have, so no duplicate.
+- Rows interrupted by the older version (no `flat_id`) are matched on presentation no., design no. and vendor. Only taken-back rows use this lookup.
+- Fabric: Gemini runs again only while the article is PENDING and at most twice (`retry_count`); after that the row completes without AI values.
+- Never reset such a row to PENDING by hand: that creates a second article.
+
+## 2026-12-23 — FG: variant sizes follow the Size Master until submit
+
+- Sizes were fixed when a colour was added, so a pending article kept sizes later removed from `maj_cat_sizes` (33 of 136 pending normal articles with variants, mostly 3XL–5XL).
+- `syncVariantSizesWithMaster` (`variantCreationService.ts`): every colour of a PENDING article gets exactly the active sizes of its major category. Missing sizes are added with the colour's photo, inactive ones deleted.
+- Runs when the Variants table loads (`GET /approver/items/:id/variants`) and on Save & Submit (`approveItems`), which corrects the sizes and continues. Both return `sizeSync`; the page shows "Sizes updated to match the Size Master: …".
+- Skipped: Big Size articles (B- category or a Big Size copy), articles with a variant in SAP, approved/rejected articles, categories with no active sizes.
+- **Retry Variants to SAP** (created articles) runs the same check first (`forRetry`): removed sizes not in SAP are deleted, new ones added and sent. Variants with a SAP number stay. Rows with no clear SAP answer (timeout, gateway error, "already exists") are kept but not sent (`notSentSizes`), because SAP may have created them.
+- User rule: always match, so a single size deleted by hand comes back. Deleting a whole colour still works.
+
 ## 2026-12-23 — Fabric Major Category upload: 262 rows in the file, 260 in the table
 
 - Not lost data: KNITS_MIX (911601001) and WOVEN_MIX (921501001) are in the file twice. The table is unique on MC CODE + MC DES, and the upload dropped repeats silently.

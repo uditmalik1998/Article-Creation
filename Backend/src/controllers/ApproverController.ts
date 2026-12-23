@@ -21,7 +21,7 @@ import { ARTICLE_DESCRIPTION_SOURCE_FIELDS, buildArticleDescription } from '../u
 import { getExcludedDescriptionFields } from '../utils/categoryFieldVisibility';
 import { prismaClient as prisma } from '../utils/prisma';
 import { buildSapDisplayError } from '../services/sapDisplayError';
-import { syncGenericToVariants, addColorVariants, getSizesForMajCat, rebuildVariantsForMajCat, parseBigSizeSizes } from '../services/variantCreationService';
+import { syncGenericToVariants, addColorVariants, getSizesForMajCat, rebuildVariantsForMajCat, parseBigSizeSizes, syncVariantSizesWithMaster, activeSizesToMatch } from '../services/variantCreationService';
 import { hasVendorCode, isValidVendorCode, normalizeVendorCode } from '../utils/vendorCode';
 import { getSetMcIndex, setProblems, SET_PARTS_USE_SET_MC, normalMcForCategory } from '../services/setMcMasterService';
 import { linkComboGroupForRow, recomputeComboParent, syncSetsFromRaw, COMBO_PARENT_DERIVED_FIELDS, groupSetParts } from '../services/comboLinkService';
@@ -3623,6 +3623,10 @@ export class ApproverController {
                 if (msg) return res.status(422).json({ error: 'VENDOR_BLOCKED', detail: msg });
             }
 
+            // Sizes added to / removed from the Size Master since the colours were made (2026-12-23):
+            // correct them first, then submit. A failure stops the submit — wrong sizes must not reach SAP.
+            const sizeSync = await syncVariantSizesWithMaster(ids);
+
             // ── Auto-generate color variants from the BOM colour ──────────────────
             // On "Save & Submit" the approver approves directly; before approval we
             // create one variant per Major-Category size for each generic's BOM
@@ -3735,6 +3739,7 @@ export class ApproverController {
                 message: 'Approved and queued for SAP creation',
                 count: result.count,
                 queued: result.count,
+                sizeSync,
             });
         } catch (error) {
             console.error('Error approving items:', error);
@@ -4891,6 +4896,10 @@ export class ApproverController {
         try {
             const { id } = req.params;
 
+            // Pending article: match the sizes to the Size Master first. Never blocks the read.
+            const [sizeSync] = await syncVariantSizesWithMaster([id], { skipDuringRebuild: true })
+                .catch((e: any) => { console.error(`[VariantSizeSync] ${id} failed:`, e?.message); return []; });
+
             const fgVariants = await prisma.fgVariantArticleData.findMany({
                 where: { genericArticleId: id },
                 orderBy: [{ variantColor: 'asc' }, { variantSize: 'asc' }],
@@ -4913,7 +4922,7 @@ export class ApproverController {
                 return ca !== 0 ? ca : (a.variantSize ?? '').localeCompare(b.variantSize ?? '');
             });
 
-            return res.json({ data: combined });
+            return res.json({ data: combined, sizeSync: sizeSync ?? null });
         } catch (err: any) {
             return res.status(500).json({ error: err.message });
         }
@@ -4987,14 +4996,24 @@ export class ApproverController {
                 }));
             }
 
+            // 2b. Match the sizes to the Size Master before sending (2026-12-23): sizes added since
+            //     are created too, sizes no longer active are dropped. An error stops the retry.
+            const sizeSync = await syncVariantSizesWithMaster([id], { forRetry: true });
+            const activeSizes = await activeSizesToMatch(generic);
+            // Removed sizes still here (SAP may already have them) are kept but never sent again.
+            const isRemovedSize = (v: { variantSize: string | null }) =>
+                !!activeSizes && !!v.variantSize?.trim() && !activeSizes.has(v.variantSize.trim().toUpperCase());
+
             // 3. Find variants that need (re)syncing to SAP
-            const fgVariantsRaw = await prisma.fgVariantArticleData.findMany({
+            const unsentVariants = await prisma.fgVariantArticleData.findMany({
                 where: {
                     genericArticleId: id,
                     variantArticleNumber: null,
                     sapSyncStatus: { in: ['FAILED', 'NOT_SYNCED', 'PENDING', 'SYNCED', 'QUEUED'] }
                 }
             });
+            const fgVariantsRaw = unsentVariants.filter((v) => !isRemovedSize(v));
+            const notSentSizes = [...new Set(unsentVariants.filter(isRemovedSize).map((v) => v.variantSize!.trim()))];
 
             // Normalize fgVariants to match the extractionResultFlat shape expected by syncVariantsToSapViaRfc
             const fgVariantIdSet = new Set(fgVariantsRaw.map(v => v.id));
@@ -5009,9 +5028,9 @@ export class ApproverController {
             }));
 
             // Auto-approve PENDING variants
-            const pendingFgVariants = await prisma.fgVariantArticleData.findMany({
+            const pendingFgVariants = (await prisma.fgVariantArticleData.findMany({
                 where: { genericArticleId: id, approvalStatus: 'PENDING' }
-            });
+            })).filter((v) => !isRemovedSize(v));
 
             if (pendingFgVariants.length > 0) {
                 const userId = (req as any).user?.id;
@@ -5049,7 +5068,8 @@ export class ApproverController {
                         ? `No SAP sync needed; uploaded ${needsRetroUpload.length} missing variant image(s) to article-master`
                         : 'No variants need SAP sync',
                     synced: 0,
-                    failed: 0
+                    failed: 0,
+                    sizeSync, notSentSizes,
                 });
             }
 
@@ -5070,6 +5090,7 @@ export class ApproverController {
                     queued: queueIds.length,
                     synced: 0,
                     failed: 0,
+                    sizeSync, notSentSizes,
                 });
             }
 
@@ -5162,6 +5183,7 @@ export class ApproverController {
                 message: `Retry complete: ${synced} synced, ${failed} failed`,
                 synced,
                 failed,
+                sizeSync, notSentSizes,
                 results: results.map(r => ({ id: r.id, success: r.success, message: r.message, sapArticleNumber: r.sapArticleNumber }))
             });
         } catch (err: any) {

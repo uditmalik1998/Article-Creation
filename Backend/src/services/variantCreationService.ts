@@ -253,6 +253,150 @@ export async function rebuildVariantsForMajCat(
   return { colors: [...imageByColor.keys()], created: rows.length };
 }
 
+export interface VariantSizeSync { id: string; added: string[]; removed: string[] }
+
+const sizeKey = (v: string | null | undefined) => (v ?? '').trim().toUpperCase();
+
+/**
+ * No clear answer from SAP (timeout, dropped connection, gateway page…): the variant may exist
+ * in SAP without its number here, so its row must not be deleted.
+ */
+const SAP_RESULT_UNKNOWN = /timed out|network error|<!doctype|<html|exception|already exists|marked synced|stuck in pending|response http/i;
+const maybeInSap = (v: { sapSyncStatus: string; sapSyncMessage: string | null }) =>
+  v.sapSyncStatus === 'SYNCED' || SAP_RESULT_UNKNOWN.test(v.sapSyncMessage ?? '');
+
+/**
+ * Active sizes a normal article's variants must match, upper-cased. null = no size check:
+ * Big Size article, no major category, or no active sizes in the Size Master.
+ */
+export async function activeSizesToMatch(g: { majorCategory: string | null; bigSizeId: string | null }): Promise<Set<string> | null> {
+  const mc = sizeKey(g.majorCategory);
+  if (!mc || mc.startsWith('B-') || g.bigSizeId) return null;
+  const sizes = await getSizesForMajCat(mc);
+  return sizes.length ? new Set(sizes.map(sizeKey)) : null;
+}
+
+/**
+ * Size Master changed after the colours were added (2026-12-23): bring every colour of the
+ * given PENDING generics back to exactly the active sizes of its major category — missing
+ * sizes are added (with the colour's photo), sizes no longer active are deleted.
+ *
+ * Left alone: Big Size articles (B- category / copy, they hold a chosen price group), articles
+ * with any variant already in SAP, and categories with no active sizes (never wipes variants).
+ * `skipDuringRebuild`: on page reads, wait for rebuildVariantsForMajCat, which re-creates the
+ * rows itself after a major category change.
+ * `forRetry`: "Retry Variants to SAP" on a created (APPROVED) article. Variants with a SAP
+ * number are kept, and so are rows SAP may have created without telling us (maybeInSap).
+ * Returns only the articles that changed.
+ */
+export async function syncVariantSizesWithMaster(
+  genericIds: string[],
+  opts: { skipDuringRebuild?: boolean; forRetry?: boolean } = {},
+): Promise<VariantSizeSync[]> {
+  if (genericIds.length === 0) return [];
+  const status = opts.forRetry ? 'APPROVED' : 'PENDING';
+  const generics = await prisma.extractionResultFlat.findMany({
+    where: { id: { in: genericIds }, isGeneric: true, approvalStatus: status, bigSizeId: null, majorCategory: { not: null } },
+    select: {
+      id: true, articleNumber: true, division: true, subDivision: true, majorCategory: true,
+      vendorName: true, vendorCode: true, designNumber: true, mrp: true, rate: true, imageUrl: true,
+    },
+  });
+
+  const sizesByMc = new Map<string, string[]>();
+  const changed: VariantSizeSync[] = [];
+
+  for (const g of generics) {
+    const mc = sizeKey(g.majorCategory);
+    if (!mc || mc.startsWith('B-')) continue;
+    if (!sizesByMc.has(mc)) sizesByMc.set(mc, await getSizesForMajCat(mc));
+    const sizes = sizesByMc.get(mc)!;
+    if (sizes.length === 0) continue;
+    const active = new Set(sizes.map(sizeKey));
+
+    const plan = (rows: {
+      id: string; variantColor: string | null; variantSize: string | null; variantArticleNumber: string | null;
+      approvalStatus: string; majorCategory: string | null; imageUrl: string | null;
+      sapSyncStatus: string; sapSyncMessage: string | null;
+    }[]) => {
+      if (rows.length === 0) return null;
+      if (!opts.forRetry && rows.some((v) => v.variantArticleNumber || v.approvalStatus === 'APPROVED')) return null;
+      if (opts.skipDuringRebuild && rows.some((v) => sizeKey(v.majorCategory) !== mc)) return null;
+      const stale = rows.filter((v) => sizeKey(v.variantSize) && !active.has(sizeKey(v.variantSize))
+        && !v.variantArticleNumber && !(opts.forRetry && maybeInSap(v)));
+      const byColor = new Map<string, typeof rows>();
+      for (const v of rows) byColor.set(sizeKey(v.variantColor), [...(byColor.get(sizeKey(v.variantColor)) ?? []), v]);
+      const missing = [...byColor.values()].flatMap((list) => {
+        const have = new Set(list.map((v) => sizeKey(v.variantSize)));
+        return sizes.filter((s) => !have.has(sizeKey(s))).map((size) => ({
+          size,
+          color: list[0].variantColor,
+          imageUrl: list.find((v) => v.imageUrl)?.imageUrl ?? g.imageUrl ?? null,
+        }));
+      });
+      return stale.length || missing.length ? { stale, missing } : null;
+    };
+    const read = (db: Pick<typeof prisma, 'fgVariantArticleData'>) => db.fgVariantArticleData.findMany({
+      where: { genericArticleId: g.id },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true, variantColor: true, variantSize: true, variantArticleNumber: true,
+        approvalStatus: true, majorCategory: true, imageUrl: true,
+        sapSyncStatus: true, sapSyncMessage: true,
+      },
+    });
+
+    if (!plan(await read(prisma))) continue; // the usual case: nothing to do, no lock taken
+
+    const done = await prisma.$transaction(async (tx) => {
+      // Lock the generic: two open pages can't both add a size, and it can't be approved meanwhile.
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM extraction_results_flat
+        WHERE id = ${g.id} AND approval_status::text = ${status} AND UPPER(TRIM(major_category)) = ${mc}
+        FOR UPDATE
+      `;
+      if (locked.length === 0) return null;
+      const p = plan(await read(tx));
+      if (!p) return null;
+      if (p.stale.length) {
+        await tx.fgVariantArticleData.deleteMany({ where: { id: { in: p.stale.map((v) => v.id) }, variantArticleNumber: null } });
+      }
+      if (p.missing.length) {
+        await tx.fgVariantArticleData.createMany({
+          data: p.missing.map((m) => ({
+            id: randomUUID(),
+            genericArticleId: g.id,
+            genericArticleNumber: g.articleNumber || null,
+            variantColor: m.color,
+            variantSize: m.size,
+            division: g.division || null,
+            subDivision: g.subDivision || null,
+            majorCategory: g.majorCategory || null,
+            vendorName: g.vendorName || null,
+            vendorCode: g.vendorCode || null,
+            designNumber: g.designNumber || null,
+            mrp: g.mrp ?? null,
+            rate: g.rate ?? null,
+            imageUrl: m.imageUrl,
+            approvalStatus: 'PENDING',
+            sapSyncStatus: 'NOT_SYNCED',
+          })),
+        });
+      }
+      return {
+        id: g.id,
+        added: [...new Set(p.missing.map((m) => m.size))],
+        removed: [...new Set(p.stale.map((v) => (v.variantSize ?? '').trim()))],
+      };
+    });
+    if (done) {
+      changed.push(done);
+      console.log(`[VariantSizeSync] ${g.id} ${mc}: added ${done.added.join(',') || '-'}, removed ${done.removed.join(',') || '-'}`);
+    }
+  }
+  return changed;
+}
+
 export async function syncGenericToVariants(genericId: string, updatedData: Record<string, any>): Promise<void> {
   try {
     // Remove variant-specific fields from sync payload
