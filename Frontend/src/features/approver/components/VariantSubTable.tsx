@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 import { APP_CONFIG } from '../../../constants/app/config';
 import type { ApproverItem } from '../types';
 import VariantGrid, { StatusPill } from './VariantGrid';
+import { sizeSyncText } from './sizeSyncText';
 
 const FALLBACK_COLORS = ['BLACK', 'WHITE', 'RED', 'NAVY', 'GREY', 'BLUE', 'GREEN'];
 
@@ -534,6 +535,9 @@ const VariantSubTable: React.FC<VariantSubTableProps> = ({
       if (!response.ok) throw new Error('Failed to fetch variants');
       const result = await response.json();
       setVariants(result.data || result);
+      // The Size Master changed since these colours were added → the backend corrected the sizes.
+      const sizeText = sizeSyncText(result.sizeSync ? [result.sizeSync] : []);
+      if (sizeText) message.info(`Sizes updated to match the Size Master: ${sizeText}.`);
     } catch {
       if (!silent) message.error('Failed to load variants');
     } finally {
@@ -648,6 +652,11 @@ const VariantSubTable: React.FC<VariantSubTableProps> = ({
       const data = await response.json();
       if (!response.ok) throw new Error(data?.error || 'Retry failed');
       message.success(data.message || `${data.synced} synced, ${data.failed} failed`);
+      const sizeText = sizeSyncText(data.sizeSync);
+      if (sizeText) message.info(`Sizes updated to match the Size Master: ${sizeText}.`);
+      if (data.notSentSizes?.length) {
+        message.warning(`${data.notSentSizes.join(', ')} not sent: no longer in the Size Master, and SAP may already have it from an earlier try.`);
+      }
       fetchVariants();
       onRefresh();
     } catch (err) {

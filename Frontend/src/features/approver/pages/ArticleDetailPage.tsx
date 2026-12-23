@@ -23,6 +23,7 @@ import {
 import { message } from '@/lib/message';
 import { toast } from 'sonner';
 import { ApproverArticleList, FAB_CONS_FIELDS } from '../components/ApproverArticleList';
+import { sizeSyncText } from '../components/sizeSyncText';
 import { getUnsavedCards, getUserEditedCards } from '../components/unsavedCards';
 import { clearArticleDrafts } from '../components/cardDrafts';
 import { getLiveCmpActTotal, useLiveCmpActVersion } from '../components/CmpCostCard';
@@ -1195,6 +1196,8 @@ export default function ArticleDetailPage({
       const approvedId = currentItem?.id;
       const approvedCount = payload?.count ?? payload?.queued ?? pendingSelectedKeys.length;
       message.success(`Approved ${approvedCount} article(s) — creating in SAP in the background…`);
+      const sizeText = sizeSyncText(payload?.sizeSync);
+      if (sizeText) message.info(`Sizes updated to match the Size Master: ${sizeText}.`);
       setSelectedRowKeys([]);
       await refetchCurrentItem();
       if (isComboItem) await loadComboChildren();
