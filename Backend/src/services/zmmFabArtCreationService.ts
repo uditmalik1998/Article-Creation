@@ -39,7 +39,7 @@ function buildImData(
         MRP_CHAR_VAL:        str(row.rate), // rate also goes to the MRP characteristic (2026-12-08)
         SEASON:              '',
         YEAR:                '',
-        ZUOM:                str(row.uom), // UOM picked on the Fabric page (2026-12-24); FG-created rows have none -> KG
+        ZUOM:                str(row.uom) || 'KG', // UOM picked on the Fabric page; FG-created rows have none. Keep the KG fallback: SAP rejects an empty unit (MARA-MEINS)
         FASHION_GRADE:       str(row.articleFashionType),
         PRICE_BAND_CATEGORY: str(row.segment), // segment — same SAP key as FG articles
         WEIGHT_NET_G:        '0',
