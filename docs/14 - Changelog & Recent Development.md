@@ -5,6 +5,24 @@
 
 ---
 
+## 2026-12-24 — FG New page: changing the major category clears attributes the new one does not show
+
+- Before, e.g. M_BLT_TYPE stayed in the DB after M_JEANS → M_TEES_HS. It never reached SAP: `buildRfcPayload` sends only attributes in the category's grids.
+- Now they are set to null in the same PUT as the category (`getAttrsHiddenInCategory`, `ApproverArticleList.tsx`); a message names them and history records them.
+- Hidden = no `maj_cat_grid_values` for the category and not mandatory. A mandatory attribute with no list (98 categories for M_BLT_TYPE) still shows an old value, so it is kept and still goes to SAP.
+- Never cleared: M_FAB_MAIN_MVGR_1/2, M_IMP_ATBT, ARTICLE FASHION TYPE, M_FAB_TYPE, BUYING_TYPE, M_GSM (follows M_FAB_DIV), typed fields.
+- Skipped: set articles, Big Size copies, and when a grid is missing or fails to load. Existing articles are not cleaned up.
+
+## 2026-12-24 — FG: Save & Submit blocks values that are not in the dropdown
+
+- Reason: M_WEAVE_01 = JAQ on 1130167496 is not a value of its major category. It was picked on 1134124334 after switching the category to IB_KURTA_ST and back, then copied by Duplicate. Nothing checked saved values.
+- `getInvalidDropdownValues` (`ApproverArticleList.tsx`): every visible dropdown attribute (FAB, BODY, B TRIM, V. ADD, OTH GRID-1) must hold a value of its list: `maj_cat_grid_values` of the major category (base category for a Big Size copy), or the fixed M_FAB_TYPE / BUYING_TYPE options.
+- The Save & Submit popup lists attribute, value and allowed values; a click jumps to the row (B TRIM / V. ADD cells too).
+- Not checked: empty values, typed fields, hidden attributes, attributes with no list, set parents (their parts are checked).
+- **Modify** on the Created page runs the same check (same day): all visible attributes with the staged changes applied, before anything goes to SAP or the DB. A set article is checked against its Top part's lists.
+- Page check only; the approve and modify endpoints do not repeat it.
+- Of 1,289 generics approved since 2026-12-16, 193 had such a value (against today's grid).
+
 ## 2026-12-23 — Fabric / GM raw jobs: rows no longer stay PROCESSING after a restart
 
 - PRES-05172 and PRES-05196 stayed PROCESSING in `fabric_raw_data`: the server most likely restarted after the article was created but before `flat_id` + COMPLETED were saved, and only PENDING rows were ever picked up. Both articles exist in SAP (2111085426, 2111085467); the 2 rows were linked and marked COMPLETED.

@@ -422,6 +422,70 @@ const ATTRIBUTE_GROUPS: { group: string; color: string; fields: { field: string;
   },
 ];
 
+export type InvalidDropdownValue = { label: string; value: string; allowed: string[]; hint?: string };
+
+/**
+ * FG Save & Submit (2026-12-24): saved values of the attributes shown on the card that are not in
+ * their dropdown. The lists are the ones the card shows (see visibleAttrs): the major category's grid
+ * values, or the fixed M_FAB_TYPE / BUYING_TYPE options. Empty values, typed fields and attributes
+ * with no list for this major category (hidden on the card) are not checked.
+ * The category's grid must be loaded first (preloadMajCatGridFor).
+ */
+export function getInvalidDropdownValues(item: any, majorCategory: string): InvalidDropdownValue[] {
+  const invalid: InvalidDropdownValue[] = [];
+  const majCat = normalizeMajorCategory(majorCategory, item.division);
+  for (const g of ATTRIBUTE_GROUPS) {
+    for (const { field, schemaKey, freeText } of g.fields) {
+      if (freeText || HIDDEN_CARD_SCHEMA_KEYS.has(schemaKey) || BOM_ONLY_SCHEMA_KEYS.has(schemaKey)) continue;
+      if (schemaKey === 'gsm' && !isGsmRequiredForDiv(item.fabDiv)) continue; // row hidden
+      const value = String(item[field] ?? '').trim();
+      if (!value || /^-+$/.test(value)) continue;
+      const allowed = schemaKey === 'fab_vdr' ? FAB_VDR_OPTIONS
+        : schemaKey === 'buying_type' ? BUYING_TYPE_OPTIONS
+        : getMajCatGridEntry(majCat, f(schemaKey)) ?? [];
+      if (allowed.length === 0 || allowed.some((v) => String(v).trim() === value)) continue;
+      invalid.push({
+        label: CARD_LABEL_OVERRIDES[schemaKey] ?? f(schemaKey),
+        value,
+        allowed: allowed.filter((v) => !/^-+$/.test(String(v).trim())),
+        hint: field === 'mainMvgr' ? 'filled from M_FAB_MAIN_MVGR_2, change that one'
+          : COSTING_GRID_CONFIGS[g.group] ? `on the ${COSTING_GRID_CONFIGS[g.group].config.title} card, then click Save on the card`
+          : undefined,
+      });
+    }
+  }
+  return invalid;
+}
+
+// Never cleared by a category change: SAP / Save & Submit need them for every category
+// (M_FAB_MAIN_MVGR_1/2, M_IMP_ATBT, ARTICLE FASHION TYPE, M_FAB_TYPE, BUYING_TYPE), and M_GSM is
+// shown or hidden by M_FAB_DIV, not by the category.
+const KEEP_ON_CATEGORY_CHANGE = new Set([
+  'main_mvgr', 'fabric_main_mvgr', 'imp_atrbt2', 'article_fashion_type', 'fab_vdr', 'buying_type', 'gsm',
+]);
+
+/**
+ * FG major category change (2026-12-24): filled dropdown attributes the new category does not show
+ * (no dropdown values and not mandatory). They are cleared in the same save as the category.
+ * Both grids must be loaded and hold this category; otherwise nothing is reported, so a failed
+ * grid load can never wipe an article.
+ */
+export function getAttrsHiddenInCategory(
+  valueOf: (field: string) => unknown,
+  majorCategory: string,
+): { field: string; label: string }[] {
+  if (!isMajCatInGrid(majorCategory) || !isMajCatInMandatoryGrid(majorCategory)) return [];
+  return ATTRIBUTE_GROUPS.flatMap((g) => g.fields)
+    .filter(({ field, schemaKey, freeText }) => {
+      if (freeText || KEEP_ON_CATEGORY_CHANGE.has(schemaKey)) return false;
+      if (HIDDEN_CARD_SCHEMA_KEYS.has(schemaKey) || BOM_ONLY_SCHEMA_KEYS.has(schemaKey)) return false;
+      if (!String(valueOf(field) ?? '').trim()) return false;
+      if ((getMajCatGridEntry(majorCategory, f(schemaKey))?.length ?? 0) > 0) return false;
+      return !(SCHEMA_KEY_TO_ALL_SAP_KEYS[schemaKey] ?? []).some((sk) => isMandatoryGridFieldActive(majorCategory, sk) === true);
+    })
+    .map(({ field, schemaKey }) => ({ field, label: f(schemaKey) }));
+}
+
 // FAB card: M_FAB_MAIN_MVGR_1 (mainMvgr) is read-only and follows M_FAB_MAIN_MVGR_2
 // (fabricMainMvgr) through m_fabric_main_mvgr_mapping. null = no mapping row.
 const mainMvgr1Cache = new Map<string, string | null>();
@@ -2247,13 +2311,27 @@ const ArticleCard = React.memo(
       if (field === 'majorCategory' && value && extra === undefined) {
         setLocalValues((prev) => ({ ...prev, majorCategory: value }));
         setEditingField(null);
-        fetchSegmentRangesFor(value)
-          .catch(() => [] as SegmentRange[])
-          .then((ranges) => {
-            setSegmentRanges(ranges);
-            const seg = computeSegmentFromMrp(getValue('mrp'), ranges);
-            handleSave(field, value, seg ? { segment: seg } : {});
+        // FG: attributes the new category does not show are cleared in this save too (2026-12-24).
+        // Not on a set article (it copies its Top part) or a Big Size copy (category is fixed).
+        const clearHidden = !allowGroups && !isBodyArticle && !isModifyMode && !attributeMajorCategory
+          && item.comboRole !== 'PARENT' && !(item as any).bigSizeBaseMajCat;
+        const newCat = normalizeMajorCategory(value, item.division);
+        void Promise.all([
+          fetchSegmentRangesFor(value).catch(() => [] as SegmentRange[]),
+          ...(clearHidden ? [preloadMajCatGridFor(newCat), preloadMandatoryGridFor(newCat)] : []),
+        ]).then(([ranges]) => {
+          const segRanges = ranges as SegmentRange[];
+          setSegmentRanges(segRanges);
+          const seg = computeSegmentFromMrp(getValue('mrp'), segRanges);
+          const hidden = clearHidden ? getAttrsHiddenInCategory(getValue, newCat) : [];
+          handleSave(field, value, {
+            ...Object.fromEntries(hidden.map((h) => [h.field, null])),
+            ...(seg ? { segment: seg } : {}),
           });
+          if (hidden.length > 0) {
+            message.info(`Not used in ${value}, removing: ${hidden.map((h) => h.label).join(', ')}`);
+          }
+        });
         return;
       }
       if (field === 'fabricMainMvgr' && extra === undefined) {
