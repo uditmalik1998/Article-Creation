@@ -11,7 +11,7 @@
 import { SapSyncItemResult } from './sapSyncService';
 import { mapWithConcurrency } from '../utils/concurrency';
 import { PrismaClient } from '../generated/prisma';
-import { FLAT_TO_RFC } from '../data/flatToRfcMap';
+import { FLAT_TO_RFC, toSapValue } from '../data/flatToRfcMap';
 import { setMcForArticle } from './setMcMasterService';
 
 const prisma = new PrismaClient();
@@ -405,7 +405,7 @@ async function buildRfcPayload(
     const payload: Record<string, string> = {};
 
     for (const { rfc, flat } of FLAT_TO_RFC) {
-        const val = toStr(item[flat]);
+        const val = toSapValue(rfc, toStr(item[flat])); // app-only values → SAP's (M_FAB_VDR)
 
         if (RFC_ALWAYS_INCLUDE.has(rfc)) {
             // Header/identity fields — always present (even if empty)
@@ -478,7 +478,8 @@ export async function buildModifyChangesPayload(item: FlatItem): Promise<Record<
             RFC_ALWAYS_SEND_IF_PRESENT.has(rfc) ||
             visibleKeys.has(rfc);
         // M_FAB_VDR only when set: older created articles have none, and sending "" adds nothing.
-        if (rfc === 'M_FAB_VDR' && !visibleKeys.has(rfc) && !toStr(item[flat])) continue;        if (include) payload[rfc] = toStr(item[flat]); // empties intentionally included
+        if (rfc === 'M_FAB_VDR' && !visibleKeys.has(rfc) && !toStr(item[flat])) continue;
+        if (include) payload[rfc] = toSapValue(rfc, toStr(item[flat])); // empties intentionally included; app-only values → SAP's
     }
 
     // Re-derive MC_CD / HSN_CODE from major_category_details table (source of truth).
