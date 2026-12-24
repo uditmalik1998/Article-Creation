@@ -22,7 +22,7 @@ import {
 } from '@/shared/components/ui-tw';
 import { message } from '@/lib/message';
 import { toast } from 'sonner';
-import { ApproverArticleList, FAB_CONS_FIELDS } from '../components/ApproverArticleList';
+import { ApproverArticleList, FAB_CONS_FIELDS, getInvalidDropdownValues, type InvalidDropdownValue } from '../components/ApproverArticleList';
 import { sizeSyncText } from '../components/sizeSyncText';
 import { getUnsavedCards, getUserEditedCards } from '../components/unsavedCards';
 import { clearArticleDrafts } from '../components/cardDrafts';
@@ -38,9 +38,11 @@ import {
   SAP_NAME_TO_SCHEMA_KEY,
   SCHEMA_KEY_TO_DB_FIELD,
   SCHEMA_KEY_TO_EXCEL_ATTR,
+  normalizeMajorCategory,
 } from '../../../data/majCatAttributeMap';
 import {
   preloadMandatoryGridFor,
+  preloadMajCatGridFor,
   isMandatoryGridFieldActive,
   getMandatoryGridFieldLabel,
   getMajCatGridEntry,
@@ -197,6 +199,19 @@ function getMissingMandatoryFields(item: any, majorCatOverride?: string | null):
   return missing;
 }
 
+// Grids behind the Save & Submit checks: required fields + dropdown values. The dropdown grid is
+// keyed like the card does (normalised category).
+const preloadCheckGrids = (cat: string, division?: string | null) => Promise.all([
+  preloadMandatoryGridFor(cat).catch(() => {}),
+  ...Array.from(new Set([cat, normalizeMajorCategory(cat, division)])).map((c) => preloadMajCatGridFor(c).catch(() => {})),
+]);
+
+type SubmitBlock = { articleId: string; itemId?: string; missing: string[]; invalid?: InvalidDropdownValue[] };
+
+// "K, W" / "8_SNGL, ALPN, … +127 more"
+const allowedText = (v: string[]) =>
+  v.length <= 8 ? v.join(', ') : `${v.slice(0, 6).join(', ')} … +${v.length - 6} more`;
+
 const PAGE_SIZE = 50;
 
 // DB field name → SAP characteristic name for every field visible in the Modify form.
@@ -285,7 +300,7 @@ type ConfirmDialog =
   | null;
 
 type InfoDialog =
-  | { kind: 'mandatoryMissing'; errors: { articleId: string; itemId?: string; missing: string[] }[] }
+  | { kind: 'mandatoryMissing'; errors: SubmitBlock[]; modify?: boolean }
   | { kind: 'sapSyncFailed'; failures: { id: string; message: string }[]; total: number }
   | { kind: 'sapPartialFailed'; failures: { id: string; message: string }[]; total: number }
   | null;
@@ -436,11 +451,11 @@ export default function ArticleDetailPage({
   // Without this, a hard refresh runs the gate against an empty grid (every field
   // reads as "not mandatory") and the button stays enabled despite empty Required fields.
   useEffect(() => {
-    const cats = Array.from(
-      new Set(items.map(i => (i.bigSizeBaseMajCat || i.majorCategory || '').trim()).filter(Boolean)),
-    );
-    if (cats.length === 0) return;
-    Promise.all(cats.map(c => preloadMandatoryGridFor(c).catch(() => {})))
+    const cats = new Map(items
+      .map(i => [(i.bigSizeBaseMajCat || i.majorCategory || '').trim(), i.division] as const)
+      .filter(([c]) => c));
+    if (cats.size === 0) return;
+    Promise.all(Array.from(cats, ([c, div]) => preloadCheckGrids(c, div)))
       .then(() => setGridVersion(v => v + 1));
   }, [items]);
 
@@ -499,7 +514,7 @@ export default function ArticleDetailPage({
     .map(i => (i?.bigSizeBaseMajCat || i?.majorCategory || '').trim()).filter(Boolean).join('|');
   useEffect(() => {
     if (!bigPairGridCats) return;
-    Promise.all(Array.from(new Set(bigPairGridCats.split('|'))).map(c => preloadMandatoryGridFor(c).catch(() => {})))
+    Promise.all(Array.from(new Set(bigPairGridCats.split('|'))).map(c => preloadCheckGrids(c, bigPair?.base.division)))
       .then(() => setGridVersion(v => v + 1));
   }, [bigPairGridCats]);
   const loadBigPair = useCallback(async (articleId: string) => {
@@ -835,7 +850,7 @@ export default function ArticleDetailPage({
   const comboChildCats = comboChildren.map(c => (c.majorCategory || '').trim()).filter(Boolean).join('|');
   useEffect(() => {
     if (!comboChildCats) return;
-    Promise.all(Array.from(new Set(comboChildCats.split('|'))).map(c => preloadMandatoryGridFor(c).catch(() => {})))
+    Promise.all(Array.from(new Set(comboChildCats.split('|'))).map(c => preloadCheckGrids(c, comboChildren[0]?.division)))
       .then(() => setGridVersion(v => v + 1));
   }, [comboChildCats]);
 
@@ -985,7 +1000,7 @@ export default function ArticleDetailPage({
     const comboBlock = isComboItem && pendingSelectedKeys.length > 0 && comboChildren.length === 0
       ? [{ articleId: `Set: ${[currentItem?.majorCategory, currentItem?.designNumber].filter(Boolean).join(' · ') || 'Set article'}`, itemId: currentItem?.id, missing: ['CHILD PIECES (Top / Lower not linked yet)'] }]
       : [];
-    return pendingItems.reduce<{ articleId: string; itemId?: string; missing: string[] }[]>((acc, item) => {
+    return pendingItems.reduce<SubmitBlock[]>((acc, item) => {
       const missing: string[] = [];
       if (!item.vendorCode) missing.push('VENDOR CODE');
       // Color is mandatory on New Articles — on Save & Submit the approver's
@@ -1031,6 +1046,11 @@ export default function ArticleDetailPage({
         }
       }
       missing.push(...getMissingMandatoryFields(item, isComboItem && item.id === currentItem?.id ? setTopCategory : null));
+      // Every value shown on the card must be one of its dropdown values (2026-12-24). A set parent
+      // copies its attributes from the Top part, which is checked itself.
+      const invalid = item.comboRole === 'PARENT' && comboChildren.length > 0
+        ? []
+        : getInvalidDropdownValues(item, (item.bigSizeBaseMajCat || item.majorCategory || '').trim());
       // Readable name: SAP / article number once it exists, else category + design
       // number (a new set article has neither SAP number nor image name).
       const label = item.sapArticleId || item.articleNumber
@@ -1040,7 +1060,7 @@ export default function ArticleDetailPage({
         : item.comboRole === 'PARENT' ? `Set: ${label}`
         : bigLetter(item.id) ? `${bigLetter(item.id)}: ${label}`
         : bigPair?.base?.id === item.id && bigPairPartners.length ? `Base: ${label}` : label;
-      if (missing.length > 0) acc.push({ articleId, itemId: item.id, missing });
+      if (missing.length > 0 || invalid.length > 0) acc.push({ articleId, itemId: item.id, missing, invalid });
       return acc;
     }, comboBlock);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1519,12 +1539,15 @@ export default function ArticleDetailPage({
                     ? (
                       <div className="p-3 text-xs leading-relaxed">
                         <div className="mb-2 flex items-center gap-1.5 text-[13px] font-bold text-red-600">
-                          <span>⚠</span> Fill required fields first:
+                          <span>⚠</span> Fix these fields first:
                         </div>
-                        {approveBlockedReasons.slice(0, 5).map(({ articleId, missing }) => (
+                        {approveBlockedReasons.slice(0, 5).map(({ articleId, missing, invalid }) => (
                           <div key={articleId} className="mb-1.5 rounded border border-red-200 bg-red-50 px-2 py-1.5">
                             <div className="mb-0.5 truncate text-[11px] font-semibold text-amber-800">{articleId}</div>
-                            <div className="text-red-700">{missing.join(', ')}</div>
+                            {missing.length > 0 && <div className="text-red-700">{missing.join(', ')}</div>}
+                            {!!invalid?.length && (
+                              <div className="text-red-700">Not in dropdown: {invalid.map((v) => `${v.label} "${v.value}"`).join(', ')}</div>
+                            )}
                           </div>
                         ))}
                         {approveBlockedReasons.length > 5 && (
@@ -1743,10 +1766,16 @@ export default function ArticleDetailPage({
             const missing = getMissingMandatoryFields(mergedItem, isComboItem && mergedItem.id === currentItem?.id ? setTopCategory : null);
             if (!mergedItem.vendorCode) missing.unshift('VENDOR CODE');
             if (!mergedItem.bodyArticle) missing.push('BODY ARTICLE NO.');
-            if (missing.length > 0) {
+            // Same dropdown-value check too (2026-12-24): every value shown on the card, changed or not.
+            // A set article shows its Top part's lists.
+            const checkCat = String((mergedItem.comboRole === 'PARENT' && setTopCategory)
+              || mergedItem.bigSizeBaseMajCat || mergedItem.majorCategory || '').trim();
+            if (checkCat) await preloadCheckGrids(checkCat, mergedItem.division);
+            const invalid = getInvalidDropdownValues(mergedItem, checkCat);
+            if (missing.length > 0 || invalid.length > 0) {
               const articleId = mergedItem.sapArticleId || mergedItem.articleNumber || mergedItem.id;
-              setInfoDialog({ kind: 'mandatoryMissing', errors: [{ articleId, missing }] });
-              throw new Error('Mandatory fields missing');
+              setInfoDialog({ kind: 'mandatoryMissing', modify: true, errors: [{ articleId, itemId: mergedItem.id, missing, invalid }] });
+              throw new Error('Fields need correction');
             }
 
             const ivMatnr = String(row.articleNumber ?? '').padStart(18, '0');
@@ -2227,10 +2256,14 @@ export default function ArticleDetailPage({
         <DialogContent className="max-w-[600px]">
           {infoDialog?.kind === 'mandatoryMissing' && (
             <>
-              <DialogHeader><DialogTitle>Cannot Approve — Mandatory Fields Missing</DialogTitle></DialogHeader>
+              <DialogHeader><DialogTitle>
+                {!infoDialog.errors.some(e => e.invalid?.length) ? `Cannot ${infoDialog.modify ? 'Modify' : 'Approve'} — Mandatory Fields Missing`
+                  : !infoDialog.errors.some(e => e.missing.length) ? `Cannot ${infoDialog.modify ? 'Modify' : 'Submit'} — Values Not in Dropdown`
+                  : `Cannot ${infoDialog.modify ? 'Modify' : 'Submit'} — Fields Need Correction`}
+              </DialogTitle></DialogHeader>
               <div className="mb-1 text-xs text-muted-foreground">Click a field to go to it.</div>
               <div className="max-h-[400px] overflow-y-auto">
-                {infoDialog.errors.map(({ articleId, itemId, missing }) => (
+                {infoDialog.errors.map(({ articleId, itemId, missing, invalid }) => (
                   <div key={itemId ?? articleId} className="mb-3">
                     <div className="mb-1 text-[13px] font-semibold">{articleId}</div>
                     <div className="flex flex-wrap gap-1">
@@ -2241,6 +2274,22 @@ export default function ArticleDetailPage({
                         </button>
                       ))}
                     </div>
+                    {!!invalid?.length && (
+                      <div className={missing.length > 0 ? 'mt-2' : undefined}>
+                        <div className="mb-1 text-[12px] font-semibold text-red-700">Value not in the dropdown list. Pick a value from the list:</div>
+                        <div className="flex flex-col gap-1">
+                          {invalid.map(v => (
+                            <button key={v.label} type="button" onClick={() => focusMissingField(itemId, v.label)}
+                              className="rounded border border-red-300 bg-red-50 px-2 py-1 text-left text-[12px] text-red-700 transition-colors hover:border-red-500 hover:bg-red-100">
+                              <span className="font-semibold">{v.label}: "{v.value}"</span> is not valid →
+                              <span className="block text-[11px] text-slate-600">
+                                Allowed: {allowedText(v.allowed)}{v.hint ? ` (${v.hint})` : ''}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     {missing.includes('SEGMENT') && (
                       <div className="mt-1.5 rounded bg-amber-50 px-2 py-1 text-[11px] leading-relaxed text-amber-800">
                         SEGMENT can't be typed: it is filled automatically from the MRP, using the price bands for this

@@ -835,6 +835,8 @@ const CostingGridCard: React.FC<CostingGridCardProps> = ({
     if (a) {
       const toSap = savesToSap(row, col);
       return (
+        // data-field-label: the Save & Submit popup jumps here.
+        <div data-field-label={a.label} data-item-id={articleId} className="min-w-0">
         <SelectCell
           value={toSap ? getValue(a.field) : localVal(row, col)}
           options={a.values ?? []}
@@ -846,6 +848,7 @@ const CostingGridCard: React.FC<CostingGridCardProps> = ({
             if (v && btAttr) lookupBasicTrim(row, btAttr, v, tabIdx);
           }}
         />
+        </div>
       );
     }
     // Cells with no spec storage (other-block rows, config.readOnlySpec) are read-only.
