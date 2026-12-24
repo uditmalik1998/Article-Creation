@@ -65,7 +65,7 @@ import { ImagePreviewDialog } from '@/shared/components/articles/ArticleSpecCard
 // M_BUYING_TYPE (BOM card): fixed options, same as the FG OTH GRID-1 row.
 const BUYING_TYPE_OPTIONS = ['PLANNED', 'READY'];
 
-// UOM (FAB card): fixed options, no default. Saved to fabric_article_data.uom only, not sent to SAP.
+// UOM (FAB card): fixed options, no default. Saved to fabric_article_data.uom and sent to SAP as ZUOM at creation.
 const UOM_OPTIONS = [
   { shortForm: 'YD', fullForm: 'YARD' },
   { shortForm: 'KG', fullForm: 'KILOGRAM' },

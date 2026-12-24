@@ -5,6 +5,12 @@
 
 ---
 
+## 2026-12-24 — Fabric Article: the picked UOM now goes to SAP
+
+- `ZMM_FAB_ART_CREATION_RFC` gets `ZUOM` = `fabric_article_data.uom` (YD / KG / M) instead of the fixed `KG` (`zmmFabArtCreationService.ts`). It becomes the base unit (MARA-MEINS) and Modify cannot change it later.
+- No UOM on the row (fabric created from an FG article) still sends `KG`.
+- Replaces the 2026-12-22 "DB only" decision. Articles created 22–24 Dec with UOM M or YD were sent as KG.
+
 ## 2026-12-24 — Change history for GM and Fabric articles
 
 - GM and Fabric detail pages have the same **History** button and dialog as FG (who, when, field, old value → new value, Before / After creation).
