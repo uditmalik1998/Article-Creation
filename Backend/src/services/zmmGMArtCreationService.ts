@@ -6,6 +6,7 @@
  */
 
 import { prismaClient as prisma } from '../utils/prisma';
+import { recordArticleHistory } from './articleHistoryService';
 import { storageService, type WatermarkLabel } from './storageService';
 
 const SAP_RFC_PROXY_URL = (process.env.SAP_RFC_PROXY_URL || 'https://sap-api.v2retail.net').replace(/\/$/, '');
@@ -225,6 +226,8 @@ export async function submitGmArticles(ids: string[], approverName?: string | nu
                 where: { id: row.id },
                 data: nullUpdates,
             }) as typeof row;
+            // Awaited, so its time stays before approved_at (stage "Before creation").
+            await recordArticleHistory('GM', row.id, { id: approvedById, name: approverName }, Object.keys(nullUpdates), row, currentRow);
             console.log(`[ZMM_ART_CRT_V3] Nulled ${Object.keys(nullUpdates).length} stale attrs for id=${row.id}: ${Object.keys(nullUpdates).join(', ')}`);
         }
 

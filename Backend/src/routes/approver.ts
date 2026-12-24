@@ -161,6 +161,7 @@ router.delete('/fabric-article-variant/:id', h(ApproverController.deleteFabricAr
 
 // Get / Update a single fabric_article_data record (used by FG New Articles detail page)
 router.get('/fabric-article-data/:id', h(ApproverController.getFabricArticleDataById));
+router.get('/fabric-article-data/:id/history', requireArticleType('FABRIC'), h(ApproverController.getFabricArticleHistory));
 router.put('/fabric-article-data/:id', h(ApproverController.updateFabricArticleData));
 // Fabric Created page "Modify" — saves FAB attribute changes after the page patched SAP
 router.post('/fabric-article-data/:id/modify', requireModifyRights, requireArticleType('FABRIC'), h(ApproverController.modifyFabricArticleData));
@@ -209,6 +210,7 @@ router.get('/gm-articles/export-all', requireArticleType('GM'), h(ApproverContro
 
 // Get / Update a single gm_article_data record
 router.get('/gm-articles/:id', h(ApproverController.getGmArticleById));
+router.get('/gm-articles/:id/history', requireArticleType('GM'), h(ApproverController.getGmArticleHistory));
 router.put('/gm-articles/:id', h(ApproverController.updateGmArticleData));
 // Duplicate a PENDING GM article (GM New page, 2026-12-22)
 router.post('/gm-articles/:id/duplicate', requireArticleType('GM'), h(ApproverController.duplicateGmArticle));

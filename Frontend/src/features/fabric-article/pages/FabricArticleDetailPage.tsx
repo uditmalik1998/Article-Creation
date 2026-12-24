@@ -17,6 +17,7 @@ import {
 import { message } from '@/lib/message';
 import { FabricArticleList, isGsmRequiredForDiv, type ApproverArticleListProps } from '../components/FabricArticleList';
 import type { ApproverItem } from '../types';
+import { ArticleHistoryButton } from '../../approver/components/ArticleHistoryButton';
 import { APP_CONFIG } from '../../../constants/app/config';
 import { getMcCodeByMajorCategory } from '../../../data/majorCategoryMcCodeMap';
 import { formatDivisionLabel } from '../../../shared/utils/ui/formatters';
@@ -719,6 +720,9 @@ export default function ArticleDetailPage({
                   </Button>
                 </span>
               </Tooltip>
+              {currentItem && itemsBaseEndpoint === '/approver/fabric-article-data' && (
+                <ArticleHistoryButton endpoint={`${itemsBaseEndpoint}/${currentItem.id}/history`} />
+              )}
               <Tooltip
                 side="bottom"
                 contentClassName="bg-white text-foreground border border-border p-0 max-w-xs shadow-lg"
