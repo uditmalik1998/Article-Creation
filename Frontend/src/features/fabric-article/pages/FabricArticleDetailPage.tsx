@@ -44,6 +44,12 @@ function getMissingMandatoryFields(item: any, isFGMode = false): string[] {
 const PAGE_SIZE = 50;
 
 // DB field name → SAP characteristic name for every field visible in the Modify form.
+// App value → value SAP accepts (twin of Backend flatToRfcMap SAP_VALUE_MAP, 2026-12-24): SAP's
+// M_FAB_VDR has no STYLE-NOMINATED, so it goes to SAP as NOMINATED; the app keeps STYLE-NOMINATED.
+const SAP_VALUE_MAP: Record<string, Record<string, string>> = {
+  M_FAB_VDR: { 'STYLE-NOMINATED': 'NOMINATED' },
+};
+
 const MODIFY_FIELDS: { field: string; sapName: string }[] = [
   // FAB
   { field: 'fabDiv',             sapName: 'M_FAB_DIV' },
@@ -817,7 +823,8 @@ export default function ArticleDetailPage({
             const ivChanges = (isFabricData ? fabricFields.filter(({ field }) => field in changes) : MODIFY_FIELDS)
               .map(({ field, sapName }) => {
                 const val = field in changes ? changes[field] : (row as any)[field];
-                return `${sapName}=${val != null ? String(val) : ''}`;
+                const str = val != null ? String(val) : '';
+                return `${sapName}=${SAP_VALUE_MAP[sapName]?.[str.trim().toUpperCase()] ?? str}`;
               })
               .join('|');
             try {

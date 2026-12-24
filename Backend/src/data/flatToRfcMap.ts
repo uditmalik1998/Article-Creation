@@ -101,3 +101,18 @@ export const FLAT_TO_RFC: Array<{ rfc: string; flat: string }> = [
 export const FLAT_TO_SAP_KEY: Record<string, string> = Object.fromEntries(
   FLAT_TO_RFC.map((m) => [m.flat, m.rfc]),
 );
+
+/**
+ * App value → the value SAP accepts, for keys whose app values SAP does not have.
+ * M_FAB_VDR (2026-12-24): SAP characteristic M_FAB_VDR (class 122090101) only has NOMINATED /
+ * NON-NOMINATED; STYLE-NOMINATED made SAP reject the article ("value STYLE-NOMINATED is not
+ * available in class 122090101"). The app keeps STYLE-NOMINATED (DB, Snowflake); SAP gets NOMINATED.
+ * Frontend twins: SAP_VALUE_MAP in ArticleDetailPage and FabricArticleDetailPage (direct Z_ART_PATCH_RFC_V69 call).
+ */
+const SAP_VALUE_MAP: Record<string, Record<string, string>> = {
+  M_FAB_VDR: { 'STYLE-NOMINATED': 'NOMINATED' },
+};
+
+export function toSapValue(sapKey: string, value: string): string {
+  return SAP_VALUE_MAP[sapKey]?.[value.trim().toUpperCase()] ?? value;
+}

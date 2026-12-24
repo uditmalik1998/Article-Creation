@@ -166,6 +166,12 @@ const allowedText = (v: string[]) =>
 const PAGE_SIZE = 50;
 
 // DB field name → SAP characteristic name for every field visible in the Modify form.
+// App value → value SAP accepts (twin of Backend flatToRfcMap SAP_VALUE_MAP, 2026-12-24): SAP's
+// M_FAB_VDR has no STYLE-NOMINATED, so it goes to SAP as NOMINATED; the app keeps STYLE-NOMINATED.
+const SAP_VALUE_MAP: Record<string, Record<string, string>> = {
+  M_FAB_VDR: { 'STYLE-NOMINATED': 'NOMINATED' },
+};
+
 const MODIFY_FIELDS: { field: string; sapName: string }[] = [
   // Vendor code on an existing article (admin only — locked for everyone else)
   { field: 'vendorCode',        sapName: 'EXTWG' },
@@ -1689,7 +1695,8 @@ export default function ArticleDetailPage({
                 || String(changes[field] ?? '').trim() !== String((row as any)[field] ?? '').trim())
               .map(({ field, sapName }) => {
                 const val = changes[field];
-                return `${sapName}=${val != null ? String(val).trim() : ''}`;
+                const str = val != null ? String(val).trim() : '';
+                return `${sapName}=${SAP_VALUE_MAP[sapName]?.[str.toUpperCase()] ?? str}`;
               })
               .join('|');
             // If none of the changed fields map to SAP attributes, skip the RFC call
