@@ -5,6 +5,16 @@
 
 ---
 
+## 2026-12-24 — Change history for GM and Fabric articles
+
+- GM and Fabric detail pages have the same **History** button and dialog as FG (who, when, field, old value → new value, Before / After creation).
+- Two new tables, same shape as `history_fg_article`: `history_gm_article` and `history_fabric_article` (applied live, `20261224_create_history_gm_fabric_article.sql`, row level security on).
+- `Backend/src/services/articleHistoryService.ts` writes and reads them. Recorded: New-page edits, Created-page Modify (including GM changes confirmed later after a 524), GM Revert, GM attributes cleared at submit because the category does not use them, and a pending Fabric row refilled from the FG page.
+- Not recorded: auto-built descriptions and MC description (same as FG), Reject (same as FG), variants, Excel uploads. History starts from the deploy; older changes cannot be shown.
+- Fixed the same day: "Failed to load history" — GM / Fabric article ids are `uuid`, the history `article_id` is text; the read query now casts.
+- Endpoints: `GET /approver/gm-articles/:id/history`, `GET /approver/fabric-article-data/:id/history`.
+- The FG dialog moved from `ArticleDetailPage.tsx` to `features/approver/components/ArticleHistoryButton.tsx`, shared by all three. Not shown on Body articles.
+
 ## 2026-12-24 — FG New page: changing the major category clears attributes the new one does not show
 
 - Before, e.g. M_BLT_TYPE stayed in the DB after M_JEANS → M_TEES_HS. It never reached SAP: `buildRfcPayload` sends only attributes in the category's grids.

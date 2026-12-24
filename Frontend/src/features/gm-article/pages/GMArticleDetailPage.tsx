@@ -16,6 +16,7 @@ import {
 import { message } from '@/lib/message';
 import { GMArticleList, type ApproverArticleListProps } from '../components/GMArticleList';
 import type { ApproverItem } from '../types';
+import { ArticleHistoryButton } from '../../approver/components/ArticleHistoryButton';
 import { APP_CONFIG } from '../../../constants/app/config';
 import { getMcCodeByMajorCategory } from '../../../data/majorCategoryMcCodeMap';
 import {
@@ -702,6 +703,9 @@ export default function ArticleDetailPage({
                   </Button>
                 </span>
               </Tooltip>
+              {currentItem && (
+                <ArticleHistoryButton endpoint={`${itemsBaseEndpoint}/${currentItem.id}/history`} />
+              )}
               <Tooltip
                 side="bottom"
                 contentClassName="bg-white text-foreground border border-border p-0 max-w-xs shadow-lg"

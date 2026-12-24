@@ -26,6 +26,7 @@ import { hasVendorCode, isValidVendorCode, normalizeVendorCode } from '../utils/
 import { getSetMcIndex, setProblems, SET_PARTS_USE_SET_MC, normalMcForCategory } from '../services/setMcMasterService';
 import { linkComboGroupForRow, recomputeComboParent, syncSetsFromRaw, COMBO_PARENT_DERIVED_FIELDS, groupSetParts } from '../services/comboLinkService';
 import { linkSetPart, retryPendingSetLinks } from '../services/setLinkService';
+import { getArticleHistory, recordArticleHistory } from '../services/articleHistoryService';
 
 // Fields a client is allowed to update / modify on an article. Shared by
 // updateItem (PUT) and modifyItem (SAP patch-bulk). Anything not in this list
@@ -6600,10 +6601,17 @@ export class ApproverController {
             approvedBy: null,
             approvedAt: null,
         };
+        const rejected = await prisma.gmArticleData.findMany({
+            where: { id: { in: ids }, approvalStatus: 'REJECTED' },
+            select: { id: true },
+        });
         const result = await prisma.gmArticleData.updateMany({
             where: { id: { in: ids }, approvalStatus: 'REJECTED' },
             data: revertData,
         });
+        void Promise.all(rejected.map(({ id }) => recordArticleHistory(
+            'GM', id, req.user, ['approvalStatus'], { approvalStatus: 'REJECTED' }, { approvalStatus: 'PENDING' },
+        )));
         if (req.params.id && result.count === 0) {
             return res.status(400).json({ error: 'Only rejected articles can be reverted' });
         }
@@ -6614,6 +6622,13 @@ export class ApproverController {
         });
         return res.json({ success: true, count: result.count, skipped: ids.length - result.count });
     };
+
+    // GET /approver/gm-articles/:id/history and /approver/fabric-article-data/:id/history (2026-12-24)
+    static getGmArticleHistory = async (req: Request, res: Response) =>
+        res.json(await getArticleHistory('GM', req.params.id));
+
+    static getFabricArticleHistory = async (req: Request, res: Response) =>
+        res.json(await getArticleHistory('FABRIC', req.params.id));
 
     static updateGmArticleData = async (req: Request, res: Response) => {
         const { id } = req.params;
@@ -6646,6 +6661,7 @@ export class ApproverController {
             return res.json(ApproverController.gmArticleDataRowToItem(existing));
         }
         const row = await prisma.gmArticleData.update({ where: { id }, data });
+        void recordArticleHistory('GM', id, req.user, Object.keys(data), existing, row);
         return res.json(ApproverController.gmArticleDataRowToItem(row));
     };
 
@@ -6844,6 +6860,7 @@ export class ApproverController {
             return res.status(400).json({ error: 'Only GM attributes, fashion type, buying type, cost, MRP and segment can be modified on a created GM article.' });
         }
         const row = await prisma.gmArticleData.update({ where: { id }, data });
+        void recordArticleHistory('GM', id, req.user, Object.keys(data), existing, row);
         // Variants carry the generic's price (SAP's FREE_CHAR already rewrote their VK12).
         const variantPrice: Record<string, unknown> = {};
         if (data.rate !== undefined) variantPrice.rate = data.rate;
@@ -8175,6 +8192,7 @@ export class ApproverController {
             return res.json(ApproverController.fabricArticleDataRowToItem(existing));
         }
         const row = await prisma.fabricArticleData.update({ where: { id }, data });
+        void recordArticleHistory('FABRIC', id, req.user, Object.keys(data), existing, row);
         return res.json(ApproverController.fabricArticleDataRowToItem(row));
     };
 
@@ -8216,6 +8234,7 @@ export class ApproverController {
         }
 
         const row = await prisma.fabricArticleData.update({ where: { id }, data });
+        void recordArticleHistory('FABRIC', id, req.user, Object.keys(data), existing, row);
         console.log(`[fabric-modify] ${existing.fabricArticleNumber} by ${req.user?.email ?? '?'}: ${Object.keys(data).join(', ')}`);
         return res.json(ApproverController.fabricArticleDataRowToItem(row));
     };
@@ -8859,13 +8878,13 @@ export class ApproverController {
             // Priority 2: same flat_id, PENDING, no number → update and retry SAP
             const existingByFlatId = await prisma.fabricArticleData.findFirst({
                 where: { flatId: item.id, approvalStatus: 'PENDING', fabricArticleNumber: null },
-                select: { id: true },
             });
             if (existingByFlatId) {
-                await prisma.fabricArticleData.update({
+                const updatedRow = await prisma.fabricArticleData.update({
                     where: { id: existingByFlatId.id },
                     data: fabricFields,
                 });
+                void recordArticleHistory('FABRIC', updatedRow.id, req.user, Object.keys(fabricFields), existingByFlatId, updatedRow);
                 toSubmit.push({ fabricRowId: existingByFlatId.id, flatId: item.id });
                 continue;
             }
