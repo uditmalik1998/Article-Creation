@@ -50,7 +50,7 @@ export interface ExpenseTableConfig {
 
 export const EXPENSE_TABLE_CONFIGS: Record<string, ExpenseTableConfig> = {
   'major-category-grid': {
-    title: 'Major Category Grid (Dropdown Values)',
+    title: 'Major Category Grid Values (Dropdown Values)',
     description:
       'All rows currently stored in maj_cat_grid_values. Bgt Cont% and Pd Cont% are filled per major category + attribute block (each column adds up to 100) by their own creators, approved by each creator’s paired approver and then MDM.',
     rowKey: 'id',
@@ -357,7 +357,7 @@ export const EXPENSE_TABLE_CONFIGS: Record<string, ExpenseTableConfig> = {
     ],
   },
   'national-grid': {
-    title: 'National Grid (Attribute Values)',
+    title: 'FG National Grid (Attribute Values)',
     description: 'All rows currently stored in national_grid_master.',
     rowKey: 'id',
     defaultSortBy: 'createdAt',

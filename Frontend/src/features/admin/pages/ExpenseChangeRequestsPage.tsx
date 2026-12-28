@@ -113,7 +113,13 @@ function BulkRowsView({
   const keyTitle = cols.find((c) => c.dataIndex === keyCol)?.title ?? 'Major Category';
   const singleTitle = cols.find((c) => c.dataIndex === valueCol)?.title ?? 'Values';
   const keys = [...new Set(rows.map((r) => String(r[keyCol ?? ''] ?? '')))];
-  const groupOf = (r: Record<string, any>) => (groupCol ? String(r[groupCol] ?? '') : singleTitle);
+  // Several major categories in one request → one group per major category +
+  // attribute, so it is clear which value goes where (and "Add" adds to it).
+  const multiKey = keys.length > 1;
+  const groupOf = (r: Record<string, any>) => {
+    const g = groupCol ? String(r[groupCol] ?? '') : singleTitle;
+    return multiKey ? `${String(r[keyCol ?? ''] ?? '')} · ${g}` : g;
+  };
   const label = (r: Record<string, any>) => {
     const detail = layout?.detail ? ` (${layout.detail.map((d) => fmtBool(r[d])).join('–')})` : '';
     return `${String(r[valueCol ?? ''] ?? '')}${detail}`;
@@ -187,7 +193,7 @@ function BulkRowsView({
           </span>
         )}
         <span className="ml-auto flex items-center gap-2">
-          {groupCol && <span className="text-slate-500">{groups.size} {layout?.groupTitle ?? 'groups'}</span>}
+          {groupCol && <span className="text-slate-500">{new Set([...rows, ...(edit?.added ?? [])].map((r) => String(r[groupCol] ?? ''))).size} {layout?.groupTitle ?? 'groups'}</span>}
           {edit && groups.size > 6 && (
             <input
               value={find}

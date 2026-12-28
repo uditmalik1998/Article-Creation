@@ -77,7 +77,12 @@ function changesOf(r: ExpenseAuditRequest): { field: string; old: string; next: 
     const g = layout ? layout.group ?? layout.value : cols[1]?.dataIndex ?? '';
     if (layout && !layout.group) return [{ field: cols.find((c) => c.dataIndex === layout.value)?.title ?? 'Values', old: '', next: `${bulk.length} values` }];
     const counts = new Map<string, number>();
-    for (const row of bulk) counts.set(String(row[g] ?? ''), (counts.get(String(row[g] ?? '')) ?? 0) + 1);
+    // Several major categories in one request → name it next to the attribute.
+    const multiKey = !!layout && new Set(bulk.map((row) => String(row[layout.key] ?? ''))).size > 1;
+    for (const row of bulk) {
+      const field = multiKey ? `${String(row[layout.key] ?? '')} · ${String(row[g] ?? '')}` : String(row[g] ?? '');
+      counts.set(field, (counts.get(field) ?? 0) + 1);
+    }
     return [...counts.entries()].map(([field, n]) => ({ field, old: '', next: `${n} value${n === 1 ? '' : 's'}` }));
   }
   let src: Record<string, any> | null = r.changes && Object.keys(r.changes).length ? r.changes : null;
@@ -218,10 +223,11 @@ function EventLine({ e }: { e: ExpenseAuditLogEntry }) {
 /** Collapsed-row summary of what the request changes. */
 function changeSummary(r: ExpenseAuditRequest, changes: { field: string; old: string; next: string }[]): string {
   if (r.requestKind === 'BULK_ADD' || r.requestKind === 'BULK_DELETE') {
-    const n = ((r.changes as any)?.__bulkRows?.new ?? []).length;
+    const bulk: Record<string, any>[] = (r.changes as any)?.__bulkRows?.new ?? [];
+    const n = bulk.length;
     if (r.requestKind === 'BULK_DELETE') return `${n} rows deleted`;
     const layout = BULK_ADD_LAYOUT[r.tableKey];
-    return layout && !layout.group ? `${n} ${layout.groupTitle}` : `${changes.length} ${layout?.groupTitle ?? 'attributes'} · ${n} rows`;
+    return layout && !layout.group ? `${n} ${layout.groupTitle}` : `${layout?.group ? new Set(bulk.map((row) => String(row[layout.group!] ?? ''))).size : changes.length} ${layout?.groupTitle ?? 'attributes'} · ${n} rows`;
   }
   if (r.operation === 'DELETE') return 'Removes the row';
   if (changes.length === 1) {
@@ -327,7 +333,7 @@ function RequestCard({ r, open, onToggle }: { r: ExpenseAuditRequest; open: bool
                   <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-3">
                     {(showAllBulk ? changes : changes.slice(0, BULK_PREVIEW)).map((c) => (
                       <div key={c.field} className="flex items-center justify-between gap-2 rounded-md bg-slate-50 px-2.5 py-1.5 dark:bg-slate-800/60">
-                        <span className="truncate font-mono text-[12px] font-semibold" title={c.field}>{c.field}</span>
+                        <span className="min-w-0 break-words font-mono text-[12px] font-semibold" title={c.field}>{c.field}</span>
                         <span className={`shrink-0 text-[12px] font-bold ${isBulkDelete ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'}`}>{isBulkDelete ? '−' : '+'}{parseInt(c.next, 10) || 0}</span>
                       </div>
                     ))}

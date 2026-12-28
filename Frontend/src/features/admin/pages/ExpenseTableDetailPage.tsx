@@ -52,6 +52,7 @@ import {
 } from '../../../services/adminApi';
 import { EXPENSE_TABLE_CONFIGS, type ExpenseTableColumnConfig } from '../config/expenseTables';
 import { TABLE_META, sectionLabel } from '../config/expenseSections';
+import { AddGridRowsDialog } from '../components/AddGridRowsDialog';
 import { RowChangeRequestDialog, type RowChangeMode } from '../components/RowChangeRequestDialog';
 import { GridContributionPanel } from '../components/GridContributionPanel';
 import { CopyMajorCategoryDialog, COPYABLE_TABLES } from '../components/CopyMajorCategoryDialog';
@@ -223,6 +224,8 @@ export default function ExpenseTableDetailPage() {
   };
 
   const downloadMaster = tableKey ? DOWNLOAD_MASTER_TABLE_KEYS[tableKey] : undefined;
+  // "Delete major category" is ADMIN only, on every table that has it (2026-12-28).
+  const canDeleteMajorCategory = !!access?.isAdmin && access.canDelete && !!tableKey && COPYABLE_TABLES.has(tableKey);
   const canDownloadMaster = !!downloadMaster && !!access?.isAdmin;
   const [downloadingMaster, setDownloadingMaster] = useState(false);
   // 'all' or one of the article-type column's distinct values (e.g.
@@ -623,7 +626,7 @@ export default function ExpenseTableDetailPage() {
               Fill contribution %
             </Button>
           )}
-          {!noDivision && !!access?.canDelete && COPYABLE_TABLES.has(tableKey) && (
+          {canDeleteMajorCategory && (
             <Button
               size="sm"
               variant="outline"
@@ -643,7 +646,7 @@ export default function ExpenseTableDetailPage() {
           {canAdd && (
             <Button size="sm" className={SLATE_PRIMARY_BTN} onClick={() => openRowDialog({ mode: 'create', row: null })}>
               <Plus className="h-4 w-4" />
-              Propose new row
+              {tableKey === 'major-category-grid' ? 'Add New Attributes Values' : 'Propose new row'}
             </Button>
           )}
         </div>
@@ -887,7 +890,7 @@ export default function ExpenseTableDetailPage() {
           />
         )}
 
-        {COPYABLE_TABLES.has(tableKey) && (
+        {canDeleteMajorCategory && (
           <DeleteMajorCategoryDialog
             tableKey={tableKey}
             config={config}
@@ -911,7 +914,15 @@ export default function ExpenseTableDetailPage() {
           />
         )}
 
-        {dialog && (
+        {/* Major Category Grid Values: many attributes / major categories in one request. */}
+        {dialog?.mode === 'create' && tableKey === 'major-category-grid' ? (
+          <AddGridRowsDialog
+            tableKey={tableKey}
+            title={config.title.split(' (')[0]}
+            onClose={() => setDialog(null)}
+            onSubmitted={onRequestSubmitted}
+          />
+        ) : dialog && (
           <RowChangeRequestDialog
             key={`${dialog.mode}:${dialog.bulkRows ? `bulk-${dialog.bulkRows.length}` : dialog.row ? String(dialog.row[config.rowKey]) : 'new'}`}
             variant="dialog"

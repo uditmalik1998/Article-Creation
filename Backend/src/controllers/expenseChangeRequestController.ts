@@ -383,7 +383,9 @@ export async function createExpenseBulkAddRequest(req: Request, res: Response) {
   const { rows, reason, dueDate: rawDueDate, label } = req.body as { rows?: Record<string, any>[]; reason?: string; dueDate?: string; label?: string };
   const trimmedReason = requireReason(reason);
   if (!trimmedReason) return res.status(400).json({ success: false, error: 'A reason is required.' });
-  const due = parseDueDate(rawDueDate);
+  // "Needed by" is optional for a bulk add; a date that is given is still checked.
+  const noDate = rawDueDate === undefined || rawDueDate === null || String(rawDueDate).trim() === '';
+  const due = noDate ? { dueDate: null } : parseDueDate(rawDueDate);
   if ('error' in due) return res.status(400).json({ success: false, error: due.error });
   if (!Array.isArray(rows) || rows.length === 0) return res.status(400).json({ success: false, error: 'No rows were submitted.' });
   if (rows.length > MAX_BULK_ROWS) return res.status(400).json({ success: false, error: `At most ${MAX_BULK_ROWS} rows per request.` });

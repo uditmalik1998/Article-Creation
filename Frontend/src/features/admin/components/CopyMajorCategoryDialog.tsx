@@ -221,8 +221,7 @@ export function CopyMajorCategoryDialog({ tableKey, open, onClose, onSubmitted }
     if (sameAsSource) return message.warning('The new major category must be different from the one you copy.');
     if (selectedCount === 0) return message.warning(`Tick at least one ${cfg.valueNoun.replace(/s$/, '')} — nothing is selected.`);
     if (!reason.trim()) return message.warning('Please explain why you are adding these rows.');
-    if (!dueDate) return message.warning('Please pick the date you need this done by.');
-    if (dueDate.isBefore(dayjs().startOf('day'))) return message.warning('The "needed by" date cannot be in the past.');
+    if (dueDate?.isBefore(dayjs().startOf('day'))) return message.warning('The "needed by" date cannot be in the past.');
 
     // Each new row = its source row with the new major category and any
     // changed carried columns (blank carried fields keep the source value).
@@ -240,7 +239,7 @@ export function CopyMajorCategoryDialog({ tableKey, open, onClose, onSubmitted }
       const res = await createExpenseBulkAddRequest(TABLE_KEY, {
         rows,
         reason: reason.trim(),
-        dueDate: dueDate.format('YYYY-MM-DD'),
+        dueDate: dueDate?.format('YYYY-MM-DD'),
         label: `${targetName} — copied from ${source} (${rows.length} rows)`,
       });
       const skipped = res.skipped.alreadyInTable + res.skipped.duplicatesInBatch;
@@ -460,7 +459,7 @@ export function CopyMajorCategoryDialog({ tableKey, open, onClose, onSubmitted }
             <Textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={1} placeholder="Why is this major category needed?" className="min-h-[38px] resize-none bg-white focus-visible:border-slate-600 focus-visible:ring-2 focus-visible:ring-slate-900/10 dark:bg-slate-900" />
           </label>
           <div className="space-y-1">
-            <span className={label}>Needed by (required)</span>
+            <span className={label}>Needed by (optional)</span>
             <DatePicker value={dueDate} onChange={setDueDate} />
           </div>
         </div>
