@@ -541,7 +541,7 @@ export default function BodyArticleDashboard({ pathType }: BodyArticleDashboardP
             className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-white"
             style={{ background: 'linear-gradient(90deg, #1e3a5f 0%, #2d5986 100%)' }}
           >
-            <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex min-w-0 items-center gap-2.5 md:max-w-[50%]">
               <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-400/90">
                 <Sparkles className="h-3.5 w-3.5 text-white" />
               </div>
@@ -554,13 +554,13 @@ export default function BodyArticleDashboard({ pathType }: BodyArticleDashboardP
                     : pathType === 'failed' ? 'Failed Creations' : 'Dashboard'}
                 </div>
                 {user?.division && (
-                  <div className="truncate text-[10px] font-medium text-white/65">
+                  <div className="truncate text-[10px] font-medium text-white/65" title={user.subDivision ? String(user.subDivision).split(',').join(', ') : undefined}>
                     {formatDivisionLabel(user.division)}{user.subDivision ? ` · ${user.subDivision}` : ''}
                   </div>
                 )}
               </div>
               {totalCount > 0 && (
-                <span className="rounded-md bg-white/10 px-2 py-0.5 text-[11px] font-semibold tabular-nums">
+                <span className="shrink-0 whitespace-nowrap rounded-md bg-white/10 px-2 py-0.5 text-[11px] font-semibold tabular-nums">
                   {totalCount} articles
                 </span>
               )}
