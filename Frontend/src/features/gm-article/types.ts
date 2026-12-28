@@ -30,6 +30,7 @@ export interface ApproverItem {
   fgCreatorApproved?: 'PENDING' | 'APPROVED';
   sapSyncStatus: 'NOT_SYNCED' | 'PENDING' | 'SYNCED' | 'FAILED';
   sapSyncMessage: string | null;
+  displayError?: string | null; // plain-language SAP error (2026-12-28)
   sapArticleId: string | null;
   createdAt: string;
   updatedAt: string;

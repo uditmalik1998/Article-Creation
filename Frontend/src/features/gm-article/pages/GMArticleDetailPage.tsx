@@ -83,7 +83,7 @@ type ConfirmDialog =
 
 type InfoDialog =
   | { kind: 'mandatoryMissing'; errors: { articleId: string; missing: string[] }[] }
-  | { kind: 'sapSyncFailed'; failures: { id: string; message: string }[]; total: number }
+  | { kind: 'sapSyncFailed'; failures: { id: string; message: string; displayError?: string | null }[]; total: number }
   | { kind: 'sapPartialFailed'; failures: { id: string; message: string }[]; total: number }
   | null;
 
@@ -361,6 +361,7 @@ export default function ArticleDetailPage({
               failures: [{
                 id: saved.articleNumber || saved.designNumber || saved.id,
                 message: saved.sapSyncMessage || 'SAP creation failed',
+                displayError: saved.displayError,
               }],
               total: 1,
             });
@@ -463,7 +464,12 @@ export default function ArticleDetailPage({
         const failed = payload.results.filter((res: any) => !res.success);
         const succeeded = payload.results.filter((res: any) => res.success);
         if (failed.length > 0) {
-          failed.forEach((res: any) => message.error(res.message || 'Submission failed'));
+          // A popup, not a toast: the reason has to stay readable.
+          setInfoDialog({
+            kind: 'sapSyncFailed',
+            failures: failed.map((res: any) => ({ id: res.id, message: res.message || 'Submission failed', displayError: res.displayError })),
+            total: failed.length,
+          });
         }
         if (succeeded.length > 0) {
           message.success(`${succeeded.length} article(s) submitted to SAP successfully`);
@@ -1061,10 +1067,17 @@ export default function ArticleDetailPage({
               <DialogHeader><DialogTitle>SAP Sync Failed ({infoDialog.total} article{infoDialog.total > 1 ? 's' : ''})</DialogTitle></DialogHeader>
               <div className="max-h-[300px] overflow-y-auto">
                 {infoDialog.failures.length > 0
-                  ? infoDialog.failures.map((f, i) => <div key={i} className="mb-2 rounded bg-red-50 px-2 py-1.5 text-[13px] text-red-700">{f.message}</div>)
+                  ? infoDialog.failures.map((f, i) => (
+                      <div key={i} className="mb-2 rounded bg-red-50 px-3 py-2 text-[13px] text-red-700">
+                        {f.displayError && <div className="mb-1.5 text-[14px] font-semibold leading-relaxed">{f.displayError}</div>}
+                        <div className={f.displayError ? 'text-xs opacity-80' : ''}>{f.displayError ? `SAP message: ${f.message}` : f.message}</div>
+                      </div>
+                    ))
                   : <div className="rounded bg-red-50 px-2 py-1.5 text-[13px] text-red-700">SAP rejected the article. Check the ⚠ SAP Error banner on the article card below.</div>
                 }
-                <div className="mt-3 text-xs text-muted-foreground">Please fix the highlighted field{infoDialog.total > 1 ? 's' : ''} and try approving again.</div>
+                {infoDialog.failures.some((f) => !f.displayError) && (
+                  <div className="mt-3 text-xs text-muted-foreground">Please check the article details and try approving again.</div>
+                )}
               </div>
               <DialogFooter><Button onClick={() => setInfoDialog(null)}>OK</Button></DialogFooter>
             </>
