@@ -31,6 +31,7 @@ import {
   type DataTableColumn,
 } from '@/shared/components/ui-tw';
 import { message } from '@/lib/message';
+import { noApproveValue, typesInclude } from '../../../shared/utils/articleTypeAccess';
 import { cn } from '@/lib/utils';
 import { ACTIVE_SEGMENT_CLASS } from '@/shared/components/articles/ArticleFilters';
 import {
@@ -71,10 +72,25 @@ const BUSINESS_DIVISION_LABELS: Record<(typeof BUSINESS_DIVISIONS)[number], stri
 
 /** Article types a user works on; a user can have several. */
 const ARTICLE_TYPES = ['FG', 'FABRIC', 'GM'] as const;
-const ARTICLE_TYPE_LABELS: Record<(typeof ARTICLE_TYPES)[number], string> = {
+/** What is stored: X_NO_APPROVE replaces X when the user may edit but not approve. */
+const STORED_ARTICLE_TYPES = ['FG', 'FG_NO_APPROVE', 'FABRIC', 'FABRIC_NO_APPROVE', 'GM', 'GM_NO_APPROVE'] as const;
+type StoredArticleType = (typeof STORED_ARTICLE_TYPES)[number];
+const ARTICLE_TYPE_LABELS: Record<StoredArticleType, string> = {
   FG: 'FG Article',
+  FG_NO_APPROVE: "FG (can't approve)",
   FABRIC: 'Fabric Article',
+  FABRIC_NO_APPROVE: "Fabric (can't approve)",
   GM: 'GM Article',
+  GM_NO_APPROVE: "GM (can't approve)",
+};
+
+type AccessLevel = 'none' | 'noApprove' | 'full';
+const ACCESS_LEVELS: [AccessLevel, string][] = [['none', 'No access'], ['noApprove', "Can't approve"], ['full', 'Full']];
+/** The line under each area name: what the picked access lets this role do. */
+const accessHelp = (level: AccessLevel, role: string): string => {
+  if (level === 'none') return 'Pages are hidden';
+  if (level === 'noApprove') return 'Can edit values. No submit or reject';
+  return role === 'CREATOR' || role === 'GM_CREATOR' ? 'Everything the Creator role allows' : 'Can edit, reject and submit to SAP';
 };
 
 // ─── Table display helpers ─────────────────────────────────────────────────────
@@ -399,7 +415,7 @@ const userSchema = z.object({
   divisionIds: z.array(z.string()).optional(),
   subDivision: z.array(z.string()).optional(),
   businessDivision: z.enum(BUSINESS_DIVISIONS).optional().nullable(),
-  articleTypes: z.array(z.enum(ARTICLE_TYPES)).optional(),
+  articleTypes: z.array(z.enum(STORED_ARTICLE_TYPES)).optional(),
 });
 type UserValues = z.infer<typeof userSchema>;
 
@@ -474,9 +490,9 @@ export default function UsersManagement() {
     // These roles never keep sub-divisions (the backend clears them).
     const roleHasSubDivs = role !== 'ADMIN' && role !== 'PO_COMMITTEE' && role !== 'CATEGORY_HEAD';
     return {
-      fg: roleHasDivision && (types.length === 0 || types.includes('FG')),
-      gm: gmRole || (roleHasSubDivs && types.includes('GM')),
-      fabric: roleHasSubDivs && types.includes('FABRIC'),
+      fg: roleHasDivision && (types.length === 0 || typesInclude(types, 'FG')),
+      gm: gmRole || (roleHasSubDivs && typesInclude(types, 'GM')),
+      fabric: roleHasSubDivs && typesInclude(types, 'FABRIC'),
     };
   };
 
@@ -596,7 +612,10 @@ export default function UsersManagement() {
       division: isGMRole || !scope.fg ? null : (values.divisionIds?.length ? values.divisionIds : undefined),
       subDivision,
       businessDivision: values.businessDivision ?? null,
-      articleTypes: values.articleTypes ?? [],
+      // ADMIN is never limited, so "can't approve" is stored as the plain type.
+      articleTypes: values.role === 'ADMIN'
+        ? ARTICLE_TYPES.filter((t) => typesInclude(values.articleTypes ?? [], t))
+        : values.articleTypes ?? [],
     };
     if (values.password) payload.password = values.password;
 
@@ -618,7 +637,7 @@ export default function UsersManagement() {
       divisionIds,
       subDivision: parseSubDivisionList(u.subDivision),
       businessDivision: u.businessDivision ?? null,
-      articleTypes: (u.articleTypes ?? []).filter((t) => (ARTICLE_TYPES as readonly string[]).includes(t)),
+      articleTypes: (u.articleTypes ?? []).filter((t) => (STORED_ARTICLE_TYPES as readonly string[]).includes(t)),
       password: '',
     });
     setIsModalOpen(true);
@@ -1332,32 +1351,61 @@ export default function UsersManagement() {
                       name="articleTypes"
                       render={({ field }) => {
                         const selected = field.value ?? [];
-                        const toggle = (t: (typeof ARTICLE_TYPES)[number]) =>
-                          field.onChange(selected.includes(t) ? selected.filter((x) => x !== t) : [...selected, t]);
+                        const levelOf = (t: (typeof ARTICLE_TYPES)[number]): AccessLevel =>
+                          selectedRole !== 'ADMIN' && selected.includes(noApproveValue(t)) ? 'noApprove'
+                            : typesInclude(selected, t) ? 'full' : 'none';
+                        const setLevel = (t: (typeof ARTICLE_TYPES)[number], level: AccessLevel) =>
+                          field.onChange([
+                            ...selected.filter((x) => x !== t && x !== noApproveValue(t)),
+                            ...(level === 'full' ? [t] : level === 'noApprove' ? [noApproveValue(t)] : []),
+                          ]);
+                        // Nothing picked = the old behaviour: the role alone decides, so no level is shown as chosen.
+                        const byRole = selected.length === 0;
                         return (
                           <FormItem className="sm:col-span-2">
-                            <FormLabel>Article type</FormLabel>
-                            <div role="group" aria-label="Article type" className="grid grid-cols-3 gap-2">
+                            <FormLabel>Article access</FormLabel>
+                            <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
                               {ARTICLE_TYPES.map((t) => {
-                                const on = selected.includes(t);
+                                const level = levelOf(t);
                                 return (
-                                  <button
-                                    key={t}
-                                    type="button"
-                                    aria-pressed={on}
-                                    onClick={() => toggle(t)}
-                                    className={cn(
-                                      'flex h-9 items-center justify-center gap-1.5 rounded-md border px-3 text-[13px] transition-colors',
-                                      on ? cn(SLATE_SELECTED_CLASS, 'font-semibold') : 'border-input bg-background text-muted-foreground hover:border-slate-400 hover:text-foreground',
-                                    )}
-                                  >
-                                    {on && <Check className="h-3.5 w-3.5" />}
-                                    {ARTICLE_TYPE_LABELS[t]}
-                                  </button>
+                                  <div key={t} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3.5 py-2.5">
+                                    <div className="min-w-0">
+                                      <div className="text-[13.5px] font-semibold">{ARTICLE_TYPE_LABELS[t]}</div>
+                                      <div className="text-[12px] text-muted-foreground">
+                                        {byRole ? 'Not set, follows the role' : accessHelp(level, selectedRole)}
+                                      </div>
+                                    </div>
+                                    <div role="group" aria-label={`${ARTICLE_TYPE_LABELS[t]} access`} className="inline-flex gap-0.5 rounded-lg bg-muted p-[3px]">
+                                      {ACCESS_LEVELS.map(([value, label]) => {
+                                        const on = !byRole && level === value;
+                                        return (
+                                          <button
+                                            key={value}
+                                            type="button"
+                                            aria-pressed={on}
+                                            disabled={value === 'noApprove' && selectedRole === 'ADMIN'}
+                                            onClick={() => setLevel(t, value)}
+                                            className={cn(
+                                              'h-8 whitespace-nowrap rounded-md px-2.5 text-[12.5px] transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                                              on ? cn(SLATE_SELECTED_CLASS, 'font-semibold') : 'font-medium text-muted-foreground hover:text-foreground',
+                                            )}
+                                          >
+                                            {label}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
                                 );
                               })}
                             </div>
-                            <p className="text-[12px] text-muted-foreground">Pick one or more.</p>
+                            <p className="text-[12px] text-muted-foreground">
+                              {selectedRole === 'ADMIN'
+                                ? 'Admin always has full access.'
+                                : byRole
+                                  ? 'Nothing is set, so this user gets the pages their role allows. To stop all access, deactivate the user.'
+                                  : 'The user must log in again to see a change.'}
+                            </p>
                             <FormMessage />
                           </FormItem>
                         );

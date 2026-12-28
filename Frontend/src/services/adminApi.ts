@@ -139,8 +139,8 @@ export interface CategoryAttribute {
  * once). Shown in the Users page as "Business Division". */
 export type AdminUserBusinessDivision = 'MENS' | 'KIDS' | 'LADIES' | 'PD' | 'MDM';
 
-/** Article types a user works on — several allowed. */
-export type AdminUserArticleType = 'FG' | 'FABRIC' | 'GM';
+/** Article types a user works on — several allowed. *_NO_APPROVE = can edit, can't approve. */
+export type AdminUserArticleType = 'FG' | 'FG_NO_APPROVE' | 'FABRIC' | 'FABRIC_NO_APPROVE' | 'GM' | 'GM_NO_APPROVE';
 
 export interface AdminUser {
   id: number;

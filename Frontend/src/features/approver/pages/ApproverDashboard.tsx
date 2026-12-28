@@ -29,6 +29,7 @@ import { ArticleCardGrid, ARTICLE_CARD_GRID_CLASS, GroupByControl, useArticleGro
 import { DatePresetFilter, DivisionTabs, divisionOption, ResetFiltersButton, SapSyncChips } from '@/shared/components/articles/ArticleFilters';
 import { ArticleListHeader } from '@/shared/components/articles/ArticleListHeader';
 import { APP_CONFIG } from '../../../constants/app/config';
+import { cannotApproveType } from '../../../shared/utils/articleTypeAccess';
 import { SIMPLIFIED_HIERARCHY } from '../../extraction/components/SimplifiedCategorySelector';
 import { getMcCodeByMajorCategory, MAJOR_CATEGORY_ALLOWED_VALUES } from '../../../data/majorCategoryMcCodeMap';
 import { exportToExcel } from '../../../shared/utils/export/extractionExport';
@@ -883,7 +884,7 @@ export default function ApproverDashboard({ pathType, baseRoute = '/approver', p
             selectedCount={selectedIds.size}
             onClearSelection={() => setSelectedIds(new Set())}
             onExportSelected={handleExportSelected}
-            onRejectSelected={pathType === 'new' ? () => setRejectConfirmOpen(true) : undefined}
+            onRejectSelected={pathType === 'new' && !cannotApproveType(user, 'FG') ? () => setRejectConfirmOpen(true) : undefined}
             rejecting={rejecting}
             onRevertSelected={canRevert ? () => setRevertConfirmOpen(true) : undefined}
             reverting={reverting}

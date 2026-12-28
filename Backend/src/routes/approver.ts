@@ -3,7 +3,7 @@ import multer from 'multer';
 import { ApproverController } from '../controllers/ApproverController';
 import { getMajorCategories, lookupVaacTotalValue } from '../controllers/adminController';
 import { getActiveSetCategories } from '../controllers/setMcMasterController';
-import { authenticate, requireAdmin, requireApprover, requireApprovalRights, requireRejectRights, requireModifyRights, requireBodyApprovalRights, requireFabricApprovalRights, requireGMApprovalRights, requireGMModifyRights, requireArticleType } from '../middleware/auth';
+import { authenticate, blockCannotApprove, requireAdmin, requireApprover, requireApprovalRights, requireRejectRights, requireModifyRights, requireBodyApprovalRights, requireFabricApprovalRights, requireGMApprovalRights, requireGMModifyRights, requireArticleType } from '../middleware/auth';
 import { asyncHandler } from '../middleware/asyncHandler';
 
 const router = Router();
@@ -71,10 +71,10 @@ router.get('/items/:id/grc', h(ApproverController.getGrcLock));
 router.get('/modify-pending/notifications', h(ApproverController.takeModifyPendingNotifications));
 
 // FINAL submit — creates the article in SAP.
-router.post('/approve', requireApprovalRights, requireArticleType('FG'), h(ApproverController.approveItems));
+router.post('/approve', blockCannotApprove('FG'), requireApprovalRights, requireArticleType('FG'), h(ApproverController.approveItems));
 
 // GM Article approve — same handler as /approve but allows GM_APPROVER role.
-router.post('/gm-approve', requireGMApprovalRights, h(ApproverController.approveItems));
+router.post('/gm-approve', blockCannotApprove('FG', 'GM'), requireGMApprovalRights, h(ApproverController.approveItems));
 
 // Combo/Set articles (Kurti Set, Baba Suit, ...) — a parent FG article linked
 // to its child pieces. Submitting goes through POST /approve on the parent.
@@ -86,7 +86,7 @@ router.post('/combo-articles/:parentId/children', h(ApproverController.addComboC
 router.delete('/combo-articles/children/:childId', h(ApproverController.deleteComboChild));
 
 // Reject selected items — approver roles + PD + ADMIN
-router.post('/reject', requireRejectRights, h(ApproverController.rejectItems));
+router.post('/reject', blockCannotApprove('FG'), requireRejectRights, h(ApproverController.rejectItems));
 router.post('/items/:id/revert', requireAdmin, h(ApproverController.revertRejectedItem));
 router.post('/revert', requireAdmin, h(ApproverController.revertRejectedItems));
 
@@ -106,7 +106,7 @@ router.post('/items/:id/duplicate', h(ApproverController.duplicateItem));
 router.post('/items/:id/sync-color', h(ApproverController.syncColorToVariants));
 router.post('/items/:id/retry-variants', h(ApproverController.retryVariants));
 // Re-queue FAILED generics for the background SAP-sync worker (async approval flow)
-router.post('/retry-sap-sync', requireApprovalRights, h(ApproverController.retrySapSync));
+router.post('/retry-sap-sync', blockCannotApprove('FG'), requireApprovalRights, h(ApproverController.retrySapSync));
 
 // Vendor name search — returns up to 15 matching vendors from master_vendor_details
 router.get('/vendor-search', h(ApproverController.vendorSearch));
@@ -147,10 +147,17 @@ router.get('/fabric-article-data/export-all', requireArticleType('FABRIC'), h(Ap
 
 // Submit FG New Articles to SAP via ZMM_FAB_ART_CREATION_RFC
 // Submit fabric articles to SAP via ZMM_FAB_ART_CREATION_RFC — ADMIN, or approvers with the Fabric Article type
-router.post('/fabric-article-data/submit', requireFabricApprovalRights, requireArticleType('FABRIC'), h(ApproverController.submitFabricArticleData));
+router.post('/fabric-article-data/submit', blockCannotApprove('FABRIC'), requireFabricApprovalRights, requireArticleType('FABRIC'), h(ApproverController.submitFabricArticleData));
+
+// Reject on the Fabric Article tab (New / Failed): PENDING → REJECTED
+router.post('/fabric-article-data/reject', blockCannotApprove('FABRIC'), requireFabricApprovalRights, requireArticleType('FABRIC'), h(ApproverController.rejectFabricArticles));
+
+// Revert on the Fabric Rejected page (ADMIN): REJECTED → PENDING, many or one
+router.post('/fabric-article-data/revert', requireAdmin, h(ApproverController.revertFabricRejected));
+router.post('/fabric-article-data/:id/revert', requireAdmin, h(ApproverController.revertFabricRejected));
 
 // Delete FG-type fabric_article_data rows on reject (FG New Articles page only)
-router.post('/fabric-article-data/delete', requireFabricApprovalRights, requireArticleType('FABRIC'), h(ApproverController.deleteFGFabricArticles));
+router.post('/fabric-article-data/delete', blockCannotApprove('FABRIC'), requireFabricApprovalRights, requireArticleType('FABRIC'), h(ApproverController.deleteFGFabricArticles));
 
 // Fabric Article Variants (fabric_variants_article_data) — SRM Fabric Articles tab only
 router.get('/fabric-article-data/:genericId/variants', h(ApproverController.getFabricArticleVariants));
@@ -231,13 +238,13 @@ router.post('/gm-articles/:genericId/retry-variants', h(ApproverController.retry
 router.get('/gm-sizes-for-majcat/:majCat', h(ApproverController.getGmSizesForMajCat));
 
 // Reject GM articles — sets approvalStatus to REJECTED in gm_article_data
-router.post('/gm-articles/reject', requireGMApprovalRights, requireArticleType('GM'), h(ApproverController.rejectGmArticles));
+router.post('/gm-articles/reject', blockCannotApprove('GM'), requireGMApprovalRights, requireArticleType('GM'), h(ApproverController.rejectGmArticles));
 // Revert rejected GM articles back to PENDING — ADMIN only (like FG /revert)
 router.post('/gm-articles/revert', requireAdmin, h(ApproverController.revertGmRejected));
 router.post('/gm-articles/:id/revert', requireAdmin, h(ApproverController.revertGmRejected));
 
 // Submit GM articles to SAP via ZMM_ART_CRT_V3 — synchronous, returns { results: [...] }
-router.post('/gm-articles/submit', requireGMApprovalRights, requireArticleType('GM'), h(ApproverController.submitGmArticles));
+router.post('/gm-articles/submit', blockCannotApprove('GM'), requireGMApprovalRights, requireArticleType('GM'), h(ApproverController.submitGmArticles));
 
 // Fabric attribute grid values from fabric_maj_cat_grid_values (M_FAB_DIV, M_YARN, etc.)
 router.get('/fabric-grid-values', h(ApproverController.getFabricGridValues));

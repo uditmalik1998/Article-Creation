@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   CheckCircle2, XCircle, FileText, LayoutGrid, Rocket, Sparkles,
-  ChevronLeft, ChevronRight, ArrowLeft, Loader2, RotateCw,
+  ChevronLeft, ChevronRight, ArrowLeft, Loader2, RotateCcw, RotateCw,
 } from 'lucide-react';
 import {
   Button,
@@ -21,7 +21,7 @@ import { ArticleHistoryButton } from '../../approver/components/ArticleHistoryBu
 import { APP_CONFIG } from '../../../constants/app/config';
 import { getMcCodeByMajorCategory } from '../../../data/majorCategoryMcCodeMap';
 import { formatDivisionLabel } from '../../../shared/utils/ui/formatters';
-import { canApproveFabricByType } from '../../../shared/utils/articleTypeAccess';
+import { canApproveFabricByType, cannotApproveType, CANNOT_APPROVE_TIP } from '../../../shared/utils/articleTypeAccess';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -135,6 +135,7 @@ function patchFailureReason(evJson: any): string | null {
 type ConfirmDialog =
   | { kind: 'approve'; count: number }
   | { kind: 'reject'; count: number }
+  | { kind: 'revert'; item: ApproverItem }
   | { kind: 'createFabric'; item: ApproverItem }
   | { kind: 'createBody'; item: ApproverItem }
   | { kind: 'proceedFG'; item: ApproverItem }
@@ -177,7 +178,7 @@ export default function ArticleDetailPage({
   skipMandatoryFieldsCheck = false,
   approveEndpoint = '/fabric-article/approve',
   itemsBaseEndpoint = '/approver/items',
-  rejectEndpoint = '/approver/reject',
+  rejectEndpoint = '/approver/fabric-article-data/reject',
   approveRoles = DEFAULT_APPROVE_ROLES,
   isFGMode = false,
 }: {
@@ -187,7 +188,7 @@ export default function ArticleDetailPage({
   approveEndpoint?: string;
   /** Override the base path for GET/PUT item calls. Defaults to /approver/items. */
   itemsBaseEndpoint?: string;
-  /** Override the reject POST endpoint. Defaults to /approver/reject. */
+  /** Override the reject POST endpoint. Defaults to /approver/fabric-article-data/reject. */
   rejectEndpoint?: string;
   /** Roles that can use the Save & Submit (approve) button. Defaults to standard approver roles. */
   approveRoles?: string[];
@@ -233,9 +234,11 @@ export default function ArticleDetailPage({
 
   const isBodyArticlePage = skipMandatoryFieldsCheck;
   // Fabric pages: Admin, or an approver with the Fabric Article type (Admin › Users) — same rule as the backend.
-  const canApprove = isBodyArticlePage
+  // Admin › Users "Can't approve": edits like a Creator, no submit / reject / SAP retry.
+  const noApprove = !isBodyArticlePage && cannotApproveType(user, 'FABRIC');
+  const canApprove = !noApprove && (isBodyArticlePage
     ? user?.role != null && approveRoles.includes(user.role)
-    : canApproveFabricByType(user);
+    : canApproveFabricByType(user));
   // Confirm button: visible to everyone on body article page EXCEPT BODY_APPROVER
   const canCreatorConfirm = isBodyArticlePage && user?.role !== 'BODY_APPROVER';
   // Save & Submit on body article page: only BODY_APPROVER and ADMIN can submit to SAP
@@ -554,7 +557,11 @@ export default function ArticleDetailPage({
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ ids: pendingSelectedKeys }),
       });
-      if (!r.ok) throw new Error('Rejection failed');
+      if (!r.ok) {
+        const err = await r.json().catch(() => null);
+        message.error(err?.error || (isFGMode ? 'Failed to delete fabric article' : 'Failed to reject items'));
+        return;
+      }
       setSelectedRowKeys([]);
       if (isFGMode) {
         message.success('Fabric article deleted');
@@ -564,6 +571,22 @@ export default function ArticleDetailPage({
         await refetchCurrentItem();
       }
     } catch { message.error(isFGMode ? 'Failed to delete fabric article' : 'Failed to reject items'); }
+  };
+
+  const doRevert = async (item: ApproverItem) => {
+    try {
+      const token = localStorage.getItem('authToken');
+      const r = await fetch(`${APP_CONFIG.api.baseURL}/approver/fabric-article-data/${item.id}/revert`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!r.ok) {
+        const p = await r.json().catch(() => null);
+        throw new Error(p?.error || 'Revert failed');
+      }
+      message.success('Article moved back to New Articles (pending)');
+      await refetchCurrentItem();
+    } catch (e) { message.error(e instanceof Error ? e.message : 'Revert failed'); }
   };
 
   const doCreateFabric = async (item: ApproverItem) => {
@@ -692,7 +715,7 @@ export default function ArticleDetailPage({
                       ? 'SAP sync failed'
                       : 'Creating in SAP…'}
                   </span>
-                  {currentItem.sapSyncStatus === 'FAILED' && !currentItem.sapArticleId && (
+                  {!noApprove && currentItem.sapSyncStatus === 'FAILED' && !currentItem.sapArticleId && (
                     <Button size="sm" variant="outline" onClick={doRetrySync} className="mr-1 h-7 px-2 text-[12px]">
                       <RotateCw className="h-3.5 w-3.5" /> Retry SAP
                     </Button>
@@ -713,7 +736,15 @@ export default function ArticleDetailPage({
                   <CheckCircle2 className="h-3.5 w-3.5" /> Confirmed
                 </span>
               )}
-              <Tooltip title={!canApprove ? 'Only Approver, Sub-Division Head, Category Head or Admin can reject articles' : undefined}>
+              {!isBodyArticlePage && !isFGMode && user?.role === 'ADMIN' && currentItem?.approvalStatus === 'REJECTED' && (
+                <Button size="sm" variant="outline"
+                  onClick={() => setConfirmDialog({ kind: 'revert', item: currentItem })}
+                  title="Move this rejected article back to New Articles (pending)"
+                  className="h-7 border-amber-300/60 bg-transparent px-2.5 text-[12px] font-semibold text-amber-200 hover:bg-amber-500/15 hover:text-amber-100">
+                  <RotateCcw /> Revert
+                </Button>
+              )}
+              <Tooltip title={noApprove ? CANNOT_APPROVE_TIP : !canApprove ? 'Only Approver, Sub-Division Head, Category Head or Admin can reject articles' : undefined}>
                 {/* span wrapper: disabled <button> swallows pointer events; span keeps hover alive */}
                 <span className="inline-block">
                   <Button size="sm" variant={inkHeader ? 'outline' : 'destructive'}
@@ -733,7 +764,9 @@ export default function ArticleDetailPage({
                 side="bottom"
                 contentClassName="bg-white text-foreground border border-border p-0 max-w-xs shadow-lg"
                 title={
-                  !canApprove
+                  noApprove
+                    ? CANNOT_APPROVE_TIP
+                    : !canApprove
                     ? 'Only Approver, Sub-Division Head, Category Head or Admin can approve articles'
                     : approveBlockedReasons.length > 0
                     ? (
@@ -990,6 +1023,21 @@ export default function ArticleDetailPage({
               <DialogFooter>
                 <Button variant="outline" onClick={() => setConfirmDialog(null)}>Cancel</Button>
                 <Button variant="destructive" onClick={async () => { setConfirmDialog(null); await doReject(); }}>Reject</Button>
+              </DialogFooter>
+            </>
+          )}
+          {confirmDialog?.kind === 'revert' && (
+            <>
+              <DialogHeader><DialogTitle>Revert rejection</DialogTitle></DialogHeader>
+              <p className="m-0">
+                Move "{confirmDialog.item.articleNumber || confirmDialog.item.designNumber || confirmDialog.item.id}" back to pending?
+                It will show in Fabric New Articles again.
+              </p>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setConfirmDialog(null)}>Cancel</Button>
+                <Button onClick={async () => { const item = confirmDialog.item; setConfirmDialog(null); await doRevert(item); }}>
+                  <RotateCcw /> Revert
+                </Button>
               </DialogFooter>
             </>
           )}

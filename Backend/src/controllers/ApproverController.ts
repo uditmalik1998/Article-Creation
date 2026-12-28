@@ -20,6 +20,7 @@ import { storageService, type WatermarkLabel } from '../services/storageService'
 import { ARTICLE_DESCRIPTION_SOURCE_FIELDS, buildArticleDescription } from '../utils/articleDescriptionBuilder';
 import { getExcludedDescriptionFields } from '../utils/categoryFieldVisibility';
 import { prismaClient as prisma } from '../utils/prisma';
+import { typesInclude } from '../middleware/auth';
 import { buildSapDisplayError } from '../services/sapDisplayError';
 import { syncGenericToVariants, addColorVariants, getSizesForMajCat, rebuildVariantsForMajCat, parseBigSizeSizes, syncVariantSizesWithMaster, activeSizesToMatch } from '../services/variantCreationService';
 import { hasVendorCode, isValidVendorCode, normalizeVendorCode } from '../utils/vendorCode';
@@ -7873,7 +7874,7 @@ export class ApproverController {
     private static isGmSubDivScoped(user: any): boolean {
         const role = String(user?.role ?? '');
         if (role === 'GM_APPROVER' || role === 'GM_CREATOR') return true;
-        return ApproverController.ARTICLE_TYPE_SCOPED_ROLES.has(role) && (user?.articleTypes ?? []).includes('GM');
+        return ApproverController.ARTICLE_TYPE_SCOPED_ROLES.has(role) && typesInclude(user?.articleTypes, 'GM');
     }
 
     private static fabricMasterCache: { at: number; divBySubDiv: Map<string, string> } | null = null;
@@ -7902,7 +7903,7 @@ export class ApproverController {
     private static async applyFabricUserScope(where: any, user: any): Promise<void> {
         const role = String(user?.role ?? '');
         if (!ApproverController.ARTICLE_TYPE_SCOPED_ROLES.has(role)) return;
-        if (!(user?.articleTypes ?? []).includes('FABRIC')) return;
+        if (!typesInclude(user?.articleTypes, 'FABRIC')) return;
         const divBySubDiv = await ApproverController.getFabricMasterDivBySubDiv();
         const userCodes = String(user?.subDivision ?? '')
             .split(',')
@@ -8112,6 +8113,68 @@ export class ApproverController {
     };
 
     // Delete FG-type fabric_article_data rows (called on Reject in FG New Articles page)
+    // POST /fabric-article-data/reject — Reject on the Fabric Article tab (2026-12-28). It used to post
+    // to /approver/reject, which only updates extraction_results_flat, so nothing was rejected.
+    // PENDING rows inside the user's fabric scope only; their pending colours are rejected too.
+    static rejectFabricArticles = async (req: Request, res: Response) => {
+        const { ids } = req.body as { ids?: string[] };
+        if (!Array.isArray(ids) || ids.length === 0) {
+            return res.status(400).json({ error: 'No items selected' });
+        }
+        const where: any = { id: { in: ids }, approvalStatus: 'PENDING' };
+        await ApproverController.applyFabricUserScope(where, req.user);
+        const pendingIds = (await prisma.fabricArticleData.findMany({ where, select: { id: true } })).map((r) => r.id);
+        if (pendingIds.length === 0) {
+            return res.status(400).json({ error: 'Only pending fabric articles can be rejected. Refresh the page and try again.' });
+        }
+        const userId = Number(req.user?.id);
+        const data = {
+            approvalStatus: 'REJECTED',
+            sapSyncStatus: 'NOT_SYNCED',
+            sapSyncMessage: 'Rejected by approver',
+            approvedBy: Number.isFinite(userId) ? userId : null,
+            approvedAt: new Date(),
+        };
+        const [result] = await prisma.$transaction([
+            prisma.fabricArticleData.updateMany({ where: { id: { in: pendingIds }, approvalStatus: 'PENDING' }, data }),
+            prisma.fabricVariantArticleData.updateMany({
+                where: { genericArticleId: { in: pendingIds }, approvalStatus: 'PENDING' },
+                data: { ...data, sapSyncMessage: 'Rejected with generic article' },
+            }),
+        ]);
+        void Promise.all(pendingIds.map((id) => recordArticleHistory(
+            'FABRIC', id, req.user, ['approvalStatus'], { approvalStatus: 'PENDING' }, { approvalStatus: 'REJECTED' },
+        )));
+        return res.json({ success: true, rejected: result.count, skipped: ids.length - result.count });
+    };
+
+    // ADMIN only, Fabric Rejected page: REJECTED → PENDING (back to Fabric New Articles), like FG / GM.
+    // One id (POST /fabric-article-data/:id/revert) or many ({ ids }). Non-REJECTED ids are skipped.
+    static revertFabricRejected = async (req: Request, res: Response) => {
+        const ids: string[] = req.params.id ? [req.params.id] : ((req.body as { ids?: string[] })?.ids ?? []);
+        if (!Array.isArray(ids) || ids.length === 0) {
+            return res.status(400).json({ error: 'No items selected' });
+        }
+        const rejectedIds = (await prisma.fabricArticleData.findMany({
+            where: { id: { in: ids }, approvalStatus: 'REJECTED' }, select: { id: true },
+        })).map((r) => r.id);
+        if (rejectedIds.length === 0) {
+            return res.status(400).json({ error: 'Only rejected articles can be reverted' });
+        }
+        const data = { approvalStatus: 'PENDING', sapSyncStatus: 'NOT_SYNCED', sapSyncMessage: null, approvedBy: null, approvedAt: null };
+        const [result] = await prisma.$transaction([
+            prisma.fabricArticleData.updateMany({ where: { id: { in: rejectedIds }, approvalStatus: 'REJECTED' }, data }),
+            // Colours that were rejected with the generic go back with it.
+            prisma.fabricVariantArticleData.updateMany({
+                where: { genericArticleId: { in: rejectedIds }, approvalStatus: 'REJECTED' }, data,
+            }),
+        ]);
+        void Promise.all(rejectedIds.map((id) => recordArticleHistory(
+            'FABRIC', id, req.user, ['approvalStatus'], { approvalStatus: 'REJECTED' }, { approvalStatus: 'PENDING' },
+        )));
+        return res.json({ success: true, count: result.count, skipped: ids.length - result.count });
+    };
+
     static deleteFGFabricArticles = async (req: Request, res: Response) => {
         const { ids } = req.body as { ids?: string[] };
         if (!Array.isArray(ids) || ids.length === 0) {
