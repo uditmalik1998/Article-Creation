@@ -1311,7 +1311,16 @@ const ArticleCard = React.memo(
                 title={
                   <div className="max-h-[260px] overflow-y-auto text-[14px]">
                     <div className="mb-1.5 text-[15px] font-bold text-red-700">⚠ SAP Remark</div>
-                    <div className="whitespace-pre-wrap leading-relaxed">{item.sapSyncMessage}</div>
+                    {item.displayError ? (
+                      <>
+                        {/* Plain-language reason first, SAP's own text below (same as FG). */}
+                        <div className="whitespace-pre-wrap font-semibold leading-relaxed">{item.displayError}</div>
+                        <div className="mt-2 border-t border-white/20 pt-1.5 text-[12px] uppercase tracking-wide opacity-70">SAP message</div>
+                        <div className="whitespace-pre-wrap leading-relaxed opacity-80">{item.sapSyncMessage}</div>
+                      </>
+                    ) : (
+                      <div className="whitespace-pre-wrap leading-relaxed">{item.sapSyncMessage}</div>
+                    )}
                   </div>
                 }
                 side="bottom"

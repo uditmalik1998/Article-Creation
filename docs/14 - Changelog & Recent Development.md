@@ -5,6 +5,30 @@
 
 ---
 
+## 2026-12-28 — GM articles: SAP errors in easy words
+
+- `sapDisplayError.ts` has a new rule for "Specify an internal interval" (number range not set up in SAP, contact the MDM team). It also applies to FG `display_error`.
+- GM articles now get `displayError` too. It is built when the article is read (no new column), so articles that already failed show it. All FG rules apply.
+- GM page: SAP Remark tooltip shows the easy text first and SAP's text below. After a failed Save & Submit a popup opens instead of a toast that disappears.
+- `zmmGMArtCreationService` reads `EX_RETURN.MESSAGE`, so the raw SAP text is saved clean instead of as JSON.
+
+## 2026-12-28 — GM "Specify an internal interval" checked again
+
+- HH_P_HOOK (MC 231005001) → article type 1211. In SAP PROD, `T134` 1211 still has internal range 80, which is an external range (made for 1265). It must be F1 (1211090001–1211999999). Same finding as 2026-11-27; the fix is in SAP (OMS2). 35 MCs use 1211.
+
+## 2026-12-28 — Major Category Grid Values: propose many new rows in one request
+
+- **Add New Attributes Values** (was Propose new row, this table only) opens a new popup (design option A, `AddGridRowsDialog.tsx`): one block per major category, any number of attributes in it, many values per attribute (Enter, comma or paste from Excel). "Copy from" fills a new block from the one above.
+- **Copy a major category**: "Needed by" is optional too (all tables that have the button).
+- Values already in the grid are marked and left out. Everything goes as one BULK_ADD request with one reason and an optional "Needed by" date (existing endpoint, max 5000 rows). Edit, delete and the other Grid Data tables keep the old popup.
+- Change Requests popup and Audit Log show `major category · attribute` groups when a request covers several major categories, so an approver's added value goes to the right one.
+
+## 2026-12-28 — Grid Data in the Admin Panel menu
+
+- Admin Panel sidebar menu now has Grid Data (`/admin/expense-masters`) below Expenses. Same page other users already had; menu link only (`AppSidebar.tsx`).
+- **Delete major category** button (Major Category Grid Values, Size Master, Mandatory Grid, Segment Master) shows only to ADMIN. Row delete requests are unchanged.
+- Grid Data table names: Major Category Grid → **Major Category Grid Values**, National Grid → **FG National Grid** (labels only, `expenseTables.ts`; also shown on the table page and change requests).
+
 ## 2026-12-28 — Fabric variants table and Add Color popup in the FG style
 
 - `FabricArticleVariantSubTable.tsx` now uses the shared `VariantGrid` (new `colourRows` mode: one row per colour, columns photo / colour name + code / vendor / rate / SAP article / status), with All / Not synced filters and select + Delete. MRP column removed (Fabric keeps only the rate).

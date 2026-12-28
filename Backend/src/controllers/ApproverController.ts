@@ -6165,6 +6165,7 @@ export class ApproverController {
             approvedBy:              r.approvedBy ?? null,
             sapSyncStatus:           (r.sapSyncStatus ?? 'NOT_SYNCED') as any,
             sapSyncMessage:          r.sapSyncMessage ?? null,
+            displayError:            r.sapSyncStatus === 'FAILED' ? buildSapDisplayError(r.sapSyncMessage, { majorCategory: r.majorCategory }) : null,
             userName:                r.userName ?? null,
             createdAt:               r.createdAt.toISOString(),
             updatedAt:               r.updatedAt.toISOString(),
@@ -9054,7 +9055,16 @@ export class ApproverController {
         }
 
         const allOk = result.results.every(r => r.success) && (!variants || variants.failed === 0);
-        res.status(allOk ? 200 : 207).json({ ...result, variants });
+        // Failed rows also get the plain-language reason for the popup.
+        const failedIds = result.results.filter(r => !r.success).map(r => r.id);
+        const majCats = failedIds.length > 0
+            ? new Map((await prisma.gmArticleData.findMany({ where: { id: { in: failedIds } }, select: { id: true, majorCategory: true } }))
+                .map(r => [r.id, r.majorCategory]))
+            : new Map<string, string | null>();
+        const results = result.results.map(r => r.success
+            ? r
+            : { ...r, displayError: buildSapDisplayError(r.message, { majorCategory: majCats.get(r.id) }) });
+        res.status(allOk ? 200 : 207).json({ ...result, results, variants });
     };
 
     // POST /api/approver/gm-articles/:genericId/retry-variants

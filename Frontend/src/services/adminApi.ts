@@ -862,7 +862,7 @@ export async function createExpenseBulkDeleteRequest(
  * copied from another). Duplicates and rows already in the table are skipped. */
 export async function createExpenseBulkAddRequest(
   tableKey: string,
-  payload: ExpenseRequestMeta & { rows: Record<string, any>[]; label?: string },
+  payload: Omit<ExpenseRequestMeta, 'dueDate'> & { dueDate?: string; rows: Record<string, any>[]; label?: string },
 ): Promise<{ data: ExpenseChangeRequest; rowCount: number; skipped: { duplicatesInBatch: number; alreadyInTable: number } }> {
   const res = await expenseApi.post<{ success: boolean; data: ExpenseChangeRequest; rowCount: number; skipped: { duplicatesInBatch: number; alreadyInTable: number } }>(
     `/table/${encodeURIComponent(tableKey)}/bulk-add-requests`,

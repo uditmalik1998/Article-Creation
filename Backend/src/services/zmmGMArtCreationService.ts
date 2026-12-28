@@ -272,6 +272,8 @@ export async function submitGmArticles(ids: string[], approverName?: string | nu
             const returnEntry = Array.isArray(ev?.RETURN) ? ev.RETURN.find((r: any) => r.TYPE === 'E' || r.TYPE === 'A') : null;
             const msg = exDataError?.MESSAGE
                 || returnEntry?.MESSAGE
+                // { EX_RETURN: { TYPE: 'E', MESSAGE: '…' } } — error answer without EX_DATA
+                || (/^[EA]$/.test(ev?.EX_RETURN?.TYPE ?? '') ? ev.EX_RETURN.MESSAGE : null)
                 || ev?.MESSAGE || ev?.message
                 || ev?.ERROR || ev?.error
                 || (success ? `Created: ${sapNumber}` : `SAP returned HTTP ${res.status}: ${rawText.slice(0, 200)}`);

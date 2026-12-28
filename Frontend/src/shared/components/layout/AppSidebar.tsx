@@ -17,6 +17,7 @@ import {
   BarChart3,
   Globe,
   User,
+  Table2,
   Upload,
   ClipboardList,
   Bell,
@@ -337,6 +338,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ collapsed, onCollapsedCh
         { key: '/admin/hierarchy', Icon: Globe, label: 'Hierarchy' },
         { key: '/admin/users', Icon: User, label: 'Users' },
         { key: '/admin/expenses', Icon: ShoppingBag, label: 'Expenses' },
+        { key: '/admin/expense-masters', Icon: Table2, label: 'Grid Data' },
         { key: '/admin/expense-audit-log', Icon: History, label: 'Grid Change Request' },
 
         { key: '/admin/poolb-uploader', Icon: Upload, label: 'Pool B Uploader' },
