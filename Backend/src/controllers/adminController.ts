@@ -12,7 +12,7 @@ import { syncVendorMaster, getVendorMasterStatus, getLastVendorSyncResult, isVen
 import { syncFlatToSnowflake, getSnowflakeSyncStatus, isSnowflakeSyncInProgress, isSnowflakeSyncConfigured } from '../services/snowflakeFlatSyncService';
 import { invalidateMandatoryGridCache, invalidateMajCatVisibleCache } from '../services/zmmArtCreationService';
 import { invalidateFieldVisibilityCache } from '../utils/categoryFieldVisibility';
-import { invalidateAuthUserCache } from '../middleware/auth';
+import { invalidateAuthUserCache, typesInclude } from '../middleware/auth';
 import path from 'path';
 import fs from 'fs';
 
@@ -66,8 +66,10 @@ const AdminCreateUserSchema = z.object({
   // Coarse business-unit tag — independent of division/subDivision above,
   // see the doc comment on User.businessDivision in schema.prisma.
   businessDivision: z.enum(['MENS', 'KIDS', 'LADIES', 'PD', 'MDM']).optional().nullable(),
-  // FG / Fabric / GM — a user can work on more than one.
-  articleTypes: z.array(z.enum(['FG', 'FABRIC', 'GM'])).optional(),
+  // FG / Fabric / GM — a user can work on more than one. *_NO_APPROVE = edits, but cannot approve.
+  articleTypes: z.array(z.enum(['FG', 'FG_NO_APPROVE', 'FABRIC', 'FABRIC_NO_APPROVE', 'GM', 'GM_NO_APPROVE'])).optional()
+    .refine((t) => !['FG', 'FABRIC', 'GM'].some((a) => t?.includes(a as any) && t.includes(`${a}_NO_APPROVE` as any)),
+      "Article access is either full or can't approve, not both"),
 });
 
 const AdminUpdateUserSchema = AdminCreateUserSchema.partial().extend({
@@ -868,7 +870,7 @@ export const createUser = async (req: Request, res: Response): Promise<void> => 
     const normalizedDivision = normalizeDivisionInput(validated.division);
     const normalizedSubDivision = normalizeSubDivisionInput(validated.subDivision);
     // Division (Mens/Ladies/Kids) only applies to FG; Fabric/GM scope is sub-divisions alone.
-    const fgScoped = !validated.articleTypes?.length || validated.articleTypes.includes('FG');
+    const fgScoped = !validated.articleTypes?.length || typesInclude(validated.articleTypes, 'FG');
 
     if ((validated.role === 'CREATOR' || validated.role === 'APPROVER' || validated.role === 'SUB_DIVISION_HEAD') && ((fgScoped && !normalizedDivision) || !normalizedSubDivision)) {
       res.status(400).json({ success: false, error: 'Division and Sub-Division are required for this role' });
@@ -985,7 +987,7 @@ export const updateUser = async (req: Request, res: Response): Promise<void> => 
       : existingUser.subDivision;
     // Division (Mens/Ladies/Kids) only applies to FG; Fabric/GM scope is sub-divisions alone.
     const finalArticleTypes = validated.articleTypes ?? existingUser.articleTypes ?? [];
-    const fgScoped = finalArticleTypes.length === 0 || finalArticleTypes.includes('FG');
+    const fgScoped = finalArticleTypes.length === 0 || typesInclude(finalArticleTypes, 'FG');
 
     if ((finalRole === 'CREATOR' || finalRole === 'APPROVER' || finalRole === 'SUB_DIVISION_HEAD') && ((fgScoped && !finalDivision) || !finalSubDivision)) {
       res.status(400).json({ success: false, error: 'Division and Sub-Division are required for this role' });

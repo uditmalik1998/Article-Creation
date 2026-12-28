@@ -5,6 +5,28 @@
 
 ---
 
+## 2026-12-28 — Fabric Article: Reject now works, Revert added
+
+- Reject on the Fabric Article tab posted to `/approver/reject`, which only updates `extraction_results_flat`. No fabric row changed, but the page said "Items rejected".
+- New `POST /approver/fabric-article-data/reject`: PENDING rows in the user's fabric scope → REJECTED (moves to Fabric › Rejected), pending colours too, saved in history. Nothing matched → error instead of success. Same rights as Fabric submit.
+- FG New and Body pages keep their own delete endpoints.
+- Revert (ADMIN only, like FG and GM): Fabric › Rejected, tick articles in the list or open one. REJECTED → PENDING with its rejected colours, back in Fabric New, saved in history. `POST /approver/fabric-article-data/revert` and `/:id/revert`.
+
+## 2026-12-28 — Users: Article access per type (No access / Can't approve / Full)
+
+- Admin › Users › Edit user: **Article access** list with one row each for FG, Fabric and GM (design option B). Replaces the Article type chips.
+- **Can't approve** = works like a Creator in that area: opens it, edits values, Modify, colours, duplicate. No Save & Submit, no Reject, no Retry SAP. Any role except ADMIN.
+- Stored in `users.article_types` as `FG_NO_APPROVE` / `FABRIC_NO_APPROVE` / `GM_NO_APPROVE` instead of the plain type (no DB change). Use `typesInclude()` to test for an area, not `includes('FG')`.
+- Server: `blockCannotApprove(...)` (`middleware/auth.ts`) on approve, gm-approve, reject, retry-sap-sync, fabric submit / delete and GM submit / reject → 403 `CANNOT_APPROVE`. Any new approve or reject route needs it.
+- A Creator set to Can't approve also loses FG Reject, which Creators normally have.
+- With nothing picked, access still follows the role (as before); the popup now says so.
+- Users must log in again to see a change.
+- Data: the 19 active Approvers with only FG Article now have `FG` + `FABRIC_NO_APPROVE` and all 36 active fabric sub-divisions; users 68 and 133, who already had the type, got the same 36. Undo: `Backend/prisma/rollback_approvers_fabric_no_approve_2026_12_28.sql`. Needs this code deployed before Fabric opens for them.
+
+## 2026-12-24 — FG Create Fabric Article: "MARA-MEINS is defined as a required field"
+
+- The merged ZUOM change was missing the `KG` fallback, so fabric created from an FG article (no UOM) sent an empty unit; 10 FG articles failed. Restored: `ZUOM = uom || 'KG'`.
+
 ## 2026-12-24 — Fabric Article: the picked UOM now goes to SAP
 
 - `ZMM_FAB_ART_CREATION_RFC` gets `ZUOM` = `fabric_article_data.uom` (YD / KG / M) instead of the fixed `KG` (`zmmFabArtCreationService.ts`). It becomes the base unit (MARA-MEINS) and Modify cannot change it later.

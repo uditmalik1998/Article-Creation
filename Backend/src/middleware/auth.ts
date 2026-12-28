@@ -461,6 +461,40 @@ const APPROVAL_ROLES = new Set(['ADMIN', 'APPROVER', 'CATEGORY_HEAD', 'SUB_DIVIS
 export type ArticleType = 'FG' | 'FABRIC' | 'GM';
 
 /**
+ * "Can't approve" access (Admin › Users › Article access, 2026-12-28): stored as FG_NO_APPROVE /
+ * FABRIC_NO_APPROVE / GM_NO_APPROVE instead of the plain type. The user works like a Creator in
+ * that area — opens it and edits values — but cannot approve, submit, reject or retry to SAP.
+ */
+export const noApproveValue = (type: ArticleType): string => `${type}_NO_APPROVE`;
+
+/** Whether the user's article types include this area, with full or "can't approve" access. */
+export const typesInclude = (types: string[] | null | undefined, type: ArticleType): boolean =>
+  !!types && (types.includes(type) || types.includes(noApproveValue(type)));
+
+/** ADMIN is never limited; "can't approve" wins if both values are ever stored. */
+export const cannotApproveType = (user: Request['user'], type: ArticleType): boolean =>
+  !!user && String(user.role) !== 'ADMIN' && (user.articleTypes ?? []).includes(noApproveValue(type));
+
+/** Guards approve / submit / reject / SAP retry. Users without a "can't approve" type are not affected. */
+export const blockCannotApprove = (...areas: ArticleType[]) => (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): void => {
+  const area = areas.find((t) => cannotApproveType(req.user, t));
+  if (area) {
+    const label = area === 'FABRIC' ? 'Fabric' : area;
+    res.status(403).json({
+      success: false,
+      error: `You can edit ${label} articles but not approve, submit or reject them.`,
+      code: 'CANNOT_APPROVE',
+    });
+    return;
+  }
+  next();
+};
+
+/**
  * Article-type access from Admin › Users. A user with no article types keeps
  * today's role-only behaviour; otherwise only the picked types are allowed.
  * ADMIN is never restricted.
@@ -469,7 +503,7 @@ export const hasArticleTypeAccess = (user: Request['user'], type: ArticleType): 
   if (!user) return false;
   if (String(user.role) === 'ADMIN') return true;
   const types = user.articleTypes ?? [];
-  return types.length === 0 || types.includes(type);
+  return types.length === 0 || typesInclude(types, type);
 };
 
 /** Blocks the list / approve endpoints of an article area the user's article types exclude. */

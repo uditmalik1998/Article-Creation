@@ -18,6 +18,7 @@ import { GMArticleList, type ApproverArticleListProps } from '../components/GMAr
 import type { ApproverItem } from '../types';
 import { ArticleHistoryButton } from '../../approver/components/ArticleHistoryButton';
 import { APP_CONFIG } from '../../../constants/app/config';
+import { cannotApproveType, CANNOT_APPROVE_TIP } from '../../../shared/utils/articleTypeAccess';
 import { getMcCodeByMajorCategory } from '../../../data/majorCategoryMcCodeMap';
 import {
   preloadGMGridFor,
@@ -175,7 +176,9 @@ export default function ArticleDetailPage({
     mcDesByMajCat: Record<string, string[]>;
   }>({ divisions: [], subDivsByDiv: {}, majCatsBySubDiv: {}, mcDesByMajCat: {} });
 
-  const canApprove = user?.role != null && approveRoles.includes(user.role);
+  // Admin › Users "Can't approve": edits like a Creator, no submit / reject / SAP retry.
+  const noApprove = cannotApproveType(user, 'GM');
+  const canApprove = !noApprove && user?.role != null && approveRoles.includes(user.role);
   const isBodyArticlePage = skipMandatoryFieldsCheck;
   // Confirm button: visible to everyone on body article page EXCEPT BODY_APPROVER
   const canCreatorConfirm = isBodyArticlePage && user?.role !== 'BODY_APPROVER';
@@ -663,7 +666,7 @@ export default function ArticleDetailPage({
                       ? 'SAP sync failed'
                       : 'Creating in SAP…'}
                   </span>
-                  {currentItem.sapSyncStatus === 'FAILED' && !currentItem.sapArticleId && (
+                  {!noApprove && currentItem.sapSyncStatus === 'FAILED' && !currentItem.sapArticleId && (
                     <Button size="sm" variant="outline" onClick={doRetrySync} className="mr-1 h-7 px-2 text-[12px]">
                       <RotateCw className="h-3.5 w-3.5" /> Retry SAP
                     </Button>
@@ -692,7 +695,7 @@ export default function ArticleDetailPage({
                   <RotateCcw /> Revert
                 </Button>
               )}
-              <Tooltip title={!canApprove ? 'Only Approver, Sub-Division Head, Category Head or Admin can reject articles' : undefined}>
+              <Tooltip title={noApprove ? CANNOT_APPROVE_TIP : !canApprove ? 'Only Approver, Sub-Division Head, Category Head or Admin can reject articles' : undefined}>
                 {/* span wrapper: disabled <button> swallows pointer events; span keeps hover alive */}
                 <span className="inline-block">
                   <Button size="sm" variant="outline"
@@ -710,7 +713,9 @@ export default function ArticleDetailPage({
                 side="bottom"
                 contentClassName="bg-white text-foreground border border-border p-0 max-w-xs shadow-lg"
                 title={
-                  !canApprove
+                  noApprove
+                    ? CANNOT_APPROVE_TIP
+                    : !canApprove
                     ? 'Only Approver, Sub-Division Head, Category Head or Admin can approve articles'
                     : approveBlockedReasons.length > 0
                     ? (

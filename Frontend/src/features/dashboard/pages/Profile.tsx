@@ -283,7 +283,7 @@ export default function Profile() {
                   <Field label="SUB-DIVISIONS">{subDivs.length ? subDivs.join(', ') : '—'}</Field>
                   <Field label="ARTICLE TYPES">
                     {user.articleTypes?.length
-                      ? <span className="flex flex-wrap gap-1.5">{user.articleTypes.map((t) => <Chip key={t}>{t}</Chip>)}</span>
+                      ? <span className="flex flex-wrap gap-1.5">{user.articleTypes.map((t) => <Chip key={t}>{t.endsWith('_NO_APPROVE') ? `${t.replace('_NO_APPROVE', '')} (CAN'T APPROVE)` : t}</Chip>)}</span>
                       : '—'}
                   </Field>
                 </div>

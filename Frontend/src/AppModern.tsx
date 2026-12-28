@@ -118,7 +118,7 @@ const ExpenseRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => 
   return <>{children}</>;
 };
 
-const ARTICLE_AREA_HOME = { FG: '/approver', FABRIC: '/fabric-article', GM: '/gm-article' } as const;
+const ARTICLE_AREA_HOME = { FG: '/approver', FG_NO_APPROVE: '/approver', FABRIC: '/fabric-article', FABRIC_NO_APPROVE: '/fabric-article', GM: '/gm-article', GM_NO_APPROVE: '/gm-article' } as const;
 
 const ApproverRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const location = useLocation();

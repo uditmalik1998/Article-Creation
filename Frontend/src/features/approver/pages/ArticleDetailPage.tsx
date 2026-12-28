@@ -26,6 +26,7 @@ import { getLivePkgSaved, useLivePkgSavedVersion } from '../components/PkgCostCa
 import { guardLeave, registerLeaveGuard } from '../../../shared/utils/leaveGuard';
 import type { ApproverItem } from '../types';
 import { APP_CONFIG } from '../../../constants/app/config';
+import { cannotApproveType, CANNOT_APPROVE_TIP } from '../../../shared/utils/articleTypeAccess';
 import { addNotification } from '../../../shared/services/notifications/notificationStore';
 import { getMcCodeByMajorCategory } from '../../../data/majorCategoryMcCodeMap';
 import {
@@ -334,9 +335,11 @@ export default function ArticleDetailPage({
   // Maps itemId → number of variants missing weight (for Save & Submit gate)
 
 
-  const canApprove = user?.role === 'ADMIN' || user?.role === 'APPROVER' || user?.role === 'CATEGORY_HEAD' || user?.role === 'SUB_DIVISION_HEAD' || user?.role === 'PO_COMMITTEE' || user?.role === 'PD' || (extraApproverRoles.length > 0 && extraApproverRoles.includes(user?.role));
+  // Admin › Users "Can't approve": edits like a Creator, no submit / reject / SAP retry.
+  const noApprove = cannotApproveType(user, 'FG');
+  const canApprove = !noApprove && (user?.role === 'ADMIN' || user?.role === 'APPROVER' || user?.role === 'CATEGORY_HEAD' || user?.role === 'SUB_DIVISION_HEAD' || user?.role === 'PO_COMMITTEE' || user?.role === 'PD' || (extraApproverRoles.length > 0 && extraApproverRoles.includes(user?.role)));
   // CREATOR can reject FG articles but not approve them.
-  const canReject = canApprove || user?.role === 'CREATOR';
+  const canReject = !noApprove && (canApprove || user?.role === 'CREATOR');
 
   // ─── Init ───────────────────────────────────────────────────────────────────
 
@@ -1392,7 +1395,7 @@ export default function ArticleDetailPage({
                       ? 'SAP sync failed'
                       : 'Creating in SAP…'}
                   </span>
-                  {currentItem.sapSyncStatus === 'FAILED' && !currentItem.sapArticleId && (
+                  {!noApprove && currentItem.sapSyncStatus === 'FAILED' && !currentItem.sapArticleId && (
                     <Button size="sm" variant="outline" onClick={doRetrySync} className="mr-1 h-7 px-2 text-[12px]">
                       <RotateCw className="h-3.5 w-3.5" /> Retry SAP
                     </Button>
@@ -1424,7 +1427,7 @@ export default function ArticleDetailPage({
                   <Copy /> Big Size
                 </Button>
               )}
-              <Tooltip title={!canReject ? 'Only Creator, Approver, Sub-Division Head, Category Head or Admin can reject articles' : undefined}>
+              <Tooltip title={noApprove ? CANNOT_APPROVE_TIP : !canReject ? 'Only Creator, Approver, Sub-Division Head, Category Head or Admin can reject articles' : undefined}>
                 {/* span wrapper: disabled <button> swallows pointer events; span keeps hover alive */}
                 <span className="inline-block">
                   <Button size="sm" variant="outline"
@@ -1440,7 +1443,9 @@ export default function ArticleDetailPage({
                 side="bottom"
                 contentClassName="bg-white text-foreground border border-border p-0 max-w-xs shadow-lg"
                 title={
-                  !canApprove
+                  noApprove
+                    ? CANNOT_APPROVE_TIP
+                    : !canApprove
                     ? 'Only Approver, Sub-Division Head, Category Head or Admin can approve articles'
                     : approveBlockedReasons.length > 0
                     ? (
