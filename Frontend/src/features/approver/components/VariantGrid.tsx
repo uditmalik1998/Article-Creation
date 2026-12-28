@@ -112,6 +112,15 @@ interface VariantGridProps<T extends VariantGridRow> {
   renderRowAction?: (v: T) => React.ReactNode;
   /** GM: every text size 2px larger. */
   large?: boolean;
+  /**
+   * Fabric SRM articles (2026-12-28): colours have no sizes, so each colour is one row —
+   * no colour group headers, and the columns are photo, colour, vendor, rate, SAP article, status.
+   */
+  colourRows?: {
+    /** Full name of a colour code; the code is shown next to it. */
+    colorName: (code: string) => string | undefined;
+    renderPhoto: (v: T) => React.ReactNode;
+  };
   /** FG (2026-11-25): text ~1.5px larger and every column (header + cells) centred. */
   fgStyle?: boolean;
 }
@@ -138,6 +147,7 @@ function VariantGrid<T extends VariantGridRow>({
   renderRowAction,
   large = false,
   fgStyle = false,
+  colourRows,
 }: VariantGridProps<T>) {
   const fs = large ? FONT_LG : fgStyle ? FONT_MD : FONT;
   // Column alignment: FG centres every column (header and cells line up);
@@ -219,7 +229,15 @@ function VariantGrid<T extends VariantGridRow>({
   // Every data column has a minimum width plus a share (fr) of the spare width,
   // so extra space is spread evenly across the row instead of pooling in one
   // column (mid-row gap) or at the end.
-  const gridTemplateColumns = [
+  const gridTemplateColumns = colourRows ? [
+    '40px',
+    '64px', // photo
+    'minmax(190px,1.6fr)', // colour
+    'minmax(170px,1.6fr)', // vendor
+    'minmax(80px,0.6fr)', // rate
+    'minmax(150px,1.2fr)', // sap article #
+    'minmax(120px,1fr)', // status
+  ].join(' ') : [
     '40px',
     'minmax(56px,0.6fr)', // size
     'minmax(110px,1.1fr)', // color
@@ -234,6 +252,10 @@ function VariantGrid<T extends VariantGridRow>({
     ...(renderRowAction ? ['80px'] : []),
   ].join(' ');
   const gridStyle = { gridTemplateColumns };
+  // Slate ticks (the default checkbox is coral).
+  const tick = colourRows
+    ? 'border-slate-500 data-[state=checked]:border-slate-800 data-[state=checked]:bg-slate-800 data-[state=indeterminate]:text-slate-800'
+    : undefined;
 
   return (
     <div className="overflow-hidden rounded-lg border border-slate-300 bg-white">
@@ -330,7 +352,7 @@ function VariantGrid<T extends VariantGridRow>({
       ) : (
         <>
           <div className="overflow-x-auto">
-            <div className="min-w-[1180px]">
+            <div className={colourRows ? 'min-w-[840px]' : 'min-w-[1180px]'}>
               {/* Header */}
               <div
                 className={cn('grid items-center border-b border-slate-200 bg-slate-50 font-semibold tracking-wider text-slate-600', fs.xs)}
@@ -339,22 +361,34 @@ function VariantGrid<T extends VariantGridRow>({
                 <div className="flex justify-center py-2">
                   <Checkbox
                     aria-label="Select all variants"
+                    className={tick}
                     checked={allSelected ? true : selectedIds.length > 0 ? 'indeterminate' : false}
                     disabled={selectableIds.length === 0}
                     onCheckedChange={() => setSelected(allSelected ? new Set() : new Set(selectableIds))}
                   />
                 </div>
-                <div className={cn('px-2 py-2', txt)}>SIZE</div>
-                <div className={cn('px-2 py-2', txt)}>COLOR</div>
-                <div className={cn('px-2 py-2', txt)}>MAJ. CAT</div>
-                <div className={cn('px-2 py-2', txt)}>DIV</div>
-                <div className={cn('px-2 py-2', txt)}>VENDOR</div>
-                <div className={cn('px-2 py-2', num)}>RATE</div>
-                <div className={cn('px-2 py-2', num)}>MRP</div>
-                {weight && (
-                  <div className={cn('px-2 py-2', txt)}>
-                    WEIGHT <span className="text-red-600">*</span>
-                  </div>
+                {colourRows ? (
+                  <>
+                    <div className={cn('px-2 py-2', txt)}>PHOTO</div>
+                    <div className={cn('px-2 py-2', txt)}>COLOR</div>
+                    <div className={cn('px-2 py-2', txt)}>VENDOR</div>
+                    <div className={cn('px-2 py-2', num)}>RATE</div>
+                  </>
+                ) : (
+                  <>
+                    <div className={cn('px-2 py-2', txt)}>SIZE</div>
+                    <div className={cn('px-2 py-2', txt)}>COLOR</div>
+                    <div className={cn('px-2 py-2', txt)}>MAJ. CAT</div>
+                    <div className={cn('px-2 py-2', txt)}>DIV</div>
+                    <div className={cn('px-2 py-2', txt)}>VENDOR</div>
+                    <div className={cn('px-2 py-2', num)}>RATE</div>
+                    <div className={cn('px-2 py-2', num)}>MRP</div>
+                    {weight && (
+                      <div className={cn('px-2 py-2', txt)}>
+                        WEIGHT <span className="text-red-600">*</span>
+                      </div>
+                    )}
+                  </>
                 )}
                 <div className={cn('px-2 py-2', txt)}>SAP ARTICLE #</div>
                 <div className={cn('px-2 py-2', txt)}>STATUS</div>
@@ -371,6 +405,7 @@ function VariantGrid<T extends VariantGridRow>({
                 return (
                   <React.Fragment key={color}>
                     {/* Colour group header with Delete colour */}
+                    {!colourRows && (
                     <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/70 px-3 py-1.5">
                       <span className="flex items-center gap-2">
                         <span className={cn('rounded bg-slate-800 px-1.5 py-0.5 font-bold tracking-wide text-white', fs.sm)}>{color}</span>
@@ -396,6 +431,7 @@ function VariantGrid<T extends VariantGridRow>({
                         </Popconfirm>
                       )}
                     </div>
+                    )}
 
                     {rows.map((v) => {
                       const selectable = isSelectable(v);
@@ -411,23 +447,42 @@ function VariantGrid<T extends VariantGridRow>({
                         >
                           <div className="flex justify-center">
                             <Checkbox
-                              aria-label={`Select variant ${v.variantSize ?? ''}`}
+                              aria-label={`Select variant ${colourRows ? color : v.variantSize ?? ''}`}
+                              className={tick}
                               checked={isSel}
                               disabled={!selectable}
                               onCheckedChange={() => toggleSelect(v.id)}
                             />
                           </div>
-                          <div className={cn('px-2 font-bold text-slate-900', txt)}>{v.variantSize || '—'}</div>
-                          <div className={cn('truncate px-2 font-semibold text-slate-800', txt)}>
-                            {v.variantColor || v.colour || fallbackColor || '—'}
-                          </div>
-                          {/* Inherited from the article — greyed */}
-                          <div className={cn('truncate px-2 text-slate-500', txt)}>{v.majorCategory || '—'}</div>
-                          <div className={cn('truncate px-2 text-slate-500', txt)}>{v.division || '—'}</div>
-                          <div className={cn('truncate px-2 text-slate-500', txt)}>{v.vendorName || v.vendorCode || '—'}</div>
-                          <div className={cn('px-2 font-mono text-slate-500', num)}>{v.rate != null ? String(v.rate) : '—'}</div>
-                          <div className={cn('px-2 font-mono text-slate-500', num)}>{v.mrp != null ? String(v.mrp) : '—'}</div>
-                          {weight && <div className="px-1.5">{weight.renderCell(v)}</div>}
+                          {colourRows ? (
+                            <>
+                              <div className={cn('px-2 py-1.5', cellBox)}>{colourRows.renderPhoto(v)}</div>
+                              <div className={cn('flex min-w-0 items-center gap-2 px-2', cellBox)}>
+                                {colourRows.colorName(color) && (
+                                  <span className="truncate font-semibold text-slate-900" title={colourRows.colorName(color)}>
+                                    {colourRows.colorName(color)}
+                                  </span>
+                                )}
+                                <span className={cn('shrink-0 rounded bg-slate-800 px-1.5 py-0.5 font-bold tracking-wide text-white', fs.sm)}>{color}</span>
+                              </div>
+                              <div className={cn('truncate px-2 text-slate-600', txt)} title={v.vendorName || undefined}>{v.vendorName || v.vendorCode || '—'}</div>
+                              <div className={cn('px-2 font-mono text-slate-600', num)}>{v.rate != null ? String(v.rate) : '—'}</div>
+                            </>
+                          ) : (
+                            <>
+                              <div className={cn('px-2 font-bold text-slate-900', txt)}>{v.variantSize || '—'}</div>
+                              <div className={cn('truncate px-2 font-semibold text-slate-800', txt)}>
+                                {v.variantColor || v.colour || fallbackColor || '—'}
+                              </div>
+                              {/* Inherited from the article — greyed */}
+                              <div className={cn('truncate px-2 text-slate-500', txt)}>{v.majorCategory || '—'}</div>
+                              <div className={cn('truncate px-2 text-slate-500', txt)}>{v.division || '—'}</div>
+                              <div className={cn('truncate px-2 text-slate-500', txt)}>{v.vendorName || v.vendorCode || '—'}</div>
+                              <div className={cn('px-2 font-mono text-slate-500', num)}>{v.rate != null ? String(v.rate) : '—'}</div>
+                              <div className={cn('px-2 font-mono text-slate-500', num)}>{v.mrp != null ? String(v.mrp) : '—'}</div>
+                              {weight && <div className="px-1.5">{weight.renderCell(v)}</div>}
+                            </>
+                          )}
                           <div className={cn('px-2 font-mono text-slate-900', fs.md, txt)}>
                             {v.sapArticleId || <span className="text-slate-400">—</span>}
                           </div>
@@ -443,8 +498,14 @@ function VariantGrid<T extends VariantGridRow>({
           </div>
 
           <div className={cn('flex flex-wrap justify-between gap-2 bg-slate-50 px-3 py-2 text-slate-500', fs.smd)}>
-            <span>Grey columns are inherited from the article — edit them on the cards above.</span>
-            <span>Sorted by size: XS → 5XL</span>
+            {colourRows ? (
+              <span>Vendor and rate are copied from the article when the colour is added.</span>
+            ) : (
+              <>
+                <span>Grey columns are inherited from the article — edit them on the cards above.</span>
+                <span>Sorted by size: XS → 5XL</span>
+              </>
+            )}
           </div>
         </>
       )}

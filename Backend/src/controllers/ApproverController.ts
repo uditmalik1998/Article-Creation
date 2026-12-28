@@ -8340,7 +8340,7 @@ export class ApproverController {
 
     static addFabricArticleVariants = async (req: Request, res: Response) => {
         const { genericId } = req.params;
-        const { colors, colorImages } = req.body as { colors?: string[]; colorImages?: Record<string, string> };
+        const { colors } = req.body as { colors?: string[] };
 
         if (!Array.isArray(colors) || colors.length === 0) {
             return res.status(400).json({ error: 'colors array is required' });
@@ -8374,7 +8374,8 @@ export class ApproverController {
                         designNumber:         parent.designNumber ?? null,
                         // Fabric: rate = parent's rate (sent to SAP as NET_PRICE and MRP); mrp stays empty in the DB.
                         rate:                 parent.rate ?? null,
-                        imageUrl:             colorImages?.[color] ?? parent.imageUrl ?? null,
+                        // Fabric colours have no photo of their own: always the generic's (2026-12-28).
+                        imageUrl:             parent.imageUrl ?? null,
                         userName:             parent.userName ?? null,
                     },
                 })

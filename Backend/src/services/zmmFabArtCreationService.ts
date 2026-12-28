@@ -391,6 +391,12 @@ export async function submitFabricArticles(
                             where: { id: row.id },
                             data: { imageUrl: r2Url },
                         });
+                        // Colours that use the generic's photo follow it to the stamped copy;
+                        // ones with their own uploaded photo (before 2026-12-28) keep it.
+                        await prisma.fabricVariantArticleData.updateMany({
+                            where: { genericArticleId: row.id, imageUrl: row.imageUrl },
+                            data: { imageUrl: r2Url },
+                        });
                     } else {
                         console.warn(`[ZMM_FAB_RFC] Image fetch failed (${imgRes.status}) for row ${row.id} — skipping R2 upload`);
                     }

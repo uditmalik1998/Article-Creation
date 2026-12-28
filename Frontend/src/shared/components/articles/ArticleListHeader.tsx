@@ -64,9 +64,13 @@ export const ArticleListHeader: React.FC<ArticleListHeaderProps> = ({
         <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-600">
           <Sparkles className="h-3.5 w-3.5 text-white" />
         </div>
-        <div className="font-display truncate text-[15px] font-semibold leading-tight tracking-tight">{title}</div>
-        <span className="truncate text-[12px] text-slate-300">
-          {[scope || null, `${totalCount.toLocaleString('en-IN')} articles`].filter(Boolean).join(' · ')}
+        <div className="font-display shrink-0 text-[15px] font-semibold leading-tight tracking-tight">{title}</div>
+        {/* A long sub-division list stops at half the header; the count always shows. */}
+        {scope && (
+          <span className="min-w-0 max-w-[50%] truncate text-[12px] text-slate-300" title={scope.split(',').join(', ')}>{scope}</span>
+        )}
+        <span className="shrink-0 whitespace-nowrap text-[12px] text-slate-300">
+          {scope ? '· ' : ''}{totalCount.toLocaleString('en-IN')} articles
         </span>
       </div>
       {divisionTabs || <div className="pb-1" />}

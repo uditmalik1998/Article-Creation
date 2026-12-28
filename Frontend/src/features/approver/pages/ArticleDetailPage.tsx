@@ -1335,7 +1335,8 @@ export default function ArticleDetailPage({
       <div className={cn('sticky top-0 z-30 -mx-1 px-1 pt-1', isComboItem ? 'mb-2' : 'mb-0')}>
         <div className={cn('overflow-hidden border border-slate-800 shadow-[var(--shadow-md)]', isComboItem ? 'rounded-xl' : 'rounded-t-xl')}>
           <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-white" style={{ background: '#1e293b' }}>
-            <div className="flex min-w-0 items-center gap-2.5">
+            {/* At most half the header, so a long sub-division list ends in "…" and the buttons stay on this row. */}
+            <div className="flex min-w-0 items-center gap-2.5 md:max-w-[50%]">
               {/* Back button */}
               <Button size="sm" variant="ghost" onClick={() => guardLeave(() => navigate(buildBackUrl(), {
                   state: navState?.filters ? { restoreFilters: navState.filters } : undefined,
@@ -1354,14 +1355,14 @@ export default function ArticleDetailPage({
                     : 'Article Detail'}
                 </div>
                 {user?.division && (
-                  <div className="truncate text-[10px] font-medium text-white/65">
+                  <div className="truncate text-[10px] font-medium text-white/65" title={user.subDivision ? String(user.subDivision).split(',').join(', ') : undefined}>
                     {formatDivisionLabel(user.division)}{user.subDivision ? ` · ${user.subDivision}` : ''}
                   </div>
                 )}
               </div>
               {/* Prev / Next nav */}
               {totalCount > 0 && (
-                <div className="ml-2 flex items-center gap-0.5 rounded-lg bg-white/10 px-1 py-0.5">
+                <div className="ml-2 flex shrink-0 whitespace-nowrap items-center gap-0.5 rounded-lg bg-white/10 px-1 py-0.5">
                   <Button size="sm" variant="ghost" onClick={goPrev} disabled={isFirstArticle}
                     className="h-6 px-1.5 text-white hover:bg-white/15 hover:text-white disabled:opacity-30">
                     <ChevronLeft />

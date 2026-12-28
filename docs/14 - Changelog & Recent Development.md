@@ -5,6 +5,21 @@
 
 ---
 
+## 2026-12-28 — Fabric variants table and Add Color popup in the FG style
+
+- `FabricArticleVariantSubTable.tsx` now uses the shared `VariantGrid` (new `colourRows` mode: one row per colour, columns photo / colour name + code / vendor / rate / SAP article / status), with All / Not synced filters and select + Delete. MRP column removed (Fabric keeps only the rate).
+- Add Color popup matches FG: ink header, searchable colour list grouped by family, selected chips, "Done" bar. The picker moved to `ColorDropdown.tsx`, shared with FG (FG looks the same).
+- Retry shows only once the article has a SAP number; the table refreshes after Save & Submit.
+
+## 2026-12-28 — Fabric: Add Color without image upload
+
+- Fabric Article New + Created: Add Color Variants is one step (pick colours → Add). A fabric colour always uses the generic's `image_url`; the server ignores uploaded images.
+- When SAP creates the generic and its image moves to the stamped `fabric_article/<no>` copy, colours using the generic's image get the new link too (`zmmFabArtCreationService.ts`). Older variants with their own uploaded photo are unchanged. FG and GM still ask for images.
+
+## 2026-12-28 — Article page headers: long sub-division list
+
+- The user's sub-division line takes at most half the header, then "…" (full list on hover), so the action buttons stay on the same row. FG, Fabric, GM and Body article pages, plus all article lists, where the article count now always shows (`ArticleListHeader.tsx`).
+
 ## 2026-12-28 — Fabric Article: Reject now works, Revert added
 
 - Reject on the Fabric Article tab posted to `/approver/reject`, which only updates `extraction_results_flat`. No fabric row changed, but the page said "Items rejected".
