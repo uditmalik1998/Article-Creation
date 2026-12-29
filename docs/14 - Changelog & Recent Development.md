@@ -5,6 +5,12 @@
 
 ---
 
+## 2026-12-29 — Fabric FG New / FG Created: SEGMENT in the BOM card, by fabric rate
+
+- BOM card on FG New Article and FG Created shows **SEGMENT** (read-only). On FG New it follows VENDOR FABRIC RATE + division (same E / V / P / SP limits as the Fabric New Article page) and is corrected when a pending article is opened. FG Created shows the saved value.
+- **Create Fabric Article** (FG FAB card, New + Created pages) now sets the fabric segment from the vendor fabric rate (`Backend/src/utils/fabricSegment.ts`), which goes to SAP as `PRICE_BAND_CATEGORY`. Before, it copied the garment's own segment (by garment MRP).
+- FG fabric articles created before this keep their old segment in the DB and SAP.
+
 ## 2026-12-28 — GM articles: SAP errors in easy words
 
 - `sapDisplayError.ts` has a new rule for "Specify an internal interval" (number range not set up in SAP, contact the MDM team). It also applies to FG `display_error`.
