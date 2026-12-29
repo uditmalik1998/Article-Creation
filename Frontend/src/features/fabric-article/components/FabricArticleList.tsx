@@ -113,6 +113,7 @@ const fetchFabricGridValues = (): Promise<FabGridValues> => {
 };
 
 // Fabric Segment master (by cost = RATE): upper limit of E, V, P per division; above P is SP.
+// Same rule as Backend utils/fabricSegment.ts (Create Fabric Article from FG) — keep both in step.
 const FABRIC_SEGMENT_LIMITS: Record<'WOVEN' | 'KNITS' | 'DENIM', [number, number, number]> = {
   WOVEN: [80, 125, 200],
   KNITS: [300, 400, 500],
@@ -121,7 +122,7 @@ const FABRIC_SEGMENT_LIMITS: Record<'WOVEN' | 'KNITS' | 'DENIM', [number, number
 
 /** Division is stored as K / Knits / KNITS, W / Woven, D / Denim — read its first letter. */
 const fabricSegmentDivision = (division: string | null | undefined): keyof typeof FABRIC_SEGMENT_LIMITS | null => {
-  const d = String(division ?? '').trim().toUpperCase();
+  const d = String(division ?? '').trim().toUpperCase().replace(/^RFD_/, '');
   if (d.startsWith('K')) return 'KNITS';
   if (d.startsWith('D')) return 'DENIM';
   if (d.startsWith('W')) return 'WOVEN';
@@ -480,7 +481,9 @@ const ArticleCard = React.memo(
 
     // SEGMENT is not editable: it always follows RATE + division (Fabric Segment master).
     // Also corrects articles saved before this rule.
-    const segRate = String((localValues['mrp'] !== undefined ? localValues['mrp'] : item.mrp) ?? '');
+    // FG pages: `mrp` holds the garment MRP, so the VENDOR FABRIC RATE is used there.
+    const segRateField = isFGMode ? 'fabricRate' : 'mrp';
+    const segRate = String((localValues[segRateField] !== undefined ? localValues[segRateField] : (item as any)[segRateField]) ?? '');
     const segDivision = String((localValues['division'] !== undefined ? localValues['division'] : item.division) ?? '')
       || String((localValues['fabDiv'] !== undefined ? localValues['fabDiv'] : (item as any).fabDiv) ?? '');
     useEffect(() => {
@@ -857,9 +860,9 @@ const ArticleCard = React.memo(
         return;
       }
       const updates: Record<string, string | null> = { [field]: value, ...(extra ?? {}) };
-      if (field === 'mrp' || field === 'division') {
+      if (!isModifyMode && (field === segRateField || field === 'division')) { // created: segment stays as sent to SAP
         const seg = computeFabricSegment(
-          field === 'mrp' ? value : getValue('mrp'),
+          field === segRateField ? value : getValue(segRateField),
           (field === 'division' ? value : getValue('division')) || getValue('fabDiv'),
         );
         if (seg) updates['segment'] = seg;
@@ -2196,9 +2199,8 @@ const ArticleCard = React.memo(
                         { label: 'ARTICLE FASHION TYPE', field: 'articleFashionType', editable: true, mandatory: true, isDropdown: true, isColor: false, isMarkdown: false, boldLabel: true },
                         // BUYING_TYPE: fixed PLANNED / READY, mandatory, DB only (not sent to SAP).
                         { label: 'BUYING_TYPE', field: 'buyingType', editable: true, mandatory: true, isDropdown: true, isColor: false, isMarkdown: false, boldLabel: true },
-                        ...(!isFGMode ? [
-                          { label: 'SEGMENT', field: 'segment', editable: false, mandatory: true, isDropdown: false, isColor: false, isMarkdown: false, boldLabel: true },
-                        ] : []),
+                        // Read-only: follows RATE (SRM) or VENDOR FABRIC RATE (FG pages).
+                        { label: 'SEGMENT', field: 'segment', editable: false, mandatory: !isFGMode, isDropdown: false, isColor: false, isMarkdown: false, boldLabel: true },
                         ...(isFGMode ? [
                           { label: 'VENDOR FABRIC RATE', field: 'fabricRate', editable: true, mandatory: false, isDropdown: false, isColor: false, isMarkdown: false },
                           { label: 'V2 FABRIC RATE', field: 'v2FabricRate', editable: true, mandatory: false, isDropdown: false, isColor: false, isMarkdown: false },

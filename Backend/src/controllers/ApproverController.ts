@@ -22,6 +22,7 @@ import { getExcludedDescriptionFields } from '../utils/categoryFieldVisibility';
 import { prismaClient as prisma } from '../utils/prisma';
 import { typesInclude } from '../middleware/auth';
 import { buildSapDisplayError } from '../services/sapDisplayError';
+import { computeFabricSegment } from '../utils/fabricSegment';
 import { syncGenericToVariants, addColorVariants, getSizesForMajCat, rebuildVariantsForMajCat, parseBigSizeSizes, syncVariantSizesWithMaster, activeSizesToMatch } from '../services/variantCreationService';
 import { hasVendorCode, isValidVendorCode, normalizeVendorCode } from '../utils/vendorCode';
 import { getSetMcIndex, setProblems, SET_PARTS_USE_SET_MC, normalMcForCategory } from '../services/setMcMasterService';
@@ -8890,7 +8891,8 @@ export class ApproverController {
                 designNumber:             item.designNumber,
                 pptNumber:                item.pptNumber,
                 rate:                     item.mrp ?? null,
-                segment:                  item.segment ?? null,
+                // By vendor fabric rate (Fabric Segment master), not the garment's own segment (2026-12-29).
+                segment:                  computeFabricSegment(item.vendorFabricRate, mapped.division),
                 imageUrl:                 item.imageUrl,
                 userName:                 item.userName,
                 division:                 mapped.division,
