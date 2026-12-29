@@ -65,7 +65,7 @@ const AdminCreateUserSchema = z.object({
   subDivision: z.union([z.string(), z.array(z.string())]).optional().nullable(),
   // Coarse business-unit tag — independent of division/subDivision above,
   // see the doc comment on User.businessDivision in schema.prisma.
-  businessDivision: z.enum(['MENS', 'KIDS', 'LADIES', 'PD', 'MDM']).optional().nullable(),
+  businessDivision: z.enum(['MENS', 'KIDS', 'LADIES', 'PD', 'FABRIC', 'MDM']).optional().nullable(),
   // FG / Fabric / GM — a user can work on more than one. *_NO_APPROVE = edits, but cannot approve.
   articleTypes: z.array(z.enum(['FG', 'FG_NO_APPROVE', 'FABRIC', 'FABRIC_NO_APPROVE', 'GM', 'GM_NO_APPROVE'])).optional()
     .refine((t) => !['FG', 'FABRIC', 'GM'].some((a) => t?.includes(a as any) && t.includes(`${a}_NO_APPROVE` as any)),
@@ -8183,6 +8183,8 @@ export type ExpenseTableColumn = {
    * for rendering; unused by this file's search/sort/editable-allowlist logic. */
   type?: 'date' | 'boolean';
   align?: 'left' | 'right' | 'center';
+  /** Longest text the DB column takes — checked when rows are bulk-added. */
+  maxLength?: number;
 };
 
 /** Which change-request operations a table accepts, beyond editing a field.
@@ -8203,6 +8205,10 @@ export interface ExpenseTableCapabilities {
   allowDelete?: boolean;
   /** Editable column keys that must be non-empty on a CREATE. */
   requiredOnCreate?: string[];
+  /** Columns that together may appear only once in the table (its DB unique
+   * key). A bulk add leaves out rows that match on these alone; without it a
+   * row counts as existing only when every editable column matches. */
+  uniqueKeys?: string[];
 }
 
 export interface RawExpenseTableConfig extends ExpenseTableCapabilities {
@@ -8568,11 +8574,15 @@ export const EXPENSE_TABLE_REGISTRY: Record<string, ExpenseTableConfig> = {
     delegateName: 'fabricMajCatGridValue',
     idColumn: 'id',
     idIsNumeric: true,
+    // "Add New Attributes Values" (2026-12-29) — new codes per attribute.
+    allowCreate: true,
+    requiredOnCreate: ['characteristic', 'code', 'fullForm'],
+    uniqueKeys: ['characteristic', 'code'],
     columns: [
       { key: 'id', label: 'ID', editable: false },
-      { key: 'characteristic', label: 'Characteristic' },
-      { key: 'code', label: 'Code' },
-      { key: 'fullForm', label: 'Full Form' },
+      { key: 'characteristic', label: 'Characteristic', maxLength: 50 },
+      { key: 'code', label: 'Code', maxLength: 100 },
+      { key: 'fullForm', label: 'Full Form', maxLength: 500 },
       { key: 'createdAt', label: 'Created At', type: 'date', editable: false },
       { key: 'updatedAt', label: 'Updated At', type: 'date', editable: false },
     ],
@@ -11274,7 +11284,7 @@ export function expenseRowSignature(row: Record<string, any>, keys: string[]): s
 }
 
 /**
- * Of `rows` (raw tables only), which already exist in the table with exactly
+ * Of `rows` (raw + prisma tables), which already exist in the table with exactly
  * the same values on `keys`? Looks them up by the first key's values, so it
  * is one query however many rows there are. Returns their signatures.
  */
@@ -11285,9 +11295,16 @@ export async function findExistingExpenseRows(
   client: PrismaOrTx = prisma
 ): Promise<Set<string>> {
   const config = EXPENSE_TABLE_REGISTRY[tableKey];
-  if (!config || config.kind !== 'raw' || rows.length === 0 || keys.length === 0) return new Set();
+  if (!config || config.kind === 'hierarchy' || rows.length === 0 || keys.length === 0) return new Set();
   const lead = keys[0];
   const leadValues = [...new Set(rows.map((r) => String(r[lead] ?? '')))];
+  if (config.kind === 'prisma') {
+    const found: Record<string, any>[] = await (client as any)[config.delegateName].findMany({
+      where: { [lead]: { in: leadValues } },
+      select: Object.fromEntries(keys.map((k) => [k, true])),
+    });
+    return new Set(found.map((r) => expenseRowSignature(r, keys)));
+  }
   const cols = Prisma.join(keys.map((k) => Prisma.raw(`"${k}"`)), ', ');
   const existing = await client.$queryRaw<Record<string, any>[]>(
     Prisma.sql`SELECT ${cols} FROM ${Prisma.raw(`"${config.tableName}"`)} WHERE ${Prisma.raw(`"${lead}"`)}::text = ANY(${leadValues})`
@@ -11295,7 +11312,7 @@ export async function findExistingExpenseRows(
   return new Set(existing.map((r) => expenseRowSignature(r, keys)));
 }
 
-/** Inserts many rows into a raw table with multi-row INSERTs (500 per
+/** Inserts many rows into a raw or prisma table with multi-row INSERTs (500 per
  * statement). Returns how many were inserted. */
 export async function applyExpenseRowsBulkInsert(
   tableKey: string,
@@ -11305,8 +11322,15 @@ export async function applyExpenseRowsBulkInsert(
   const config = EXPENSE_TABLE_REGISTRY[tableKey];
   if (!config) throw new Error(`Unknown table key: ${tableKey}`);
   if (!config.allowCreate && !config.allowBulkAdd) throw new Error(`Adding rows is not supported for "${tableKey}".`);
-  if (config.kind !== 'raw') throw new Error(`Bulk add is only supported for raw tables ("${tableKey}" is not).`);
+  if (config.kind === 'hierarchy') throw new Error(`Bulk add is not supported for "${tableKey}".`);
   if (rows.length === 0) return 0;
+  if (config.kind === 'prisma') {
+    let n = 0;
+    for (let i = 0; i < rows.length; i += 500) {
+      n += (await (client as any)[config.delegateName].createMany({ data: rows.slice(i, i + 500) })).count;
+    }
+    return n;
+  }
   const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))];
   const colTypes = await getRawColumnTypes(client, config.tableName, keys);
   const tableSql = Prisma.raw(`"${config.tableName}"`);
@@ -11336,7 +11360,7 @@ export async function getExpenseRowsByColumn(req: Request, res: Response) {
   const { column, value, includeId } = req.query as Record<string, string | undefined>;
   const config = EXPENSE_TABLE_REGISTRY[tableKey];
   if (!config) return res.status(404).json({ success: false, error: `Unknown table key: ${tableKey}` });
-  if (config.kind !== 'raw') return res.status(400).json({ success: false, error: 'Only supported for raw tables.' });
+  if (config.kind === 'hierarchy') return res.status(400).json({ success: false, error: 'Not supported for this table.' });
   // includeId=1 adds the row id (for "Delete major category"); the copy
   // flow leaves it out because ids can't be sent on new rows.
   const editable = [
@@ -11347,6 +11371,17 @@ export async function getExpenseRowsByColumn(req: Request, res: Response) {
     return res.status(400).json({ success: false, error: 'column and value are required.' });
   }
   try {
+    if (config.kind === 'prisma') {
+      const rows = await withPrismaRetry(() =>
+        (prisma as any)[config.delegateName].findMany({
+          where: { [column]: value },
+          select: Object.fromEntries(editable.map((k) => [k, true])),
+          orderBy: { [config.idColumn]: 'asc' },
+          take: 5000,
+        })
+      );
+      return res.json({ success: true, data: serializeBigInts(rows), columns: editable });
+    }
     const cols = Prisma.join(editable.map((k) => Prisma.raw(`"${k}"`)), ', ');
     const rows = await withPrismaRetry(() =>
       prisma.$queryRaw<Record<string, any>[]>(

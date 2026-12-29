@@ -4850,18 +4850,20 @@ export class ApproverController {
             approvalStatus: 'PENDING' as const,
             sapSyncStatus: SapSyncStatus.NOT_SYNCED,
             sapSyncMessage: null,
-            displayError: null,
             approvedBy: null,
             approvedAt: null,
         };
-        const result = await prisma.extractionResultFlat.updateMany({
-            where: { id: { in: ids }, approvalStatus: 'REJECTED' },
-            data: revertData,
-        });
-        await prisma.fgVariantArticleData.updateMany({
-            where: { genericArticleId: { in: ids }, approvalStatus: 'REJECTED' },
-            data: revertData,
-        });
+        // Together or not at all. display_error is only on the generic (no such column on variants).
+        const [result] = await prisma.$transaction([
+            prisma.extractionResultFlat.updateMany({
+                where: { id: { in: ids }, approvalStatus: 'REJECTED' },
+                data: { ...revertData, displayError: null },
+            }),
+            prisma.fgVariantArticleData.updateMany({
+                where: { genericArticleId: { in: ids }, approvalStatus: 'REJECTED' },
+                data: revertData,
+            }),
+        ]);
         void (async () => {
             for (const id of ids) {
                 await ApproverController.recordFgArticleHistory(

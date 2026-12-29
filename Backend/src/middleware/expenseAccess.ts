@@ -11,7 +11,7 @@
  */
 
 import { Request, Response, NextFunction } from 'express';
-import { getExpenseAccess } from '../services/expenseAccessService';
+import { getExpenseAccess, tableOwnerDivision } from '../services/expenseAccessService';
 
 type Operation = 'create' | 'update' | 'delete';
 
@@ -56,6 +56,15 @@ export function requireExpenseOperation(operation: Operation) {
     const allowed =
       operation === 'create' ? access.canCreate : operation === 'update' ? access.canUpdate : access.canDelete;
 
+    const owner = tableOwnerDivision(req.params.tableKey);
+    if (!allowed && owner && owner !== req.user.businessDivision) {
+      res.status(403).json({
+        success: false,
+        error: `Only ${owner[0]}${owner.slice(1).toLowerCase()} Division users and Admin can request changes to this table.`,
+        code: 'NO_EXPENSE_ACCESS',
+      });
+      return;
+    }
     if (!allowed) {
       res.status(403).json({
         success: false,

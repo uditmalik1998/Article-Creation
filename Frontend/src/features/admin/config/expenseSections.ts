@@ -66,10 +66,13 @@ export const sectionLabel = (tableKey: string): string =>
 
 /** How a BULK_ADD request's rows are shown (request popup, audit log):
  * `key` = the major category column, `group` = what rows are grouped by
- * (null = one list), `value` = the value shown per row. */
-export const BULK_ADD_LAYOUT: Record<string, { key: string; group: string | null; value: string; groupTitle: string; detail?: string[]; carry?: string[] }> = {
+ * (null = one list), `value` = the value shown per row, `pair` = its full
+ * form, shown next to it and typed by the approver as "CODE = FULL FORM". */
+export const BULK_ADD_LAYOUT: Record<string, { key: string; group: string | null; value: string; groupTitle: string; detail?: string[]; pair?: string; carry?: string[] }> = {
   'major-category-grid': { key: 'major_category', group: 'attribute_name', value: 'value', groupTitle: 'attributes' },
   'size-master': { key: 'major_category', group: null, value: 'size', groupTitle: 'sizes', carry: ['division', 'sub_division', 'mc_code'] },
   'segment-master': { key: 'major_category', group: null, value: 'segment_type', groupTitle: 'segments', detail: ['min', 'max'], carry: ['sub_division'] },
+  // No major category here — the attribute is both the key and the group.
+  'fabric-grid-values': { key: 'characteristic', group: 'characteristic', value: 'code', groupTitle: 'attributes', pair: 'fullForm' },
   'mandatory-grid': { key: 'major_category', group: null, value: 'sap_key', groupTitle: 'fields', detail: ['is_active'], carry: ['div', 'sub_div'] },
 };

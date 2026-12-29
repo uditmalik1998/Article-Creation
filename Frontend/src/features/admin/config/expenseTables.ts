@@ -347,6 +347,8 @@ export const EXPENSE_TABLE_CONFIGS: Record<string, ExpenseTableConfig> = {
     rowKey: 'id',
     defaultSortBy: 'characteristic',
     defaultSortDir: 'asc',
+    allowCreate: true,
+    requiredOnCreate: ['characteristic', 'code', 'fullForm'],
     columns: [
       { dataIndex: 'id', title: 'ID', editable: false },
       { dataIndex: 'characteristic', title: 'Characteristic' },

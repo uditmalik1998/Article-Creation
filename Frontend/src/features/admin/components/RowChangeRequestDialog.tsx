@@ -90,12 +90,14 @@ export function ExistingValuePicker({
   options,
   loading,
   placeholder,
+  noMatchText = 'No match — you can still type a new value.',
 }: {
   value: string;
   onChange: (value: string) => void;
   options: string[];
   loading: boolean;
   placeholder: string;
+  noMatchText?: string;
 }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -139,7 +141,7 @@ export function ExistingValuePicker({
           )}
           {filtered.length === 0 ? (
             <div className="px-2 py-1.5 text-sm text-muted-foreground">
-              {loading ? 'Loading…' : 'No match — you can still type a new value.'}
+              {loading ? 'Loading…' : noMatchText}
             </div>
           ) : (
             filtered.map((opt) => (

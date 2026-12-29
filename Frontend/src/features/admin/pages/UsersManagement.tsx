@@ -58,15 +58,16 @@ const parseSubDivisionList = (value: unknown): string[] => {
   return [];
 };
 
-/** Mens / Kids / Ladies / PD / MDM — a coarse business-unit tag independent
+/** Mens / Kids / Ladies / PD / Fabric / MDM — a coarse business-unit tag independent
  * of Division/Sub-Division above (those follow the Department hierarchy for
  * extraction routing). Every user is meant to end up with one of these. */
-const BUSINESS_DIVISIONS = ['MENS', 'KIDS', 'LADIES', 'PD', 'MDM'] as const;
+const BUSINESS_DIVISIONS = ['MENS', 'KIDS', 'LADIES', 'PD', 'FABRIC', 'MDM'] as const;
 const BUSINESS_DIVISION_LABELS: Record<(typeof BUSINESS_DIVISIONS)[number], string> = {
   MENS: 'Mens Division',
   KIDS: 'Kids Division',
   LADIES: 'Ladies Division',
   PD: 'PD Division',
+  FABRIC: 'Fabric Division',
   MDM: 'MDM',
 };
 
@@ -803,7 +804,7 @@ export default function UsersManagement() {
       usersSheet.getCell('I3').value = 'CATEGORY_HEAD: division required, subDivision optional';
       usersSheet.getCell('I4').value = 'ADMIN: division/subDivision optional';
       usersSheet.getCell('I5').value = 'PO_COMMITTEE: division/subDivision not required (free selection at extraction)';
-      usersSheet.getCell('I6').value = 'businessDivision (MENS/KIDS/LADIES/PO/MDM) is optional and independent of division/subDivision — leave blank to set later from the Users page.';
+      usersSheet.getCell('I6').value = 'businessDivision (MENS/KIDS/LADIES/PD/FABRIC/MDM) is optional and independent of division/subDivision — leave blank to set later from the Users page.';
 
       const buffer = await workbook.xlsx.writeBuffer();
       const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });

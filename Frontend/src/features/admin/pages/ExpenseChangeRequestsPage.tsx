@@ -115,12 +115,18 @@ function BulkRowsView({
   const keys = [...new Set(rows.map((r) => String(r[keyCol ?? ''] ?? '')))];
   // Several major categories in one request → one group per major category +
   // attribute, so it is clear which value goes where (and "Add" adds to it).
-  const multiKey = keys.length > 1;
+  const multiKey = keys.length > 1 && keyCol !== groupCol;
   const groupOf = (r: Record<string, any>) => {
     const g = groupCol ? String(r[groupCol] ?? '') : singleTitle;
     return multiKey ? `${String(r[keyCol ?? ''] ?? '')} · ${g}` : g;
   };
+  const pair = layout?.pair;
   const label = (r: Record<string, any>) => {
+    if (pair) {
+      const code = String(r[valueCol ?? ''] ?? '');
+      const full = String(r[pair] ?? '');
+      return full && full !== code ? `${code} (${full})` : code;
+    }
     const detail = layout?.detail ? ` (${layout.detail.map((d) => fmtBool(r[d])).join('–')})` : '';
     return `${String(r[valueCol ?? ''] ?? '')}${detail}`;
   };
@@ -165,7 +171,10 @@ function BulkRowsView({
   };
   const addValue = (g: string) => {
     if (!edit || !onChange || !valueCol) return;
-    const v = draft.trim().toUpperCase();
+    // Tables with a full form: "CODE = FULL FORM"; without "=" both are the same.
+    const [typed, ...fullParts] = pair ? draft.split('=') : [draft];
+    const v = typed.trim().toUpperCase();
+    const full = fullParts.join('=').trim().toUpperCase() || v;
     setDraft('');
     setAdding(null);
     if (!v) return;
@@ -174,7 +183,7 @@ function BulkRowsView({
     if (exists) return;
     // New row = a sibling row of the same group with the new value.
     const template = rows[idxs[0]] ?? rows[0] ?? {};
-    onChange({ ...edit, added: [...edit.added, { ...template, [valueCol]: v }] });
+    onChange({ ...edit, added: [...edit.added, { ...template, [valueCol]: v, ...(pair ? { [pair]: full } : {}) }] });
   };
   const dropAdded = (i: number) => {
     if (!edit || !onChange) return;
@@ -187,7 +196,7 @@ function BulkRowsView({
     <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700">
       <div className="flex flex-wrap items-center gap-2 bg-slate-50 px-3 py-2 text-[13px] dark:bg-slate-800/60">
         <span className="font-semibold">{total} {deleting ? 'rows to delete' : 'new rows'}</span>
-        {keyCol && keys.length > 0 && (
+        {keyCol && keyCol !== groupCol && keys.length > 0 && (
           <span className="text-slate-500">
             {keyTitle}: <span className="font-semibold text-slate-800 dark:text-slate-200">{keys.join(', ')}</span>
           </span>
@@ -296,9 +305,9 @@ function BulkRowsView({
                           }
                         }}
                         onBlur={() => addValue(g)}
-                        placeholder="New value, Enter"
+                        placeholder={pair ? 'CODE = FULL FORM, Enter' : 'New value, Enter'}
                         aria-label={`Add a value to ${g}`}
-                        className="h-7 w-36 rounded-md border border-slate-400 bg-white px-2 text-[12.5px] uppercase outline-none focus:border-slate-700 focus:ring-2 focus:ring-slate-900/10 dark:bg-slate-900"
+                        className={`h-7 ${pair ? 'w-60' : 'w-36'} rounded-md border border-slate-400 bg-white px-2 text-[12.5px] uppercase outline-none focus:border-slate-700 focus:ring-2 focus:ring-slate-900/10 dark:bg-slate-900`}
                       />
                     ) : (
                       <button
@@ -324,7 +333,7 @@ function BulkRowsView({
 }
 
 const BUSINESS_DIVISION_LABELS: Record<AdminUserBusinessDivision, string> = {
-  MENS: 'Mens', KIDS: 'Kids', LADIES: 'Ladies', PD: 'PD', MDM: 'MDM',
+  MENS: 'Mens', KIDS: 'Kids', LADIES: 'Ladies', PD: 'PD', FABRIC: 'Fabric', MDM: 'MDM',
 };
 
 type TabKey = 'pending-mine' | 'mine' | 'overdue' | 'all';
@@ -338,8 +347,8 @@ interface DetailDialogProps {
 
 /** Mounted fresh per request (see the `key` on its usage below), so all
  * local state — including the edited values — starts clean every time a
- * different request is opened. */
-function DetailDialog({ request, stages, onClose, onActed }: DetailDialogProps) {
+ * different request is opened. Also used by the Grid Change Request page (ExpenseAuditLogPage). */
+export function DetailDialog({ request, stages, onClose, onActed }: DetailDialogProps) {
   const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -1028,7 +1037,7 @@ export default function ExpenseChangeRequestsPage() {
         <h1 className="text-2xl font-bold">Grid Change Requests</h1>
         <p className="mt-0.5 max-w-4xl text-sm text-muted-foreground">
           {canSeeEveryonesRequests
-            ? 'Adds, edits and deletes on Grid Data tables. Each goes to the requester’s division Category Head (Segment Master and Size Master also to Planning), then MDM, before it changes the master.'
+            ? 'Adds, edits and deletes on Grid Data tables. Each goes to the requester’s division Category Head (Segment Master and Size Master also to Planning), then MDM, before it changes the master. A Category Head’s own request goes straight to MDM.'
             : isTableRestrictedApprover
             ? `Every add, edit and deletion requested on ${restrictedTableLabels}, and where each one stands before it reaches the master.`
             : canSeeOwnDivisionRequests
