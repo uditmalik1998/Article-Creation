@@ -33,12 +33,12 @@ import { ExpenseChangeOperation } from '../generated/prisma';
 import { prismaClient as prisma, withPrismaRetry } from '../utils/prisma';
 import {
   ALL_TABLES,
-  getFirstApprovalStage,
   getNextApprovalStage,
   getActiveApprovalStages,
   getAllApprovalStages,
   getGrantsForEmail,
   canActOnExpenseRequestStage,
+  requestDivision,
   roleBoundApprovalStageKey,
   roleTableRestriction,
 } from '../services/expenseAccessService';
@@ -126,17 +126,51 @@ async function findOpenRequestForRow(tableKey: string, rowId: string) {
   return bulkId ? withPrismaRetry(() => prisma.expenseChangeRequest.findUnique({ where: { id: bulkId } })) : null;
 }
 
-/** The stage every new request on `tableKey` starts at. Creation is refused
- * (400, not a crash) if no active stage is configured for it at all (its
- * own chain, or the '*' default it would otherwise fall back to). */
-async function requireFirstStage(tableKey: string): Promise<{ key: string; label: string } | { error: string }> {
-  const stage = await getFirstApprovalStage(tableKey);
-  if (!stage) {
+type StageRef = { key: string; label: string };
+
+/** Trail entries for stages passed over because the requester holds them. */
+function skippedTrailEntries(
+  user: { id: number; name: string; email: string },
+  skipped: StageRef[],
+  at: string
+): ApprovalTrailEntry[] {
+  return skipped.map((s) => ({
+    stageKey: s.key,
+    stageLabel: s.label,
+    action: 'APPROVE',
+    byId: user.id,
+    byName: user.name,
+    byEmail: user.email,
+    at,
+    comment: `Automatically skipped — the requester's own approval position already covers "${s.label}".`,
+  }));
+}
+
+/** Audit-log note of the passed-over stages (nothing when there are none). */
+const skippedDetails = (skipped: StageRef[]) => (skipped.length > 0 ? { skippedStages: skipped.map((s) => s.key) } : {});
+
+/** The stage a new edit / add / bulk request on `tableKey` starts at: the
+ * chain's first stage, or the one after the requester's own stage — a
+ * Category Head's request goes straight to MDM, not back to a Category Head
+ * (2026-12-29). If the requester's stage is the last one, it still waits
+ * there: these requests never apply themselves. Creation is refused (400, not
+ * a crash) if no active stage is configured at all (its own chain, or the '*'
+ * default it would otherwise fall back to). */
+async function requireFirstStage(
+  tableKey: string,
+  user: { role: string }
+): Promise<(StageRef & { skipped: StageRef[] }) | { error: string }> {
+  const stages = await getActiveApprovalStages(tableKey);
+  if (stages.length === 0) {
     return {
       error: 'No approval stages are configured for Grid Data changes yet.',
     };
   }
-  return { key: stage.key, label: stage.label };
+  const myStageKey = roleBoundApprovalStageKey(String(user.role));
+  const myIndex = myStageKey ? stages.findIndex((s) => s.key === myStageKey) : -1;
+  const start = Math.min(myIndex + 1, stages.length - 1);
+  const asRef = (s: StageRef): StageRef => ({ key: s.key, label: s.label });
+  return { ...asRef(stages[start]), skipped: stages.slice(0, start).map(asRef) };
 }
 
 /** POST /expense/table/:tableKey/:rowId/change-requests — propose a field EDIT */
@@ -171,7 +205,7 @@ export async function createExpenseChangeRequest(req: Request, res: Response) {
     return res.status(400).json({ success: false, error: `These fields are not editable: ${invalidKeys.join(', ')}` });
   }
 
-  const firstStage = await requireFirstStage(tableKey);
+  const firstStage = await requireFirstStage(tableKey, req.user!);
   if ('error' in firstStage) {
     return res.status(400).json({ success: false, error: firstStage.error });
   }
@@ -215,10 +249,11 @@ export async function createExpenseChangeRequest(req: Request, res: Response) {
             reason: trimmedReason,
             dueDate: due.dueDate,
             currentStageKey: firstStage.key,
+            approvalTrail: skippedTrailEntries(user, firstStage.skipped, new Date().toISOString()),
             requestedById: user.id,
             requestedByName: user.name,
             requestedByEmail: user.email,
-            requesterBusinessDivision: user.businessDivision ?? null,
+            requesterBusinessDivision: requestDivision(tableKey, user),
           },
         });
         await logExpenseAuditEvent(
@@ -234,7 +269,7 @@ export async function createExpenseChangeRequest(req: Request, res: Response) {
             actorName: user.name,
             actorEmail: user.email,
             comment: trimmedReason,
-            details: { changes: diff },
+            details: { changes: diff, ...skippedDetails(firstStage.skipped) },
           },
           tx
         );
@@ -304,7 +339,7 @@ export async function createExpenseAddRequest(req: Request, res: Response) {
     return res.status(400).json({ success: false, error: 'No values were submitted for the new row.' });
   }
 
-  const firstStage = await requireFirstStage(tableKey);
+  const firstStage = await requireFirstStage(tableKey, req.user!);
   if ('error' in firstStage) {
     return res.status(400).json({ success: false, error: firstStage.error });
   }
@@ -327,10 +362,11 @@ export async function createExpenseAddRequest(req: Request, res: Response) {
             reason: trimmedReason,
             dueDate: due.dueDate,
             currentStageKey: firstStage.key,
+            approvalTrail: skippedTrailEntries(user, firstStage.skipped, new Date().toISOString()),
             requestedById: user.id,
             requestedByName: user.name,
             requestedByEmail: user.email,
-            requesterBusinessDivision: user.businessDivision ?? null,
+            requesterBusinessDivision: requestDivision(tableKey, user),
           },
         });
         await logExpenseAuditEvent(
@@ -346,7 +382,7 @@ export async function createExpenseAddRequest(req: Request, res: Response) {
             actorName: user.name,
             actorEmail: user.email,
             comment: trimmedReason,
-            details: { changes: diff },
+            details: { changes: diff, ...skippedDetails(firstStage.skipped) },
           },
           tx
         );
@@ -367,9 +403,15 @@ export async function createExpenseAddRequest(req: Request, res: Response) {
 export const BULK_ADD_KIND = 'BULK_ADD';
 const MAX_BULK_ROWS = 5000;
 
+/** The first value of a bulk-add row that is too long for its column. */
+function tooLongError(columns: { key: string; label: string; maxLength?: number }[], row: Record<string, any>): string | null {
+  const col = columns.find((c) => c.maxLength && String(row[c.key] ?? '').length > c.maxLength);
+  return col ? `${col.label} can have at most ${col.maxLength} characters` : null;
+}
+
 /**
  * POST /expense/table/:tableKey/bulk-add-requests — one CREATE request for
- * many rows (raw tables only). Body: { rows, reason, dueDate, label? }.
+ * many rows (raw + prisma tables). Body: { rows, reason, dueDate, label? }.
  * Blank values are dropped, rows missing a required field are refused,
  * in-batch duplicates and rows that already exist in the table are skipped.
  */
@@ -377,7 +419,7 @@ export async function createExpenseBulkAddRequest(req: Request, res: Response) {
   const { tableKey } = req.params;
   const config = EXPENSE_TABLE_REGISTRY[tableKey];
   if (!config) return res.status(404).json({ success: false, error: `Unknown table key: ${tableKey}` });
-  if (!(config.allowCreate || config.allowBulkAdd) || config.kind !== 'raw') {
+  if (!(config.allowCreate || config.allowBulkAdd) || config.kind === 'hierarchy') {
     return res.status(400).json({ success: false, error: 'Bulk add is not supported for this table.' });
   }
   const { rows, reason, dueDate: rawDueDate, label } = req.body as { rows?: Record<string, any>[]; reason?: string; dueDate?: string; label?: string };
@@ -392,6 +434,8 @@ export async function createExpenseBulkAddRequest(req: Request, res: Response) {
 
   const editableColumns = config.columns.filter((c) => c.editable !== false);
   const editableKeys = editableColumns.map((c) => c.key);
+  // What makes two rows "the same": the table's unique key, else every column.
+  const matchKeys = config.uniqueKeys ?? editableKeys;
   const required = config.requiredOnCreate ?? [];
   const cleanedRows: Record<string, any>[] = [];
   const seen = new Set<string>();
@@ -410,7 +454,9 @@ export async function createExpenseBulkAddRequest(req: Request, res: Response) {
       const labels = missing.map((k) => editableColumns.find((c) => c.key === k)?.label ?? k);
       return res.status(400).json({ success: false, error: `Row ${i + 1}: missing ${labels.join(', ')}` });
     }
-    const sig = expenseRowSignature(cleaned, editableKeys);
+    const long = tooLongError(editableColumns, cleaned);
+    if (long) return res.status(400).json({ success: false, error: `Row ${i + 1}: ${long}` });
+    const sig = expenseRowSignature(cleaned, matchKeys);
     if (seen.has(sig)) {
       duplicatesInBatch += 1;
       continue;
@@ -419,14 +465,14 @@ export async function createExpenseBulkAddRequest(req: Request, res: Response) {
     cleanedRows.push(cleaned);
   }
 
-  const existing = await withPrismaRetry(() => findExistingExpenseRows(tableKey, cleanedRows, editableKeys));
-  const newRows = cleanedRows.filter((r) => !existing.has(expenseRowSignature(r, editableKeys)));
+  const existing = await withPrismaRetry(() => findExistingExpenseRows(tableKey, cleanedRows, matchKeys));
+  const newRows = cleanedRows.filter((r) => !existing.has(expenseRowSignature(r, matchKeys)));
   const alreadyInTable = cleanedRows.length - newRows.length;
   if (newRows.length === 0) {
     return res.status(400).json({ success: false, error: 'Every submitted row already exists in the table — nothing to add.' });
   }
 
-  const firstStage = await requireFirstStage(tableKey);
+  const firstStage = await requireFirstStage(tableKey, req.user!);
   if ('error' in firstStage) return res.status(400).json({ success: false, error: firstStage.error });
 
   try {
@@ -446,10 +492,11 @@ export async function createExpenseBulkAddRequest(req: Request, res: Response) {
             reason: trimmedReason,
             dueDate: due.dueDate,
             currentStageKey: firstStage.key,
+            approvalTrail: skippedTrailEntries(user, firstStage.skipped, new Date().toISOString()),
             requestedById: user.id,
             requestedByName: user.name,
             requestedByEmail: user.email,
-            requesterBusinessDivision: user.businessDivision ?? null,
+            requesterBusinessDivision: requestDivision(tableKey, user),
           },
         });
         await logExpenseAuditEvent(
@@ -465,7 +512,7 @@ export async function createExpenseBulkAddRequest(req: Request, res: Response) {
             actorName: user.name,
             actorEmail: user.email,
             comment: trimmedReason,
-            details: { requestKind: BULK_ADD_KIND, label: rowLabel, rowCount: newRows.length, rows: newRows },
+            details: { requestKind: BULK_ADD_KIND, label: rowLabel, rowCount: newRows.length, rows: newRows, ...skippedDetails(firstStage.skipped) },
           },
           tx
         );
@@ -516,7 +563,7 @@ export async function createExpenseBulkDeleteRequest(req: Request, res: Response
 
   const live = await withPrismaRetry(() => fetchExpenseRowsByIds(tableKey, ids));
   if (live.length === 0) return res.status(400).json({ success: false, error: 'None of these rows exist any more.' });
-  const firstStage = await requireFirstStage(tableKey);
+  const firstStage = await requireFirstStage(tableKey, req.user!);
   if ('error' in firstStage) return res.status(400).json({ success: false, error: firstStage.error });
 
   try {
@@ -536,10 +583,11 @@ export async function createExpenseBulkDeleteRequest(req: Request, res: Response
             reason: trimmedReason,
             dueDate: due.dueDate,
             currentStageKey: firstStage.key,
+            approvalTrail: skippedTrailEntries(user, firstStage.skipped, new Date().toISOString()),
             requestedById: user.id,
             requestedByName: user.name,
             requestedByEmail: user.email,
-            requesterBusinessDivision: user.businessDivision ?? null,
+            requesterBusinessDivision: requestDivision(tableKey, user),
           },
         });
         await logExpenseAuditEvent(
@@ -555,7 +603,7 @@ export async function createExpenseBulkDeleteRequest(req: Request, res: Response
             actorName: user.name,
             actorEmail: user.email,
             comment: trimmedReason,
-            details: { requestKind: BULK_DELETE_KIND, label: rowLabel, rowCount: live.length, rows: live },
+            details: { requestKind: BULK_DELETE_KIND, label: rowLabel, rowCount: live.length, rows: live, ...skippedDetails(firstStage.skipped) },
           },
           tx
         );
@@ -655,17 +703,7 @@ export async function createExpenseDeleteRequest(req: Request, res: Response) {
   if ('error' in start) {
     return res.status(400).json({ success: false, error: start.error });
   }
-  const skippedTrail = (at: string): ApprovalTrailEntry[] =>
-    start.skippedStages.map((s) => ({
-      stageKey: s.key,
-      stageLabel: s.label,
-      action: 'APPROVE',
-      byId: user.id,
-      byName: user.name,
-      byEmail: user.email,
-      at,
-      comment: `Automatically skipped — the requester's own approval position already covers "${s.label}".`,
-    }));
+  const skippedTrail = (at: string) => skippedTrailEntries(user, start.skippedStages, at);
 
   try {
     const openExisting = await findOpenRequestForRow(tableKey, rowId);
@@ -723,7 +761,7 @@ export async function createExpenseDeleteRequest(req: Request, res: Response) {
               requestedById: user.id,
               requestedByName: user.name,
               requestedByEmail: user.email,
-              requesterBusinessDivision: user.businessDivision ?? null,
+              requesterBusinessDivision: requestDivision(tableKey, user),
             },
           });
           await logExpenseAuditEvent(
@@ -790,7 +828,7 @@ export async function createExpenseDeleteRequest(req: Request, res: Response) {
             requestedById: user.id,
             requestedByName: user.name,
             requestedByEmail: user.email,
-            requesterBusinessDivision: user.businessDivision ?? null,
+            requesterBusinessDivision: requestDivision(tableKey, user),
           },
         });
         await logExpenseAuditEvent(
@@ -1114,7 +1152,9 @@ export async function actOnExpenseChangeRequest(req: Request, res: Response) {
           const labels = missing.map((k) => editableCols.find((c) => c.key === k)?.label ?? k);
           return res.status(400).json({ success: false, error: `Row ${i + 1}: missing ${labels.join(', ')}` });
         }
-        const sig = expenseRowSignature(cleaned, keys);
+        const long = tooLongError(editableCols, cleaned);
+        if (long) return res.status(400).json({ success: false, error: `Row ${i + 1}: ${long}` });
+        const sig = expenseRowSignature(cleaned, config.uniqueKeys ?? keys);
         if (seen.has(sig)) continue;
         seen.add(sig);
         next.push(cleaned);
@@ -1362,10 +1402,10 @@ export async function actOnExpenseChangeRequest(req: Request, res: Response) {
       // Bulk add: skip rows that appeared in the table meanwhile, insert the
       // rest in one transaction (multi-row INSERTs).
       const config = EXPENSE_TABLE_REGISTRY[existingRequest.tableKey];
-      const editableKeys = config.columns.filter((c) => c.editable !== false).map((c) => c.key);
+      const matchKeys = config.uniqueKeys ?? config.columns.filter((c) => c.editable !== false).map((c) => c.key);
       const bulkRows = ((changes as any).__bulkRows?.new ?? []) as Record<string, any>[];
-      const already = await findExistingExpenseRows(existingRequest.tableKey, bulkRows, editableKeys);
-      const toInsert = bulkRows.filter((r) => !already.has(expenseRowSignature(r, editableKeys)));
+      const already = await findExistingExpenseRows(existingRequest.tableKey, bulkRows, matchKeys);
+      const toInsert = bulkRows.filter((r) => !already.has(expenseRowSignature(r, matchKeys)));
       if (toInsert.length === 0) return autoReject('Every row in this bulk add already exists in the table — nothing left to add.');
       const approved = await withPrismaRetry(() =>
         prisma.$transaction(

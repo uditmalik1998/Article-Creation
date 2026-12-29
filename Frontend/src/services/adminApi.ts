@@ -137,7 +137,7 @@ export interface CategoryAttribute {
  * `division`/`subDivision` below (those follow the Department/SubDepartment
  * hierarchy for extraction routing; `division` can hold several values at
  * once). Shown in the Users page as "Business Division". */
-export type AdminUserBusinessDivision = 'MENS' | 'KIDS' | 'LADIES' | 'PD' | 'MDM';
+export type AdminUserBusinessDivision = 'MENS' | 'KIDS' | 'LADIES' | 'PD' | 'FABRIC' | 'MDM';
 
 /** Article types a user works on — several allowed. *_NO_APPROVE = can edit, can't approve. */
 export type AdminUserArticleType = 'FG' | 'FG_NO_APPROVE' | 'FABRIC' | 'FABRIC_NO_APPROVE' | 'GM' | 'GM_NO_APPROVE';
@@ -1073,8 +1073,10 @@ export interface MyExpenseAccess {
   approvableStageKeys: string[];
   levels: string[];
   subDivisions: string[];
-  /** This user's own Business Division (MENS/KIDS/LADIES/PD/MDM), or null. */
+  /** This user's own Business Division (MENS/KIDS/LADIES/PD/FABRIC/MDM), or null. */
   businessDivision: AdminUserBusinessDivision | null;
+  /** Set when only one division (and Admin) may request changes to this table. */
+  ownerDivision?: AdminUserBusinessDivision | null;
   /** Which expense tables this role may even browse, or null for no
    * restriction. PLANNING is confined to `['segment-master', 'size-master']`
    * — used to filter the masters list and the Change Requests view down to

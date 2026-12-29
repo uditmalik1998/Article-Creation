@@ -114,6 +114,24 @@ const ROLE_TABLE_RESTRICTIONS: Record<string, string[]> = {
   PLANNING: ['segment-master', 'size-master'],
 };
 
+/** Tables owned by ONE business division (2026-12-29): only its users (and
+ * ADMIN) may raise a request there, and the Category Head stage goes to that
+ * division's Category Head whoever raised it — an ADMIN's request included. */
+const TABLE_OWNER_DIVISIONS: Record<string, string> = {
+  'fabric-grid-values': 'FABRIC',
+};
+
+/** The division that owns `tableKey`, or null when any division may use it. */
+export function tableOwnerDivision(tableKey: string): string | null {
+  return TABLE_OWNER_DIVISIONS[tableKey] ?? null;
+}
+
+/** The division a new request is routed by (`requesterBusinessDivision`): the
+ * table's owner division if it has one, else the requester's own. */
+export function requestDivision(tableKey: string, user: { businessDivision?: string | null }): string | null {
+  return tableOwnerDivision(tableKey) ?? user.businessDivision ?? null;
+}
+
 /** Approval-stage key -> the UserRole that automatically holds it, no grant
  * needed. Coarse/request-agnostic: it says "this role holds the stage for
  * SOME division" (CATEGORY_HEAD) or "at all" (PLANNING), not which
@@ -200,6 +218,8 @@ export type ExpenseAccess = {
    * reaches the server-enforced check) can tell whether a CATEGORY_HEAD
    * stage request is actually theirs to act on. */
   businessDivision: string | null;
+  /** The one division allowed to request changes to this table, if any. */
+  ownerDivision: string | null;
   /** Which expense tables this role may even browse, or null for no
    * restriction (every table `canView` would otherwise allow). PLANNING is
    * confined to `['segment-master', 'size-master']` — the frontend's
@@ -384,6 +404,9 @@ export async function getExpenseAccess(user: AuthLikeUser, tableKey?: string): P
   // someone with a different role, or to restrict to one table), so the two
   // are unioned rather than one replacing the other.
   const roleIsRequester = ROLE_BASED_REQUESTERS.has(String(user.role));
+  // A table owned by one division takes requests from that division only.
+  const ownerDivision = tableKey ? tableOwnerDivision(tableKey) : null;
+  const divisionOk = !ownerDivision || ownerDivision === businessDivision;
 
   return {
     isAdmin,
@@ -394,13 +417,14 @@ export async function getExpenseAccess(user: AuthLikeUser, tableKey?: string): P
           relevant.length > 0 ||
           contribution.creator.length > 0 ||
           contribution.approver.length > 0)),
-    canCreate: isAdmin || roleIsRequester || editor.some((g) => g.canCreate),
-    canUpdate: isAdmin || roleIsRequester || editor.some((g) => g.canUpdate),
-    canDelete: isAdmin || roleIsRequester || editor.some((g) => g.canDelete),
+    canCreate: isAdmin || (divisionOk && (roleIsRequester || editor.some((g) => g.canCreate))),
+    canUpdate: isAdmin || (divisionOk && (roleIsRequester || editor.some((g) => g.canUpdate))),
+    canDelete: isAdmin || (divisionOk && (roleIsRequester || editor.some((g) => g.canDelete))),
     approvableStageKeys: [...approverLevels],
     levels: [...new Set([...(roleIsRequester ? [REQUESTER_LEVEL] : []), ...relevant.map((g) => g.level), ...approverLevels])],
     subDivisions: [...new Set(editor.map((g) => g.subDivision).filter((s): s is string => !!s))],
     businessDivision,
+    ownerDivision,
     allowedTableKeys,
     contribution,
   };
@@ -409,8 +433,8 @@ export async function getExpenseAccess(user: AuthLikeUser, tableKey?: string): P
 export type ExpenseRequestStageContext = {
   tableKey: string;
   currentStageKey: string;
-  /** The REQUESTER's own businessDivision, captured onto the request at
-   * creation — see ExpenseChangeRequest.requesterBusinessDivision. */
+  /** The REQUESTER's own businessDivision (or the table's owner division, see
+   * `requestDivision`), captured onto the request at creation — see ExpenseChangeRequest.requesterBusinessDivision. */
   requesterBusinessDivision: string | null;
   /** Contribution requests only — the creator's paired approver. */
   routedApproverEmail?: string | null;

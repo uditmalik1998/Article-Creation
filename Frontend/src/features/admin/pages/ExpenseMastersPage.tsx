@@ -54,6 +54,9 @@ function AccessBadge({ tableKey, cfg }: { tableKey: string; cfg: ExpenseTableCon
   if (READ_ONLY_KEYS.has(tableKey)) {
     return <span className={`${base} bg-slate-100 text-slate-600`}><Lock className="h-3 w-3" />Read-only</span>;
   }
+  if (cfg.allowCreate && !cfg.allowDelete) {
+    return <span className={`${base} bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900`}><Plus className="h-3 w-3" />Add · Edit</span>;
+  }
   if (cfg.allowCreate || cfg.allowDelete) {
     return <span className={`${base} bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900`}><Plus className="h-3 w-3" />Add · Edit · Delete</span>;
   }

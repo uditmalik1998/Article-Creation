@@ -5,6 +5,36 @@
 
 ---
 
+## 2026-12-29 — Fabric Division, and Fabric Grid Values requests go to it only
+
+- New Business Division **Fabric Division** (`FABRIC`) on the Users page (add, edit, Excel import) and in the Grid Change Requests division filter.
+- Fabric Grid Values: only Fabric Division users and Admin can raise a request. It goes to the Category Head with Fabric Division, then MDM, then it is applied. Admin can approve at both stages. An Admin's request is routed to Fabric too. A Fabric Category Head's own request starts at MDM.
+- Everyone else can only view the page and sees a note saying why. The server refuses their requests as well.
+- `TABLE_OWNER_DIVISIONS` in `expenseAccessService.ts` (`tableOwnerDivision`, `requestDivision`). `requester_business_division` holds FABRIC for this table, whoever raised it. No DB change.
+
+## 2026-12-29 — Fabric Grid Values: "Add New Attributes Values"
+
+- New button + popup (`AddFabricGridValuesDialog.tsx`), like Major Category Grid Values: many attributes and values in one bulk-add request, same approval chain. Fabric values have no major category; each is Code + Full form (empty full form = the code). Two Excel columns can be pasted. Attributes are picked from the list only.
+- A code the attribute already has is left out (DB unique key characteristic + code), at request time and again at final approval: `uniqueKeys` on the table config. Too-long text is refused (`maxLength`).
+- Bulk add and `rows-by` now support prisma tables too. Approvers see `CODE (FULL FORM)` and add a value as `CODE = FULL FORM` (`pair` in `BULK_ADD_LAYOUT`).
+- No delete button on this table (as before).
+
+## 2026-12-29 — Grid Data: a Category Head's own request goes straight to MDM
+
+- Edit, add, bulk add / copy major category and bulk delete raised by a Category Head now start at MDM (single-row delete already did). The Category Head stage is marked done, with an "Automatically skipped" line in the history.
+- Requests from everyone else still start at Category Head. If the requester's stage is the last one of the chain, the request waits there; it never applies itself.
+- `requireFirstStage(tableKey, user)` in `expenseChangeRequestController.ts`. The Grid Change Request page shows the skipped stage as done (`details.skippedStages`). Requests made before this keep their stage.
+
+## 2026-12-29 — FG Revert (Rejected page) works again
+
+- Revert failed with a Prisma error since 2026-12-16: `displayError` was also sent to `fg_variants_article_data`, which has no such column. The generic was already back to PENDING, but its variants stayed REJECTED and no history was written.
+- `revertToPending` now sets `displayError` on the generic only, and updates generic + variants in one transaction (both or neither).
+
+## 2026-12-29 — Grid Change Request page: Admin can approve there
+
+- Admin Panel › Grid Change Request (`/admin/expense-audit-log`) was view-only. Waiting requests now have a **Review** button that opens the same popup as the Change Requests page (`DetailDialog`, now exported): approve, reject with a comment, or adjust the values.
+- One approval moves one stage (Category Head → MDM → applied to the master). No server change: an Admin could already act at every stage (2026-11-23).
+
 ## 2026-12-29 — GM Save & Submit and Modify: values must be in the dropdown
 
 - GM New Article (Save & Submit) and GM Created (Modify): every GM_* value shown must be in `gm_major_category_grid_values` for the article's major category. Fashion type (C) and BUYING_TYPE (PLANNED / READY) use their fixed lists. The popup shows the value and the allowed ones.

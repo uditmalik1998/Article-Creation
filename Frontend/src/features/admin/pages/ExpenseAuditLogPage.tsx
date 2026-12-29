@@ -1,17 +1,22 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery, keepPreviousData } from '@tanstack/react-query';
+import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, ClipboardList, Clock, Search, X, AlertTriangle } from 'lucide-react';
 import { Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/components/ui-tw';
 import {
+  getExpenseApprovalStages,
   getExpenseAuditRequests,
+  getExpenseChangeRequestById,
   type ExpenseAuditEventType,
   type ExpenseAuditLogEntry,
   type ExpenseAuditRequest,
   type ExpenseChangeOperation,
+  type ExpenseChangeRequest,
   type ExpenseRequestStatus,
 } from '../../../services/adminApi';
+import { message } from '@/lib/message';
+import { DetailDialog } from './ExpenseChangeRequestsPage';
 import { EXPENSE_TABLE_CONFIGS } from '../config/expenseTables';
 import { BULK_ADD_LAYOUT } from '../config/expenseSections';
 
@@ -20,7 +25,8 @@ import { BULK_ADD_LAYOUT } from '../config/expenseSections';
  * 2026-11-23). Each card shows where the request is in its approval chain,
  * every event on it (who, what, when, comment) and the field changes.
  * Only "Applied to master" changes Supabase data; everything else is
- * bookkeeping on the request.
+ * bookkeeping on the request. A waiting request has a Review button (2026-12-29):
+ * this page is Admin-only and an Admin may approve or reject at every stage.
  */
 
 const PAGE_SIZE = 20;
@@ -78,7 +84,7 @@ function changesOf(r: ExpenseAuditRequest): { field: string; old: string; next: 
     if (layout && !layout.group) return [{ field: cols.find((c) => c.dataIndex === layout.value)?.title ?? 'Values', old: '', next: `${bulk.length} values` }];
     const counts = new Map<string, number>();
     // Several major categories in one request → name it next to the attribute.
-    const multiKey = !!layout && new Set(bulk.map((row) => String(row[layout.key] ?? ''))).size > 1;
+    const multiKey = !!layout && layout.key !== layout.group && new Set(bulk.map((row) => String(row[layout.key] ?? ''))).size > 1;
     for (const row of bulk) {
       const field = multiKey ? `${String(row[layout.key] ?? '')} · ${String(row[g] ?? '')}` : String(row[g] ?? '');
       counts.set(field, (counts.get(field) ?? 0) + 1);
@@ -112,8 +118,10 @@ function stepsOf(r: ExpenseAuditRequest): { label: string; state: StepState }[] 
   const steps: { label: string; state: StepState }[] = [{ label: 'Requested', state: 'done' }];
   const rejectedAt = r.events.find((e) => e.eventType === 'STAGE_REJECTED' || e.eventType === 'AUTO_REJECTED');
   const applied = r.events.some((e) => e.eventType === 'APPLIED');
+  // Stages passed over because the requester holds them (a Category Head's own request).
+  const skipped: string[] = r.events.find((e) => e.eventType === 'REQUESTED')?.details?.skippedStages ?? [];
   for (const s of r.chain) {
-    const passed = r.events.some((e) => e.stageKey === s.key && (e.eventType === 'STAGE_APPROVED' || e.eventType === 'APPLIED' || e.eventType === 'APPLY_FAILED'));
+    const passed = skipped.includes(s.key) || r.events.some((e) => e.stageKey === s.key && (e.eventType === 'STAGE_APPROVED' || e.eventType === 'APPLIED' || e.eventType === 'APPLY_FAILED'));
     let state: StepState = 'todo';
     if (rejectedAt && rejectedAt.stageKey === s.key) state = 'rejected';
     else if (passed || applied) state = 'done';
@@ -259,7 +267,13 @@ const BULK_PREVIEW = 12;
 /** Accordion card (design option A, 2026-11-23): one line when closed, full
  * trail + changes when open. A bulk add shows its attributes as a compact
  * grid of "+N" counts with "Show all". */
-function RequestCard({ r, open, onToggle }: { r: ExpenseAuditRequest; open: boolean; onToggle: () => void }) {
+function RequestCard({ r, open, onToggle, onReview, reviewing }: {
+  r: ExpenseAuditRequest;
+  open: boolean;
+  onToggle: () => void;
+  onReview: () => void;
+  reviewing: boolean;
+}) {
   const [showAllBulk, setShowAllBulk] = useState(false);
   const op = OP_META[r.operation] ?? OP_META.UPDATE;
   const changes = changesOf(r);
@@ -276,12 +290,13 @@ function RequestCard({ r, open, onToggle }: { r: ExpenseAuditRequest; open: bool
         open ? 'border-slate-400 shadow-[0_6px_18px_-8px_rgba(15,23,42,0.25)] dark:border-slate-500' : 'border-slate-200 hover:border-slate-300 dark:border-slate-700'
       }`}
     >
+      <div className={`flex items-center ${open ? 'border-b border-slate-200 dark:border-slate-700' : ''}`}>
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
         aria-controls={panelId}
-        className={`flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3 text-left ${open ? 'border-b border-slate-200 dark:border-slate-700' : ''}`}
+        className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3 text-left"
       >
         <ChevronRight className={`h-4 w-4 shrink-0 transition-transform ${open ? 'rotate-90 text-slate-800 dark:text-slate-200' : 'text-slate-400'}`} />
         <span className={`rounded-md border bg-white px-2 py-0.5 text-[11.5px] font-semibold dark:bg-transparent ${isBulkDelete ? 'border-red-300 text-red-700' : isBulk ? 'border-emerald-300 text-emerald-800' : op.className}`}>
@@ -303,6 +318,18 @@ function RequestCard({ r, open, onToggle }: { r: ExpenseAuditRequest; open: bool
           <StatusBadge r={r} />
         </span>
       </button>
+      {r.status === 'PENDING' && (
+        <button
+          type="button"
+          onClick={onReview}
+          disabled={reviewing}
+          title={`Approve or reject at ${r.currentStageLabel ?? 'this stage'}`}
+          className="mr-4 shrink-0 rounded-md bg-slate-800 px-3 py-1.5 text-[12.5px] font-semibold text-white hover:bg-slate-700 disabled:opacity-60 dark:bg-slate-200 dark:text-slate-900 dark:hover:bg-slate-300"
+        >
+          {reviewing ? 'Opening…' : 'Review'}
+        </button>
+      )}
+      </div>
 
       {open && (
         <div id={panelId}>
@@ -390,6 +417,31 @@ export default function ExpenseAuditLogPage() {
   // Which request cards are open (accordion). All start closed.
   const [openIds, setOpenIds] = useState<Set<string>>(new Set());
 
+  // Review popup: the same one as the Change Requests page, on the fresh request.
+  const queryClient = useQueryClient();
+  const [selected, setSelected] = useState<ExpenseChangeRequest | null>(null);
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const { data: stages = [] } = useQuery({
+    queryKey: ['expense-approval-stages'],
+    queryFn: () => getExpenseApprovalStages(),
+    staleTime: 60_000,
+  });
+  const openReview = async (id: string) => {
+    setReviewingId(id);
+    try {
+      setSelected(await getExpenseChangeRequestById(id));
+    } catch (err: any) {
+      message.error(err?.response?.data?.error || 'Could not open the request.');
+    } finally {
+      setReviewingId(null);
+    }
+  };
+  const handleActed = () => {
+    for (const key of ['expense-audit-requests', 'expense-change-requests', 'expense-table']) {
+      queryClient.invalidateQueries({ queryKey: [key] });
+    }
+  };
+
   const { data, isLoading, isError, isFetching } = useQuery({
     queryKey: ['expense-audit-requests', page, appliedSearch, status, tableFilter, eventFilter, operationFilter, dateFrom, dateTo],
     queryFn: () =>
@@ -440,6 +492,7 @@ export default function ExpenseAuditLogPage() {
         <p className="mt-0.5 max-w-3xl text-sm text-muted-foreground">
           Every change request with its full trail: who raised it, each stage&rsquo;s approve or reject, and the write to the
           master. Only <strong className="text-foreground">Applied</strong> changes Supabase data.
+          Use <strong className="text-foreground">Review</strong> on a waiting request to approve or reject it at its current stage.
         </p>
       </div>
 
@@ -579,6 +632,8 @@ export default function ExpenseAuditLogPage() {
               key={r.requestId}
               r={r}
               open={openIds.has(r.requestId)}
+              onReview={() => openReview(r.requestId)}
+              reviewing={reviewingId === r.requestId}
               onToggle={() =>
                 setOpenIds((prev) => {
                   const next = new Set(prev);
@@ -622,6 +677,8 @@ export default function ExpenseAuditLogPage() {
           </div>
         </div>
       )}
+
+      <DetailDialog key={selected?.id ?? 'none'} request={selected} stages={stages} onClose={() => setSelected(null)} onActed={handleActed} />
     </div>
   );
 }
