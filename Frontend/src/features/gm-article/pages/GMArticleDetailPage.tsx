@@ -14,7 +14,7 @@ import {
   Tooltip,
 } from '@/shared/components/ui-tw';
 import { message } from '@/lib/message';
-import { GMArticleList, type ApproverArticleListProps } from '../components/GMArticleList';
+import { GMArticleList, type ApproverArticleListProps, getInvalidGMDropdownValues, type InvalidGmValue } from '../components/GMArticleList';
 import type { ApproverItem } from '../types';
 import { ArticleHistoryButton } from '../../approver/components/ArticleHistoryButton';
 import { APP_CONFIG } from '../../../constants/app/config';
@@ -40,6 +40,9 @@ function getMissingMandatoryFields(item: any, isFGMode = false): string[] {
   // GM uses its own GM grid, not the FG mandatory grid (removed 2026-11-23).
   return missing;
 }
+
+const allowedText = (v: string[]) =>
+  v.length <= 8 ? v.join(', ') : `${v.slice(0, 6).join(', ')} … +${v.length - 6} more`;
 
 const PAGE_SIZE = 50;
 
@@ -82,7 +85,7 @@ type ConfirmDialog =
   | null;
 
 type InfoDialog =
-  | { kind: 'mandatoryMissing'; errors: { articleId: string; missing: string[] }[] }
+  | { kind: 'mandatoryMissing'; modify?: boolean; errors: { articleId: string; missing: string[]; invalid?: InvalidGmValue[] }[] }
   | { kind: 'sapSyncFailed'; failures: { id: string; message: string; displayError?: string | null }[]; total: number }
   | { kind: 'sapPartialFailed'; failures: { id: string; message: string }[]; total: number }
   | null;
@@ -400,7 +403,7 @@ export default function ArticleDetailPage({
   const approveBlockedReasons = useMemo(() => {
     if (skipMandatoryFieldsCheck) return [];
     const pendingItems = items.filter(i => pendingSelectedKeys.includes(i.id));
-    return pendingItems.reduce<{ articleId: string; missing: string[] }[]>((acc, item) => {
+    return pendingItems.reduce<{ articleId: string; missing: string[]; invalid: InvalidGmValue[] }[]>((acc, item) => {
       const missing: string[] = [];
       // Article details: the hierarchy is mandatory for Save & Submit.
       if (!(item.division || '').trim()) missing.push('DIVISION');
@@ -430,7 +433,11 @@ export default function ArticleDetailPage({
           }
         }
       }
-      if (missing.length > 0) acc.push({ articleId: item.sapArticleId || item.articleNumber || item.id, missing });
+      // Every value shown must be one of its dropdown values (2026-12-29, same as FG / Fabric).
+      const invalid = getInvalidGMDropdownValues(item);
+      if (missing.length > 0 || invalid.length > 0) {
+        acc.push({ articleId: item.sapArticleId || item.articleNumber || item.designNumber || item.id, missing, invalid });
+      }
       return acc;
     }, []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -438,6 +445,15 @@ export default function ArticleDetailPage({
 
   const handleApproveClick = () => {
     if (pendingSelectedKeys.length === 0) return;
+    // No grid yet (still loading, or the load failed): load it before anything can be submitted.
+    const notLoaded = items
+      .filter(i => pendingSelectedKeys.includes(i.id) && (i.majorCategory || '').trim() && !getCachedGMGrid(i.majorCategory || ''))
+      .map(i => (i.majorCategory || '').trim());
+    if (notLoaded.length > 0) {
+      message.info('Dropdown lists are still loading. Try again in a moment.');
+      void Promise.all([...new Set(notLoaded)].map(c => preloadGMGridFor(c))).then(() => setGridVersion(v => v + 1));
+      return;
+    }
     if (approveBlockedReasons.length > 0) { setInfoDialog({ kind: 'mandatoryMissing', errors: approveBlockedReasons }); return; }
     setConfirmDialog({ kind: 'approve', count: pendingSelectedKeys.length });
   };
@@ -728,12 +744,15 @@ export default function ArticleDetailPage({
                     ? (
                       <div className="p-3 text-xs leading-relaxed">
                         <div className="mb-2 flex items-center gap-1.5 text-[13px] font-bold text-red-600">
-                          <span>⚠</span> Fill required fields first:
+                          <span>⚠</span> Fix these fields first:
                         </div>
-                        {approveBlockedReasons.slice(0, 5).map(({ articleId, missing }) => (
+                        {approveBlockedReasons.slice(0, 5).map(({ articleId, missing, invalid }) => (
                           <div key={articleId} className="mb-1.5 rounded border border-red-200 bg-red-50 px-2 py-1.5">
                             <div className="mb-0.5 truncate text-[11px] font-semibold text-amber-800">{articleId}</div>
-                            <div className="text-red-700">{missing.join(', ')}</div>
+                            {missing.length > 0 && <div className="text-red-700">{missing.join(', ')}</div>}
+                            {invalid.length > 0 && (
+                              <div className="text-red-700">Not in dropdown: {invalid.map(v => `${v.label} "${v.value}"`).join(', ')}</div>
+                            )}
                           </div>
                         ))}
                         {approveBlockedReasons.length > 5 && (
@@ -747,7 +766,7 @@ export default function ArticleDetailPage({
                 {/* span wrapper: disabled <button> swallows pointer events; span keeps hover alive */}
                 <span className="inline-block">
                   <Button size="sm" onClick={handleApproveClick}
-                    disabled={!canApprove || !canSubmitBodyArticle || !canSubmitFabricArticle || pendingSelectedKeys.length === 0 || approveBlockedReasons.length > 0}
+                    disabled={!canApprove || !canSubmitBodyArticle || !canSubmitFabricArticle || pendingSelectedKeys.length === 0}
                     className="h-7 border-none bg-white px-3 text-[12px] font-bold text-slate-800 shadow-sm hover:bg-slate-100 disabled:bg-white/20 disabled:text-white/50">
                     <CheckCircle2 /> Save &amp; Submit
                     {approveBlockedReasons.length > 0 && <span className="ml-1 text-[10px] text-amber-200">⚠ {approveBlockedReasons.length}</span>}
@@ -804,10 +823,18 @@ export default function ArticleDetailPage({
             const mergedItem = { ...row, ...(changes as any) };
             const missing = getMissingMandatoryFields(mergedItem, isFGMode);
             if (!mergedItem.vendorCode) missing.unshift('VENDOR CODE');
-            if (missing.length > 0) {
+            // Same dropdown-value check too: every value shown, changed or not.
+            const majCat = (mergedItem.majorCategory || '').trim();
+            if (majCat) await preloadGMGridFor(majCat);
+            if (majCat && !getCachedGMGrid(majCat)) {
+              message.error('Could not load the dropdown lists. Please try again.');
+              throw new Error('GM grid not loaded');
+            }
+            const invalid = getInvalidGMDropdownValues(mergedItem);
+            if (missing.length > 0 || invalid.length > 0) {
               const articleId = mergedItem.sapArticleId || mergedItem.articleNumber || mergedItem.id;
-              setInfoDialog({ kind: 'mandatoryMissing', errors: [{ articleId, missing }] });
-              throw new Error('Mandatory fields missing');
+              setInfoDialog({ kind: 'mandatoryMissing', modify: true, errors: [{ articleId, missing, invalid }] });
+              throw new Error('Fields need correction');
             }
 
             const token = localStorage.getItem('authToken');
@@ -1046,9 +1073,14 @@ export default function ArticleDetailPage({
         <DialogContent className="max-w-[600px]">
           {infoDialog?.kind === 'mandatoryMissing' && (
             <>
-              <DialogHeader><DialogTitle>Cannot Approve — Mandatory Fields Missing</DialogTitle></DialogHeader>
+              <DialogHeader><DialogTitle>
+                {`Cannot ${infoDialog.modify ? 'Modify' : 'Submit'} — ${
+                  !infoDialog.errors.some(e => e.invalid?.length) ? 'Mandatory Fields Missing'
+                    : !infoDialog.errors.some(e => e.missing.length) ? 'Values Not in Dropdown'
+                    : 'Fields Need Correction'}`}
+              </DialogTitle></DialogHeader>
               <div className="max-h-[400px] overflow-y-auto">
-                {infoDialog.errors.map(({ articleId, missing }) => (
+                {infoDialog.errors.map(({ articleId, missing, invalid }) => (
                   <div key={articleId} className="mb-3">
                     <div className="mb-1 text-[13px] font-semibold">{articleId}</div>
                     <div className="flex flex-wrap gap-1">
@@ -1056,6 +1088,19 @@ export default function ArticleDetailPage({
                         <span key={f} className="rounded border border-red-300 bg-red-50 px-1.5 py-0.5 text-[11px] text-red-700">{f}</span>
                       ))}
                     </div>
+                    {!!invalid?.length && (
+                      <div className={missing.length > 0 ? 'mt-2' : undefined}>
+                        <div className="mb-1 text-[12px] font-semibold text-red-700">Value not in the dropdown list. Pick a value from the list:</div>
+                        <div className="flex flex-col gap-1">
+                          {invalid.map(v => (
+                            <div key={v.label} className="rounded border border-red-300 bg-red-50 px-2 py-1 text-[12px] text-red-700">
+                              <span className="font-semibold">{v.label}: "{v.value}"</span> is not valid
+                              <span className="block text-[11px] text-slate-600">Allowed: {allowedText(v.allowed)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

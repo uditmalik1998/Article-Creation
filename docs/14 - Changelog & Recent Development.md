@@ -5,6 +5,21 @@
 
 ---
 
+## 2026-12-29 — GM Save & Submit and Modify: values must be in the dropdown
+
+- GM New Article (Save & Submit) and GM Created (Modify): every GM_* value shown must be in `gm_major_category_grid_values` for the article's major category. Fashion type (C) and BUYING_TYPE (PLANNED / READY) use their fixed lists. The popup shows the value and the allowed ones.
+- Upper/lower case is ignored (`Sub_brand` = `SUB_BRAND`), like the server's `validate-modify`. Not checked: empty values, "-", typed attributes (no list), attributes the major category does not show.
+- Save & Submit stays clickable when something is wrong and opens the popup. If the grid failed to load, submit and Modify stop and load it again (`preloadGMGridFor` no longer caches a failed load).
+- `getInvalidGMDropdownValues` in `GMArticleList.tsx`. Page check; on the server only `validate-modify` checks changed values.
+
+## 2026-12-29 — Fabric Save & Submit: values must be in the dropdown
+
+- Fabric New Article and FG New Article: Save & Submit is stopped when a value shown on the FAB / BOM cards is not in its dropdown (Fabric Grid Values; fixed lists for UOM and BUYING_TYPE). Same rule as FG. The popup shows the value and the allowed ones.
+- Not checked: empty values, "-", rows hidden by M_FAB_DIV. M_MVGR_1 is accepted when it is what the MVGR mapping gives, because the grid has no `DNM`.
+- Save & Submit stays clickable when something is wrong and opens the popup (before, the button was disabled).
+- `getInvalidFabricDropdownValues` in `FabricArticleList.tsx`; page check only, the server does not check.
+- **Modify** on Fabric Created and FG Created runs the same check before SAP, on all shown values with the staged changes. Values locked there are skipped (UOM; fashion type on FG Created). 39 of the created FG fabric articles have an old value that must be corrected first.
+
 ## 2026-12-29 — Fabric FG New / FG Created: SEGMENT in the BOM card, by fabric rate
 
 - BOM card on FG New Article and FG Created shows **SEGMENT** (read-only). On FG New it follows VENDOR FABRIC RATE + division (same E / V / P / SP limits as the Fabric New Article page) and is corrected when a pending article is opened. FG Created shows the saved value.

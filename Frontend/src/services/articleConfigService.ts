@@ -358,7 +358,8 @@ export async function preloadGMGridFor(majorCategory: string): Promise<GmGridAtt
     `${gridBaseURL()}/approver/gm-grid-values?majorCategory=${encodeURIComponent(majorCategory)}`,
     { headers: authHeader() },
   )
-    .then(r => (r.ok ? r.json() : { data: [] }))
+    // A failed load is not cached, so the next call tries again.
+    .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
     .then(json => {
       const attrs: GmGridAttr[] = (json.data ?? []).map((entry: any) => ({
         familyCode: entry.familyCode,
