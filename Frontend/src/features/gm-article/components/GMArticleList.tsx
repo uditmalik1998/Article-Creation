@@ -137,6 +137,33 @@ const labelFromCode = (code: string): string => {
 const gmAttrLabel = (a: GmFamilyAttr): string =>
   a.name && a.name.trim() && a.name !== a.code ? a.name : labelFromCode(a.code);
 
+// Fixed BOM dropdowns, shared by the card and the check below.
+const GM_FASHION_TYPES = ['C'];
+const GM_BUYING_TYPES = ['PLANNED', 'READY'];
+
+export type InvalidGmValue = { label: string; value: string; allowed: string[] };
+
+/**
+ * Values that are not in their dropdown (2026-12-29, same rule as FG / Fabric). Lists come from
+ * gm_major_category_grid_values of the article's major category. Upper/lower case is ignored, like the
+ * server's modify check. Not checked: empty values, "-", typed attributes (no list), hidden attributes.
+ * Call preloadGMGridFor(majorCategory) first.
+ */
+export function getInvalidGMDropdownValues(item: any): InvalidGmValue[] {
+  const out: InvalidGmValue[] = [];
+  const check = (label: string, raw: unknown, allowed: string[]) => {
+    const value = String(raw ?? '').trim();
+    if (!value || /^-+$/.test(value) || allowed.length === 0) return;
+    if (!allowed.some((a) => a.trim().toUpperCase() === value.toUpperCase())) out.push({ label, value, allowed });
+  };
+  for (const a of getCachedGMGrid(item.majorCategory || '') ?? []) {
+    check(`${gmAttrLabel(gmGridAttrToFamilyAttr(a))} (${a.familyCode})`, item[a.familyCode], a.values);
+  }
+  check('Fashion type', item.articleFashionType, GM_FASHION_TYPES);
+  check('BUYING_TYPE', item.buyingType, GM_BUYING_TYPES);
+  return out;
+}
+
 const RequiredMark = () => <span className="ml-0.5 text-red-500">*</span>;
 
 
@@ -1189,9 +1216,9 @@ const ArticleCard = React.memo(
             ...(item.source !== 'SRM' ? [{ label: 'Base colour', field: 'colour', mandatory: false, kind: 'colour' }] : []),
           ] as BomField[])
         : []),
-      { label: 'Fashion type', field: 'articleFashionType', mandatory: true, kind: 'pick', options: ['C'] },
+      { label: 'Fashion type', field: 'articleFashionType', mandatory: true, kind: 'pick', options: GM_FASHION_TYPES },
       // BUYING_TYPE: fixed PLANNED / READY, mandatory, DB only (not sent to SAP).
-      { label: 'BUYING_TYPE', field: 'buyingType', mandatory: true, kind: 'pick', options: ['PLANNED', 'READY'] },
+      { label: 'BUYING_TYPE', field: 'buyingType', mandatory: true, kind: 'pick', options: GM_BUYING_TYPES },
       ...(!isFGMode
         ? ([
             { label: 'Segment', field: 'segment', mandatory: true, kind: 'text' },

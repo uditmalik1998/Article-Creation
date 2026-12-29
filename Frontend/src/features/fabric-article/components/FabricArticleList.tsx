@@ -99,6 +99,7 @@ const ChevronDownIcon = ChevronDown;
 // e.g. { M_FAB_DIV: [{code:'K', fullForm:'KNIT'}, ...], M_YARN: [...], ... }
 type FabGridValues = Record<string, { code: string; fullForm: string }[]>;
 let fabricGridPromise: Promise<FabGridValues> | null = null;
+let loadedFabricGrid: FabGridValues = {}; // same data, for the Save & Submit check
 const fetchFabricGridValues = (): Promise<FabGridValues> => {
   if (!fabricGridPromise) {
     const token = localStorage.getItem('authToken');
@@ -106,7 +107,7 @@ const fetchFabricGridValues = (): Promise<FabGridValues> => {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
       .then((r) => r.json())
-      .then((res) => (res?.data as FabGridValues) ?? {})
+      .then((res) => (loadedFabricGrid = (res?.data as FabGridValues) ?? {}))
       .catch(() => ({}));
   }
   return fabricGridPromise;
@@ -236,6 +237,53 @@ const ATTRIBUTE_GROUPS: { group: string; color: string; fields: { field: string;
     ],
   },
 ];
+
+export type InvalidDropdownValue = { label: string; value: string; allowed: string[]; hint?: string };
+
+/** Loads what getInvalidFabricDropdownValues needs: the dropdown lists and the M_MVGR_1 the mapping gives. */
+export const preloadFabricDropdownCheck = async (mvgr2?: string | null): Promise<void> => {
+  await Promise.all([
+    fetchFabricGridValues(),
+    mvgr2?.trim() ? lookupMainMvgr1(mvgr2).catch(() => null) : null,
+  ]);
+};
+
+/**
+ * Fabric Save & Submit (2026-12-29, same rule as FG getInvalidDropdownValues): saved values shown on
+ * the FAB / BOM cards that are not in their dropdown. Empty values, "-" and attributes with no list
+ * are not checked. Call preloadFabricDropdownCheck first. `skip`: fields the user can't edit on this
+ * page (Modify), so an old value there never blocks.
+ */
+export function getInvalidFabricDropdownValues(item: any, skip: string[] = []): InvalidDropdownValue[] {
+  const invalid: InvalidDropdownValue[] = [];
+  const check = (field: string, label: string, list: string[], hint?: string) => {
+    if (skip.includes(field)) return;
+    const value = String(item[field] ?? '').trim();
+    const allowed = [...new Set(list.map((v) => String(v ?? '').trim()))].filter((v) => v && !/^-+$/.test(v));
+    if (!value || /^-+$/.test(value) || allowed.length === 0 || allowed.includes(value)) return;
+    invalid.push({ label, value, allowed, hint });
+  };
+  const gridCodes = (attr: string) => (loadedFabricGrid[attr] ?? []).map((g) => g.code);
+
+  for (const { field, schemaKey, freeText } of ATTRIBUTE_GROUPS.flatMap((g) => g.fields)) {
+    if (freeText || HIDDEN_CARD_SCHEMA_KEYS.has(schemaKey) || BOM_ONLY_SCHEMA_KEYS.has(schemaKey)) continue;
+    if (isFabRowHiddenByDiv(schemaKey, item.fabDiv)) continue;
+    if (field === 'mainMvgr') {
+      // Read-only, filled from M_MVGR_2: what the mapping gives is right even when the grid lacks it
+      // (DNM). Mapping not loaded → not checked, the user could not fix it anyway.
+      const key = String(item.fabricMainMvgr ?? '').trim().toUpperCase();
+      if (key && !mainMvgr1Cache.has(key)) continue;
+      const mapped = mainMvgr1Cache.get(key);
+      check(field, cardLabel(schemaKey), mapped ? [mapped, ...gridCodes(f(schemaKey))] : gridCodes(f(schemaKey)),
+        'filled from M_MVGR_2, pick that one again');
+      continue;
+    }
+    check(field, cardLabel(schemaKey), field === 'uom' ? UOM_OPTIONS.map((o) => o.shortForm) : gridCodes(f(schemaKey)));
+  }
+  check('articleFashionType', 'ARTICLE FASHION TYPE', gridCodes('ARTICLE_FASHION_TYPE'));
+  check('buyingType', 'BUYING_TYPE', BUYING_TYPE_OPTIONS);
+  return invalid;
+}
 
 // REFERENCE ARTICLE DESC source fields, in the user-confirmed sequence.
 // color_master options for the BOM Colour dropdown — fetched once, cached across cards.
