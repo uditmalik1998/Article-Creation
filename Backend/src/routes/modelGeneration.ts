@@ -98,7 +98,8 @@ const upload = multer({
 // 'model' = the on-model fashion photoshoot (default, unchanged behaviour).
 // 'flat'  = a straight-on swatch / component shot with no human — used by the
 // craftpack materials library, where the subject is a fabric swatch or a trim.
-const RenderModeSchema = z.enum(['model', 'flat']).default('model');
+// 'cad'   = a technical flat (front + back line drawing) of the garment.
+const RenderModeSchema = z.enum(['model', 'flat', 'cad']).default('model');
 
 const uploadFields = upload.fields([
   { name: 'designs', maxCount: 10 },
@@ -138,7 +139,7 @@ router.post('/generate', uploadFields, async (req: Request, res: Response, next:
     // gender/bodytype describe a human. Flat mode has none, so requiring them would
     // only force callers to send meaningless filler — which is exactly how a swatch
     // ends up with a person in it.
-    if (renderMode !== 'flat' && (!gender || !bodytype)) {
+    if (renderMode === 'model' && (!gender || !bodytype)) {
       console.warn('[ModelGen] Rejected: missing gender or bodytype');
       res.status(400).json({ success: false, error: 'gender and bodytype are required.' });
       return;
@@ -150,7 +151,7 @@ router.post('/generate', uploadFields, async (req: Request, res: Response, next:
 
     // Flat mode renders exactly one image per file — runBatchPipeline forces
     // views=['flat'] regardless, and pinning imagesCount here keeps the log honest.
-    const effectiveImagesCount = renderMode === 'flat' ? '1' : (imagesCount || '1');
+    const effectiveImagesCount = renderMode !== 'model' ? '1' : (imagesCount || '1');
     console.log('[ModelGen] Starting batch pipeline for', designs.length, 'file(s), imagesCount:', effectiveImagesCount, 'mode:', renderMode);
     const results = await runBatchPipeline(
       designs,

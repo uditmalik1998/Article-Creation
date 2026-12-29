@@ -2,6 +2,7 @@ import { GoogleGenAI, Modality } from '@google/genai';
 import fs from 'fs';
 import path from 'path';
 import sharp from 'sharp';
+import { runCadGeneration } from './cadGenerationService';
 
 const GEMINI_IMAGE_MODEL = process.env.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image';
 
@@ -16,7 +17,9 @@ const OUTPUT_HEIGHT = Number(process.env.MODELGEN_OUTPUT_HEIGHT) || 1536;
 // 'flat'  = a straight-on swatch / component product shot with NO human at all —
 // used by the materials library, where the subject is a fabric swatch or a trim
 // (button, zip, label) that has no body to hang on.
-export type RenderMode = 'model' | 'flat';
+// 'cad'   = a fashion technical flat (front + back line drawing) for the tech pack —
+// handled end to end by cadGenerationService, never by the prompts in this file.
+export type RenderMode = 'model' | 'flat' | 'cad';
 
 // A swatch or a component is square; the 2:3 portrait canvas exists for a standing
 // human. Kept as separate knobs so the on-model path keeps its exact 1024×1536.
@@ -520,6 +523,9 @@ export async function runSingleGeneration(
   featuredGarment?: string,
   renderMode: RenderMode = 'model'
 ): Promise<Buffer> {
+  // CAD has its own two-step pipeline (spec, then drawing); nothing below applies to it.
+  if (renderMode === 'cad') return runCadGeneration(imageBuffer, mimeType, specialInstructions);
+
   const isFlat = renderMode === 'flat';
   const hasColorImage = !!(colorImageBuffer && colorImageMime);
   const colorLockInstruction = colorLockText(hasColorImage, colorName, featuredGarment);
@@ -738,6 +744,8 @@ export async function runBatchPipeline(
   const views =
     renderMode === 'flat'
       ? ['flat']
+      : renderMode === 'cad'
+        ? ['cad'] // one sheet per file: front and back are on the same canvas
       : imageCount === '1'
         ? ['front']
         : ['front', 'back', 'left_side', 'closeup'];

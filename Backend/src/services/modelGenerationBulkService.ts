@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { runSingleGeneration, backgroundForGarment } from './modelGenerationService';
+import { runSingleGeneration, backgroundForGarment, type RenderMode } from './modelGenerationService';
 import { storageService } from './storageService';
 import { outputKeyFor } from './articleListParser';
 import type { ResolvedArticle } from './articleModelSourceService';
@@ -36,7 +36,9 @@ function sleep(ms: number): Promise<void> {
   return new Promise(r => setTimeout(r, ms));
 }
 
-export function viewsForCount(imagesCount: string): string[] {
+export function viewsForCount(imagesCount: string, renderMode: RenderMode = 'model'): string[] {
+  // A CAD sheet holds front and back on one canvas: one task per garment.
+  if (renderMode === 'cad') return ['cad'];
   // 'style_shoot' replaced the old 'three_quarter' view — existing jobs/R2 keys still
   // carry 'three_quarter', so the view name stays supported everywhere downstream.
   if (imagesCount === '5') return ['front', 'back', 'side', 'style_shoot', 'closeup'];
@@ -96,6 +98,8 @@ export interface BulkJobParams {
   color_name?: string;
   broach_placement?: string;
   special_instructions?: string;
+  /** 'model' (default) or 'cad'. Jobs saved before CAD existed have none. */
+  renderMode?: RenderMode;
 }
 
 export interface BulkJob {
@@ -259,7 +263,7 @@ export function createJob(args: {
   broachPath?: string;
   colorImagePath?: string;
 }): BulkJob {
-  const views = viewsForCount(args.params.imagesCount);
+  const views = viewsForCount(args.params.imagesCount, args.params.renderMode);
 
   const tasks: BulkTask[] = [];
   for (const src of args.sourceImagePaths) {
@@ -474,7 +478,8 @@ async function runTaskWithRetry(job: BulkJob, task: BulkTask): Promise<void> {
         // a style reference so this view's color/pattern/texture match it exactly
         // instead of being re-derived independently from the source photo.
         const refKey = `${job.id}:${task.fileName}`;
-        const styleReference = groupReferenceCache.get(refKey);
+        const isCad = job.params.renderMode === 'cad';
+        const styleReference = isCad ? undefined : groupReferenceCache.get(refKey);
 
         // Pick ONE backdrop for this whole article from its garment colour (dark garment
         // → light backdrop, light garment → deeper backdrop). task.colorName is identical
@@ -504,6 +509,7 @@ async function runTaskWithRetry(job: BulkJob, task: BulkTask): Promise<void> {
           styleReference?.mime,
           backgroundColor,
           task.featuredGarment,
+          job.params.renderMode ?? 'model',
         );
 
         // The first view to finish for this garment becomes the reference the rest match.

@@ -180,7 +180,9 @@ router.post('/bulk/upload', allocateJob, bulkFields, async (req: Request, res: R
     }
 
     const { gender, bodytype, imagesCount, broach_placement, special_instructions, color_name } = req.body;
-    if (!gender || !bodytype) {
+    const renderMode = String(req.body.renderMode ?? req.body.render_mode ?? 'model') === 'cad' ? 'cad' : 'model';
+    // A CAD flat has no model in it, so gender/bodytype are not needed.
+    if (renderMode === 'model' && (!gender || !bodytype)) {
       safeRm(dirs.jobDir);
       res.status(400).json({ success: false, error: 'gender and bodytype are required.' });
       return;
@@ -194,12 +196,13 @@ router.post('/bulk/upload', allocateJob, bulkFields, async (req: Request, res: R
       outputDir: dirs.outputDir,
       sourceImagePaths: sourcePaths,
       params: {
-        gender,
-        bodytype,
-        imagesCount: imagesCount || '1',
+        gender: gender || '',
+        bodytype: bodytype || 'auto',
+        imagesCount: renderMode === 'cad' ? '1' : (imagesCount || '1'),
         color_name,
         broach_placement,
         special_instructions,
+        renderMode,
       },
       patternPath: pattern?.path,
       broachPath: broach?.path,

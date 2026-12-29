@@ -107,7 +107,8 @@ interface BulkTaskResult {
 // Covers both the legacy 4-view garment-upload set (front/back/left_side/closeup)
 // and the 5-view article-list set (front/back/side/style_shoot/closeup).
 // 'three_quarter' is retained for jobs generated before style_shoot replaced it.
-const VIEW_ORDER = ['front', 'back', 'side', 'style_shoot', 'three_quarter', 'left_side', 'closeup'] as const;
+// 'cad' is the technical flat sheet (front + back on one canvas) from the CAD output mode.
+const VIEW_ORDER = ['front', 'back', 'side', 'style_shoot', 'three_quarter', 'left_side', 'closeup', 'cad'] as const;
 type ViewName = typeof VIEW_ORDER[number];
 
 interface GarmentRow {
@@ -173,12 +174,20 @@ const VIEW_LABELS: Record<string, string> = {
   left_side: 'Left Side',
   'left side': 'Left Side',
   closeup: 'Closeup',
+  cad: 'CAD · front & back',
 };
+
+const RENDER_MODE_OPTIONS = [
+  { label: 'On model', value: 'model' },
+  { label: 'CAD flat', value: 'cad' },
+];
 
 const IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp'];
 const isImage = (name: string) => IMAGE_EXTS.some((ext) => name.toLowerCase().endsWith(ext));
 
 interface FormValues {
+  /** 'model' = on-model photoshoot, 'cad' = technical flat (front + back line drawing). */
+  renderMode: 'model' | 'cad';
   gender: string;
   bodytype: string;
   imagesCount: string;
@@ -212,6 +221,7 @@ export default function ModelGenerationPage() {
 
   const form = useForm<FormValues>({
     defaultValues: {
+      renderMode: 'model',
       gender: 'female',
       bodytype: 'Full-Body',
       imagesCount: '1',
@@ -250,6 +260,8 @@ export default function ModelGenerationPage() {
   const colorInputRef = useRef<HTMLInputElement>(null);
 
   const imagesCount = form.watch('imagesCount');
+  const renderMode = form.watch('renderMode');
+  const isCad = renderMode === 'cad';
 
   const loadRecentJobs = async () => {
     const token = localStorage.getItem('authToken');
@@ -370,8 +382,9 @@ export default function ModelGenerationPage() {
       const ordered = VIEW_ORDER.filter((v) => set.has(v));
       return ordered.length > 0 ? ordered : ['front'];
     }
+    if (isCad) return ['cad'];
     return imagesCount === '4' ? ['front', 'back', 'left_side', 'closeup'] : ['front'];
-  }, [job, imagesCount]);
+  }, [job, imagesCount, isCad]);
 
   // Per-article roll-up of the current job. Task counts are per-view; this groups
   // them by article so we can report which article numbers got NO model at all
@@ -462,15 +475,18 @@ export default function ModelGenerationPage() {
     const fd = new FormData();
     designFiles.forEach((f) => fd.append('designs', f));
     if (forBulk && zipFile) fd.append('archive', zipFile);
-    if (patternFile) fd.append('pattern', patternFile);
-    if (broachFile) fd.append('broach', broachFile);
-    if (colorImageFile) fd.append('color_image', colorImageFile);
+    const cad = values.renderMode === 'cad';
+    fd.append('renderMode', values.renderMode);
+    // Pattern, accessory and colour lock only apply to the on-model photoshoot.
+    if (!cad && patternFile) fd.append('pattern', patternFile);
+    if (!cad && broachFile) fd.append('broach', broachFile);
+    if (!cad && colorImageFile) fd.append('color_image', colorImageFile);
     fd.append('gender', values.gender);
     fd.append('bodytype', values.bodytype);
     fd.append('imagesCount', values.imagesCount);
-    if (values.broach_placement) fd.append('broach_placement', values.broach_placement);
+    if (!cad && values.broach_placement) fd.append('broach_placement', values.broach_placement);
     if (values.special_instructions) fd.append('special_instructions', values.special_instructions);
-    if (values.color_name) fd.append('color_name', values.color_name);
+    if (!cad && values.color_name) fd.append('color_name', values.color_name);
     return fd;
   };
 
@@ -722,11 +738,13 @@ export default function ModelGenerationPage() {
   const watchColorName = form.watch('color_name');
   const watchInstructions = form.watch('special_instructions');
   const labelOf = (opts: { label: string; value: string }[], v?: string) => opts.find((o) => o.value === v)?.label ?? v ?? '';
-  const settingsSummary = [
-    labelOf(GENDER_OPTIONS, watchGender),
-    labelOf(BODYTYPE_OPTIONS, watchBody),
-    watchViews === '4' ? 'All 4 views' : 'Front only',
-  ].join(' · ');
+  const settingsSummary = isCad
+    ? 'CAD flat · front & back line drawing'
+    : [
+        labelOf(GENDER_OPTIONS, watchGender),
+        labelOf(BODYTYPE_OPTIONS, watchBody),
+        watchViews === '4' ? 'All 4 views' : 'Front only',
+      ].join(' · ');
   const garmentCountLabel = zipFile
     ? `.zip${designFiles.length ? ` + ${designFiles.length} image${designFiles.length !== 1 ? 's' : ''}` : ''}`
     : `${designFiles.length} image${designFiles.length !== 1 ? 's' : ''}`;
@@ -1000,9 +1018,22 @@ export default function ModelGenerationPage() {
                     )}
                   </div>
 
-                  {/* 2 · Model */}
+                  {/* 2 · Output (+ model controls for the on-model shoot) */}
                   <div className="flex flex-col gap-3">
-                    <div className={cn(sectionLabel, 'mb-0')}>2 · MODEL</div>
+                    <div className={cn(sectionLabel, 'mb-0')}>2 · OUTPUT</div>
+                    <FormField
+                      control={form.control}
+                      name="renderMode"
+                      render={({ field }) =>
+                        renderSegmented({ label: 'Output', value: field.value, options: RENDER_MODE_OPTIONS, onChange: field.onChange })
+                      }
+                    />
+                    {isCad ? (
+                      <p className="text-[11.5px] text-slate-500">
+                        One technical flat per garment: front and back as a black line drawing on white, for the tech pack.
+                        Use a clear photo of the whole garment laid flat.
+                      </p>
+                    ) : (<>
                     <FormField
                       control={form.control}
                       name="gender"
@@ -1037,13 +1068,14 @@ export default function ModelGenerationPage() {
                         })
                       }
                     />
+                    </>)}
                   </div>
 
                   {/* 3 · Optional extras */}
                   <div>
                     <div className={sectionLabel}>3 · OPTIONAL EXTRAS</div>
                     <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
-                      {renderExtraRow({ id: 'pattern', title: 'Pattern image', hint: 'Keep a print or texture exact', isSet: !!patternFile, children: (<>
+                      {!isCad && renderExtraRow({ id: 'pattern', title: 'Pattern image', hint: 'Keep a print or texture exact', isSet: !!patternFile, children: (<>
                         <input
                           ref={patternInputRef}
                           type="file"
@@ -1064,7 +1096,7 @@ export default function ModelGenerationPage() {
                         </div>
                       </>) })}
 
-                      {renderExtraRow({ id: 'accessory', title: 'Accessory / broach', hint: 'Image + placement (left chest, collar…)', isSet: !!broachFile || !!watchPlacement, children: (<>
+                      {!isCad && renderExtraRow({ id: 'accessory', title: 'Accessory / broach', hint: 'Image + placement (left chest, collar…)', isSet: !!broachFile || !!watchPlacement, children: (<>
                         <input
                           ref={broachInputRef}
                           type="file"
@@ -1108,7 +1140,7 @@ export default function ModelGenerationPage() {
                         />
                       </>) })}
 
-                      {renderExtraRow({ id: 'colour', title: 'Colour lock', hint: 'Reference image or a colour name', isSet: !!colorImageFile || !!watchColorName, children: (<>
+                      {!isCad && renderExtraRow({ id: 'colour', title: 'Colour lock', hint: 'Reference image or a colour name', isSet: !!colorImageFile || !!watchColorName, children: (<>
                         <p className="text-[11.5px] text-slate-500">
                           The garment is recoloured to match the dominant colour of the reference image.
                         </p>
@@ -1378,7 +1410,12 @@ export default function ModelGenerationPage() {
                       <div className="truncate border-b border-slate-100 px-3 py-2 text-xs font-medium text-slate-700 dark:border-slate-800 dark:text-slate-300" title={row.fileName}>
                         {row.fileName}
                       </div>
-                      <div className="grid gap-2 p-2" style={{ gridTemplateColumns: `repeat(${columnsCount}, minmax(0, 1fr))` }}>
+                      <div className="grid gap-2 p-2" style={{
+                          gridTemplateColumns:
+                            visibleViews.length === 1 && visibleViews[0] === 'cad'
+                              ? 'minmax(0, 1fr) minmax(0, 3fr)' // a 4:3 sheet next to a portrait source
+                              : `repeat(${columnsCount}, minmax(0, 1fr))`,
+                        }}>
                         {/* Source cell */}
                         <div className="flex flex-col gap-1">
                           {row.source ? (
@@ -1407,7 +1444,10 @@ export default function ModelGenerationPage() {
                                 <img
                                   src={resolveAssetUrl(url)}
                                   alt={`${row.fileName} - ${view}`}
-                                  className="aspect-[2/3] w-full cursor-pointer rounded-md object-cover"
+                                  className={cn(
+                                    'w-full cursor-pointer rounded-md',
+                                    view === 'cad' ? 'aspect-[4/3] border border-slate-200 bg-white object-contain' : 'aspect-[2/3] object-cover',
+                                  )}
                                   onClick={() => setPreviewUrl(resolveAssetUrl(url))}
                                 />
                                 <div className="flex items-center justify-between">
@@ -1437,7 +1477,8 @@ export default function ModelGenerationPage() {
                             <div key={view} className="flex flex-col gap-1">
                               <div
                                 className={cn(
-                                  'flex aspect-[2/3] w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed',
+                                  'flex w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed',
+                                  view === 'cad' ? 'aspect-[4/3]' : 'aspect-[2/3]',
                                   status === 'FAILED'
                                     ? 'border-rose-300 bg-rose-50'
                                     : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/50',
