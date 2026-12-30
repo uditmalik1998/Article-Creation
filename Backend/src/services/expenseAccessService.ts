@@ -28,8 +28,8 @@
  *
  *   - The REQUESTER layer (first layer) rides on `UserRole` — anyone with
  *     role CREATOR, APPROVER or CATEGORY_HEAD can raise a request on any
- *     table, no grant needed (`ROLE_BASED_REQUESTERS` below). PLANNING is
- *     an approval-only role — it does not get requester rights.
+ *     table, no grant needed (`ROLE_BASED_REQUESTERS` below). PLANNING too
+ *     (2026-12-30), on its own two tables only; its request starts at MDM.
  *   - The CATEGORY_HEAD stage is scoped to ONE Category Head per division —
  *     role CATEGORY_HEAD *and* that person's own businessDivision must equal
  *     the request's `requesterBusinessDivision`. A Mens-division Creator's
@@ -101,7 +101,7 @@ const VIEW_ROLES = new Set(['ADMIN', 'CREATOR', 'APPROVER', 'CATEGORY_HEAD', 'PL
 /** Roles that automatically get requester rights (raise add/edit/delete) on
  * every expense table — the first layer of the workflow, role-based rather
  * than a per-email grant. See the module doc comment above. */
-const ROLE_BASED_REQUESTERS = new Set(['CREATOR', 'APPROVER', 'CATEGORY_HEAD']);
+const ROLE_BASED_REQUESTERS = new Set(['CREATOR', 'APPROVER', 'CATEGORY_HEAD', 'PLANNING']);
 
 /** Roles confined to a fixed subset of expense tables — everything about
  * `getExpenseAccess`/`canView` for any OTHER table is denied outright for
@@ -130,6 +130,63 @@ export function tableOwnerDivision(tableKey: string): string | null {
  * table's owner division if it has one, else the requester's own. */
 export function requestDivision(tableKey: string, user: { businessDivision?: string | null }): string | null {
   return tableOwnerDivision(tableKey) ?? user.businessDivision ?? null;
+}
+
+/** Tables whose requests go to the Category Head of the DATA's division, not
+ * the requester's (2026-12-30): a MENS segment goes to the MENS head even when
+ * an ADMIN or another division raises it. */
+const ROUTED_BY_ROW_DIVISION = new Set(['segment-master', 'size-master']);
+
+/** Division values a row's own `division` column may hold (Size Master has one). */
+const ROW_DIVISIONS = new Set(['MENS', 'LADIES', 'KIDS']);
+
+/**
+ * `requestDivision`, but for `ROUTED_BY_ROW_DIVISION` tables read from the rows
+ * themselves: the row's own Division column if it has one (Size Master), else
+ * the major category in major_category_details, else its sub
+ * division there, else the sub division's other segment rows. Rows with no
+ * division (e.g. GM sub divisions) keep the requester's own division. A request
+ * can only go to one Category Head, so rows of several divisions are refused.
+ */
+export async function requestDivisionForRows(
+  tableKey: string,
+  user: { businessDivision?: string | null },
+  rows: Record<string, any>[]
+): Promise<{ division: string | null } | { error: string }> {
+  const own = requestDivision(tableKey, user);
+  if (!ROUTED_BY_ROW_DIVISION.has(tableKey) || rows.length === 0) return { division: own };
+
+  const norm = (v: unknown) => String(v ?? '').trim().toUpperCase();
+  const majCats = [...new Set(rows.map((x) => norm(x.major_category)).filter(Boolean))];
+  const subDivs = [...new Set(rows.map((x) => norm(x.sub_division)).filter(Boolean))];
+  const found = await withPrismaRetry(() =>
+    prisma.$queryRaw<{ kind: string; name: string; div: string }[]>`
+      SELECT DISTINCT 'mc' AS kind, UPPER(TRIM(maj_cat)) AS name, UPPER(TRIM(div)) AS div
+        FROM major_category_details WHERE UPPER(TRIM(maj_cat)) = ANY(${majCats}) AND div IS NOT NULL
+      UNION
+      SELECT DISTINCT 'sub', UPPER(TRIM(sub_div)), UPPER(TRIM(div))
+        FROM major_category_details WHERE UPPER(TRIM(sub_div)) = ANY(${subDivs}) AND div IS NOT NULL
+      UNION
+      SELECT DISTINCT 'seg', UPPER(TRIM(s.sub_division)), UPPER(TRIM(m.div))
+        FROM maj_cat_segment s JOIN major_category_details m ON m.maj_cat = s.major_category
+       WHERE UPPER(TRIM(s.sub_division)) = ANY(${subDivs}) AND m.div IS NOT NULL`
+  );
+  const byName = new Map(found.map((f) => [`${f.kind}:${f.name}`, f.div]));
+  const divisions = new Set(
+    rows.map(
+      (x) =>
+        (ROW_DIVISIONS.has(norm(x.division)) ? norm(x.division) : undefined) ??
+        byName.get(`mc:${norm(x.major_category)}`) ??
+        byName.get(`sub:${norm(x.sub_division)}`) ??
+        byName.get(`seg:${norm(x.sub_division)}`) ??
+        null
+    )
+  );
+  if (divisions.size > 1) {
+    const names = [...divisions].map((d) => d ?? 'other').sort();
+    return { error: `These rows belong to different divisions (${names.join(', ')}). Please send a separate request for each division.` };
+  }
+  return { division: [...divisions][0] ?? own };
 }
 
 /** Approval-stage key -> the UserRole that automatically holds it, no grant
@@ -403,7 +460,8 @@ export async function getExpenseAccess(user: AuthLikeUser, tableKey?: string): P
   // grant still works on top of this (e.g. to hand requester rights to
   // someone with a different role, or to restrict to one table), so the two
   // are unioned rather than one replacing the other.
-  const roleIsRequester = ROLE_BASED_REQUESTERS.has(String(user.role));
+  // PLANNING raises requests on its own tables only.
+  const roleIsRequester = tableAllowed && ROLE_BASED_REQUESTERS.has(String(user.role));
   // A table owned by one division takes requests from that division only.
   const ownerDivision = tableKey ? tableOwnerDivision(tableKey) : null;
   const divisionOk = !ownerDivision || ownerDivision === businessDivision;
@@ -433,8 +491,8 @@ export async function getExpenseAccess(user: AuthLikeUser, tableKey?: string): P
 export type ExpenseRequestStageContext = {
   tableKey: string;
   currentStageKey: string;
-  /** The REQUESTER's own businessDivision (or the table's owner division, see
-   * `requestDivision`), captured onto the request at creation — see ExpenseChangeRequest.requesterBusinessDivision. */
+  /** The REQUESTER's own businessDivision (or the table's owner / the data's
+   * division, see `requestDivisionForRows`), captured onto the request at creation — see ExpenseChangeRequest.requesterBusinessDivision. */
   requesterBusinessDivision: string | null;
   /** Contribution requests only — the creator's paired approver. */
   routedApproverEmail?: string | null;

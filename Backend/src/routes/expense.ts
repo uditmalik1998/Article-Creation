@@ -78,6 +78,11 @@ router.post(
   h(expenseChangeRequestController.createExpenseBulkAddRequest)
 );
 router.post(
+  '/table/:tableKey/bulk-edit-requests',
+  h(requireExpenseOperation('update')),
+  h(expenseChangeRequestController.createExpenseBulkEditRequest)
+);
+router.post(
   '/table/:tableKey/:rowId/change-requests',
   h(requireExpenseOperation('update')),
   h(expenseChangeRequestController.createExpenseChangeRequest)

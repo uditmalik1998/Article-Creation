@@ -5,12 +5,93 @@
 
 ---
 
-## 2026-12-30 — Planning role is back, with its approval step (step NOT switched on yet)
+## 2026-12-30 — One-off: image replaced for FG 1134124827 (article-master)
+- On request, replaced `1134124827.jpg` (generic) and `1134124827-OLV_GRN.png` (colour) in the article-master bucket with a new photo.
+- Generic: the app's own `storageService.replaceApprovedImage` (JPEG, article label stamped, original kept as `1134124827_OLD.jpg`). Colour: original kept as `1134124827-OLV_GRN_OLD.png`, new photo uploaded as PNG without a label (as colour images are made).
+- DB `image_url` / `old_image_url` not changed (SQL given to the user).
+- Pages still showed the old photo: card thumbnails are cached by image URL (R2 `thumbs/w<width>/<sha1(url)>.webp`, and the browser caches /api/images/thumb for 1 year, immutable). Deleted the stale `thumbs/w320` file for the generic. Browsers that already cached it keep the old one until image_url changes (the ?v= update). Local backups of both originals are in the session scratchpad.
+
+## 2026-12-30 — Grid Data: Mandatory Grid card removed
+
+- `mandatory-grid` added to `HIDDEN_ON_EXPENSE_DATA_PAGE`: the card, its tab count and its share of the totals are gone. The table, article-page checks, the Expenses page upload and its View data page are unchanged.
+
+## 2026-12-30 — Size Master: copy several major categories in one request
+
+- Copy major category on Size Master has its own popup, `CopySizesDialog.tsx`, in the same card layout as Segment Master's: one card per copy (Copy from → New major category, Division, Sub Division, MC Code, sizes to untick, more sizes to type) and a "Copy another major category" button. One submit = one bulk-add request, one division per request.
+- MC Code is still filled from the source; a note says so until it is changed. A target that already exists keeps its own division, sub division and MC code, and gets only the sizes it does not have.
+- `CopyMajorCategoryDialog.tsx` no longer has size code; it serves Major Category Grid and Mandatory Grid (one copy at a time). No server change.
+
+## 2026-12-30 — Size Master: many sizes for many major categories in one request
+
+- "Propose new row" on Size Master is now **Add Sizes** (`AddSizesDialog.tsx`), same card layout as the Segment Master popups: one card per major category, any number of sizes typed as chips (comma, Enter or paste), "Copy sizes from <previous>", ACT / INACT per card, one reason, Needed by optional.
+- Division, Sub Division and MC Code come from the sizes the major category already has. They are asked for only when it is not in Size Master yet.
+- Sizes it already has are marked and left out; a size no major category uses gets a spelling note. One submit = one bulk-add request, one division per request.
+- `ValueChips` / `valuesOf` are exported from `AddGridRowsDialog.tsx` and shared. No server change.
+
+## 2026-12-30 — Planning sees a request only after the Category Head approved it
+
+- Grid Change Requests, Planning user: a request still waiting at Category Head, or rejected there, is no longer listed (tabs and counts too). It appears once every step before Planning has approved or was skipped, and stays visible after that. Planning's own requests always show.
+- Server only: `reachedStageCondition` in `expenseChangeRequestController.ts`; it follows the configured approval chain. Admin, MDM and Category Heads are unchanged.
+- The "Pending requests" number on the Grid Data page still counts every open request, and rows with an open request stay locked.
+
+## 2026-12-30 — Segment Master: copy several major categories in one request
+
+- Copy major category (Segment Master only) has its own popup, `CopySegmentsDialog.tsx`, in the same card layout as the edit popup: one card per copy (Copy from → New major category, Sub Division, editable ranges with ticks) and a "Copy another major category" button.
+- One submit = one bulk-add request, whatever the number of copies. The same new name twice, or the same name as the source, is refused; segments an existing target already has are not copied.
+- `CopyMajorCategoryDialog.tsx` no longer has segment code; it still serves the other tables (one copy at a time).
+- When an approver changes a range in a request with several major categories, the history names the category too ("TEST-2 SP: Max 999999 → 888888").
+
+## 2026-12-30 — Segment Master: several major categories in one edit request
+
+- "Edit Major Category Segment" popup: "Add another major category" puts more major categories in the same popup, each with its own E/V/P/SP ranges and a remove button.
+- The popup has the same layout as "Add New Attributes Values" (`EditSegmentRangesDialog.tsx`): dark header, one card per major category with its picker, dashed add button, "Copy ranges from <previous>", count in the footer. `RowChangeRequestDialog.tsx` no longer has any segment code. A major category that is not in the master is added with "Add as new" + Sub Division.
+- One submit = one row in Grid Change Requests. New request kind `BULK_EDIT` (operation UPDATE, `changes.__bulkRows.new` = one entry per segment with min / max and old_min / old_max; id null = the segment is new). A single changed segment stays an ordinary Edit request.
+- `POST /expense/table/segment-master/bulk-edit-requests` (max 200 segments). Mixed divisions are refused; rows in a waiting bulk edit are locked like a normal edit.
+- Approvers can change the ranges or untick a segment. The last approval applies everything together, or nothing if a range changed in the meantime (auto-rejected).
+- Grid Change Requests and Expense Audit Log show it as "Bulk edit".
+
+## 2026-12-30 — Grid Change Requests: badge said 1, list was empty until a hard refresh
+
+- Cause: the list used the app-wide 5 minute cache while the tab counts used 30 seconds, and the cache was not cleared when another user logged in in the same tab.
+- Fix: the list and counts are read again every time the page opens or the window is focused; the open tab's badge comes from its own list. Login and Register clear the query cache (`queryClient.clear()`), so one user never sees the previous user's cached data on any page.
+
+## 2026-12-30 — Size Master: add new sizes while copying a major category
+
+- Copy a major category (Size Master) has an **Add size** button: type one size or several with commas. They go in the same single request with the new Division / Sub Division / MC Code and status ACT. A size no major category uses yet shows a "Check" note (spelling), but can still be sent.
+- `size-master` now has `uniqueKeys: major_category + size`, so copying into an existing major category with another MC Code can no longer add the same size twice.
+
+## 2026-12-30 — Approvers can change segment ranges in a bulk request
+
+- Grid Change Requests review popup, Segment Master bulk add: whoever holds the current step (Category Head, Planning, MDM, Admin) sees a table with editable Min / Max, can untick a segment, or fill a missing one to add it. The next step gets the changed ranges.
+- History shows what was changed ("E: Max 500 → 555"). Single edit / add requests were already editable at every step.
+- The server refuses an approver's Segment Master range that is not a number or has Min above Max (`segmentRangeError`).
+
+## 2026-12-30 — Segment Master and Size Master requests go to the Category Head of the data's division
+
+- **Size Master** works the same way, read from the row's own Division column (MENS / LADIES / KIDS), else as below.
+
+- A MENS segment request goes to the MENS Category Head (and Admin), whoever raised it; before, it followed the requester's own Business Division, so an Admin's request reached no division head. Planning and MDM steps are unchanged.
+- Division comes from `major_category_details` by major category, else by sub division, else from the sub division's other segments (`requestDivisionForRows`). Sub divisions with no division there (GM) still follow the requester.
+- One request cannot mix divisions: it is refused with a message to send them separately.
+- A Category Head's list also shows requests they raised for another division. A Category Head's own request still skips the Category Head step.
+- There is no LADIES Category Head user yet, so only Admin can approve that step for LADIES segments.
+
+## 2026-12-30 — Segment Master popup shows the current ranges, editable
+
+- Grid Data › Segment Master › **Edit Major Category Segment** (button and popup title, was "Propose new row"): picking a major category that already has segments lists E / V / P / SP with their current Min and Max, editable in place (`SegmentRangeEditor.tsx`). Only changed segments are sent: one normal edit request per segment, holding only the changed field.
+- A segment the major category does not have shows "Not set"; filling it sends an add request. A segment with an edit or delete already waiting is locked.
+- Blocks non-numbers and Min above Max. Overlaps and gaps with the neighbouring range show a "Check" note but can still be sent.
+- If one request fails, the popup stays open with only that segment left. A new major category name still gets the old form.
+- **Needed by is optional** in this popup. The server accepts an empty date for Segment Master edits and adds only (`DATE_OPTIONAL_TABLES`); a past date is still refused.
+- **Copy major category** (Segment Master): segments show as a table with editable Min / Max and a tick per segment; the changed ranges go in the same single request. Number, Min above Max, gap and overlap checks as above. Segments the target already has are locked with their own range.
+- `segment-master` now has `uniqueKeys: major_category + segment_type`, so a bulk add with a different range can no longer create a second row for the same segment.
+
+## 2026-12-30 — Planning role is back, with its approval step (step ON since 2026-12-30)
 
 - **Planning** is in the Add/Edit user role list, the Excel import and the server's allowed roles (it was removed 2026-11-16). It has no division, business division or article access: the form hides them and the server clears them.
 - A Planning user sees only Grid Data (Segment Master + Size Master, view only) and Grid Change Requests, plus the own profile page. Every other page sends them to Grid Change Requests. FG to Fabric Mapping is refused by the server too (`requireUnrestrictedTables`).
-- They approve or reject, never raise. Chain for both tables: Creator / Approver → Category Head → Planning → MDM → written. A Category Head's own request starts at Planning. Admin can act at every step. Checked with a fake database layer: nothing is written before the MDM approval.
-- **To switch on (after deploy + an active Planning user):** `UPDATE expense_approval_stages SET is_active = true WHERE key = 'PLANNING' AND table_key IN ('segment-master','size-master');` Local and live share the DB, so this affects live at once (up to 1 minute cache). Until then the chain stays Category Head → MDM.
+- They can also raise requests on these two tables (since later the same day; at first they could only approve): a Planning user's own request skips Category Head and Planning and starts at MDM. No Business Division is needed for it. Chain for both tables: Creator / Approver → Category Head → Planning → MDM → written. A Category Head's own request starts at Planning. Admin can act at every step. Checked with a fake database layer: nothing is written before the MDM approval.
+- **Switched on 2026-12-30, after the deploy (PR 489) and with user 106 active:** `UPDATE expense_approval_stages SET is_active = true WHERE key = 'PLANNING' AND table_key IN ('segment-master','size-master');` Local and live share the DB, so this affects live at once (up to 1 minute cache). To switch off, set it back to false.
 - Grid Change Requests: the back link goes to Grid Data for non-admins.
 
 ## 2026-12-30 — Users: Body Approver and PD roles removed

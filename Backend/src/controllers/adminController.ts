@@ -8290,6 +8290,8 @@ export const EXPENSE_TABLE_REGISTRY: Record<string, ExpenseTableConfig> = {
     allowCreate: true,
     allowDelete: true,
     requiredOnCreate: ['division', 'sub_division', 'major_category', 'size'],
+    // One row per size: a bulk add with another MC Code must not create a second one.
+    uniqueKeys: ['major_category', 'size'],
     columns: [
       { key: 'id', label: 'ID', editable: false },
       { key: 'division', label: 'Division' },
@@ -8470,6 +8472,8 @@ export const EXPENSE_TABLE_REGISTRY: Record<string, ExpenseTableConfig> = {
     allowCreate: true,
     allowDelete: true,
     requiredOnCreate: ['sub_division', 'major_category', 'segment_type'],
+    // One row per segment: a bulk add with another Min / Max must not create a second one.
+    uniqueKeys: ['major_category', 'segment_type'],
     columns: [
       { key: 'id', label: 'ID', editable: false },
       { key: 'sub_division', label: 'Sub Division' },
@@ -9085,8 +9089,8 @@ export async function getExpenseTablePendingRows(req: Request, res: Response) {
   );
   const data: Record<string, 'UPDATE' | 'DELETE'> = {};
   for (const r of rows) if (r.rowId && r.operation !== 'CREATE') data[r.rowId] = r.operation as 'UPDATE' | 'DELETE';
-  // Rows inside a pending bulk delete count as "Delete pending" too.
-  for (const id of (await idsInPendingBulkDeletes(tableKey)).keys()) data[id] = 'DELETE';
+  // Rows inside a pending bulk delete or bulk edit count as pending too.
+  for (const [id, held] of await idsInPendingBulkRequests(tableKey)) data[id] = held.operation;
   return res.json({ success: true, data });
 }
 
@@ -11445,17 +11449,17 @@ export async function applyExpenseRowsBulkDelete(tableKey: string, ids: string[]
   throw new Error('Deleting rows is not supported for the hierarchy view.');
 }
 
-/** Row ids (as strings) held by PENDING bulk-delete requests on a table. */
-export async function idsInPendingBulkDeletes(tableKey: string): Promise<Map<string, string>> {
+/** Row ids (as strings) held by PENDING bulk-delete and bulk-edit requests on a table. */
+export async function idsInPendingBulkRequests(tableKey: string): Promise<Map<string, { requestId: string; operation: 'UPDATE' | 'DELETE' }>> {
   const config = EXPENSE_TABLE_REGISTRY[tableKey];
   const reqs = await withPrismaRetry(() =>
-    prisma.expenseChangeRequest.findMany({ where: { tableKey, status: 'PENDING', requestKind: 'BULK_DELETE' }, select: { id: true, changes: true } })
+    prisma.expenseChangeRequest.findMany({ where: { tableKey, status: 'PENDING', requestKind: { in: ['BULK_DELETE', 'BULK_EDIT'] } }, select: { id: true, changes: true, requestKind: true } })
   );
-  const out = new Map<string, string>();
+  const out = new Map<string, { requestId: string; operation: 'UPDATE' | 'DELETE' }>();
   const idCol = config?.idColumn ?? 'id';
   for (const r of reqs) {
     const rows = ((r.changes as any)?.__bulkRows?.new ?? []) as Record<string, any>[];
-    for (const row of rows) if (row[idCol] != null) out.set(String(row[idCol]), r.id);
+    for (const row of rows) if (row[idCol] != null) out.set(String(row[idCol]), { requestId: r.id, operation: r.requestKind === 'BULK_EDIT' ? 'UPDATE' : 'DELETE' });
   }
   return out;
 }

@@ -59,6 +59,8 @@ export const HIDDEN_ON_EXPENSE_DATA_PAGE = new Set([
   'body-article-data',
   'body-fabric-consumption',
   'precise-body-article',
+  // Removed 2026-12-30; still managed on the admin Expenses page.
+  'mandatory-grid',
 ]);
 
 /** Kept up to date by a sync or an Excel re-upload — no change requests. */

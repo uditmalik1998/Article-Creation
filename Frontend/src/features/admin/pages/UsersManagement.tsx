@@ -1321,7 +1321,7 @@ export default function UsersManagement() {
                     />
                     {selectedRole === 'PLANNING' ? (
                       <p className="self-end pb-2.5 text-[12.5px] text-muted-foreground">
-                        Sees only Grid Data and Grid Change Requests. Approves Segment Master and Size Master requests for all divisions.
+                        Sees only Grid Data and Grid Change Requests. Approves and raises Segment Master and Size Master requests for all divisions. Its own requests go straight to MDM.
                       </p>
                     ) : (
                     <>

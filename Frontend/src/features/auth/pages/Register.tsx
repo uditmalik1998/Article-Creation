@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { queryClient } from '../../../app/providers/QueryProvider';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -107,6 +108,8 @@ export default function Register() {
         divisionName,
         values.subDivision,
       );
+      // Nothing the previous user loaded may show for this one.
+      queryClient.clear();
       localStorage.setItem('authToken', result.token);
       localStorage.setItem('user', JSON.stringify(result.user));
       message.success('Registration successful!');
