@@ -8,7 +8,7 @@ export type ArticleType = 'FG' | 'FABRIC' | 'GM';
 
 type UserLike = { role?: string | null; articleTypes?: unknown } | null | undefined;
 
-const APPROVAL_ROLES = ['ADMIN', 'APPROVER', 'CATEGORY_HEAD', 'SUB_DIVISION_HEAD', 'PO_COMMITTEE', 'PD'];
+const APPROVAL_ROLES = ['ADMIN', 'APPROVER', 'CATEGORY_HEAD', 'SUB_DIVISION_HEAD', 'PO_COMMITTEE'];
 
 export const userArticleTypes = (user: UserLike): string[] =>
   Array.isArray(user?.articleTypes) ? (user!.articleTypes as string[]) : [];

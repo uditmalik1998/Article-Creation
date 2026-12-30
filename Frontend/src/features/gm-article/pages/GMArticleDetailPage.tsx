@@ -114,7 +114,7 @@ export interface DetailNavigationState {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-const DEFAULT_APPROVE_ROLES = ['ADMIN', 'APPROVER', 'CATEGORY_HEAD', 'SUB_DIVISION_HEAD', 'PO_COMMITTEE', 'PD', 'GM_APPROVER'];
+const DEFAULT_APPROVE_ROLES = ['ADMIN', 'APPROVER', 'CATEGORY_HEAD', 'SUB_DIVISION_HEAD', 'PO_COMMITTEE', 'GM_APPROVER'];
 
 export default function ArticleDetailPage({
   ListComponent = GMArticleList,
@@ -183,10 +183,10 @@ export default function ArticleDetailPage({
   const noApprove = cannotApproveType(user, 'GM');
   const canApprove = !noApprove && user?.role != null && approveRoles.includes(user.role);
   const isBodyArticlePage = skipMandatoryFieldsCheck;
-  // Confirm button: visible to everyone on body article page EXCEPT BODY_APPROVER
-  const canCreatorConfirm = isBodyArticlePage && user?.role !== 'BODY_APPROVER';
-  // Save & Submit on body article page: only BODY_APPROVER and ADMIN can submit to SAP
-  const canSubmitBodyArticle = !isBodyArticlePage || user?.role === 'BODY_APPROVER' || user?.role === 'ADMIN';
+  // Confirm button: visible to everyone on body article page
+  const canCreatorConfirm = isBodyArticlePage;
+  // Save & Submit on body article page: only ADMIN can submit to SAP
+  const canSubmitBodyArticle = !isBodyArticlePage || user?.role === 'ADMIN';
   // Save & Submit in FG mode (copied from the fabric page): Admin only
   const canSubmitFabricArticle = !isFGMode || user?.role === 'ADMIN';
 

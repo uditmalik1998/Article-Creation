@@ -55,7 +55,10 @@ export const HIDDEN_ON_EXPENSE_DATA_PAGE = new Set([
   'precise-fabric-article-data',
   'raw-articles',
   'vendor-master',
+  // Body Articles tab removed 2026-12-29 — all its tables are hidden.
   'body-article-data',
+  'body-fabric-consumption',
+  'precise-body-article',
 ]);
 
 /** Kept up to date by a sync or an Excel re-upload — no change requests. */

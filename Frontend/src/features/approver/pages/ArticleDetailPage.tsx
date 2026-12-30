@@ -337,7 +337,7 @@ export default function ArticleDetailPage({
 
   // Admin › Users "Can't approve": edits like a Creator, no submit / reject / SAP retry.
   const noApprove = cannotApproveType(user, 'FG');
-  const canApprove = !noApprove && (user?.role === 'ADMIN' || user?.role === 'APPROVER' || user?.role === 'CATEGORY_HEAD' || user?.role === 'SUB_DIVISION_HEAD' || user?.role === 'PO_COMMITTEE' || user?.role === 'PD' || (extraApproverRoles.length > 0 && extraApproverRoles.includes(user?.role)));
+  const canApprove = !noApprove && (user?.role === 'ADMIN' || user?.role === 'APPROVER' || user?.role === 'CATEGORY_HEAD' || user?.role === 'SUB_DIVISION_HEAD' || user?.role === 'PO_COMMITTEE' || (extraApproverRoles.length > 0 && extraApproverRoles.includes(user?.role)));
   // CREATOR can reject FG articles but not approve them.
   const canReject = !noApprove && (canApprove || user?.role === 'CREATOR');
 

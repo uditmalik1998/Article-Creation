@@ -198,7 +198,7 @@ export default function BodyArticleDashboard({ pathType }: BodyArticleDashboardP
 
   const userAssignedDivisions = useMemo(() => getDivisionVariants(user?.division), [user]);
   const userAssignedSubDivisions = useMemo(() => getSubDivisionVariants(user?.subDivision), [user]);
-  const isUnscoped = user?.role === 'ADMIN' || user?.role === 'PD' || user?.role === 'PO_COMMITTEE';
+  const isUnscoped = user?.role === 'ADMIN' || user?.role === 'PO_COMMITTEE';
   const showDivisionFilter = !isUnscoped && userAssignedDivisions.length > 1;
   const showSubDivisionFilter = !isUnscoped && userAssignedSubDivisions.length > 1;
 

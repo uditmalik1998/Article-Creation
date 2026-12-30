@@ -232,7 +232,7 @@ export default function Dashboard() {
 
   // ── Option E "Action-first" home (2026-10-14) ──────────────────────────────
   const role = userData?.role as string | undefined;
-  const canFgArticles = ['APPROVER', 'CATEGORY_HEAD', 'SUB_DIVISION_HEAD', 'ADMIN', 'CREATOR', 'PO_COMMITTEE', 'PD'].includes(role || '')
+  const canFgArticles = ['APPROVER', 'CATEGORY_HEAD', 'SUB_DIVISION_HEAD', 'ADMIN', 'CREATOR', 'PO_COMMITTEE'].includes(role || '')
     && canAccessArticleType(userData, 'FG');
   const canModelGen = isAdmin || role === 'CREATOR' || role === 'APPROVER' || role === 'PD_DESIGNER';
 

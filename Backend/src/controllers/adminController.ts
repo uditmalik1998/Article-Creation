@@ -60,7 +60,7 @@ const AdminCreateUserSchema = z.object({
   email: z.string().email().max(255),
   password: z.string().min(6).max(128),
   name: z.string().min(1).max(100),
-  role: z.enum(['ADMIN', 'USER', 'CREATOR', 'PO_COMMITTEE', 'APPROVER', 'CATEGORY_HEAD', 'SUB_DIVISION_HEAD', 'PD_DESIGNER', 'PD', 'BODY_APPROVER', 'GM_APPROVER', 'GM_CREATOR']).optional().default('USER'),
+  role: z.enum(['ADMIN', 'USER', 'CREATOR', 'PO_COMMITTEE', 'APPROVER', 'CATEGORY_HEAD', 'SUB_DIVISION_HEAD', 'PD_DESIGNER', 'PLANNING', 'GM_APPROVER', 'GM_CREATOR']).optional().default('USER'),
   division: z.union([z.string(), z.array(z.string())]).optional().nullable(),
   subDivision: z.union([z.string(), z.array(z.string())]).optional().nullable(),
   // Coarse business-unit tag — independent of division/subDivision above,
@@ -83,7 +83,7 @@ const AdminUpdateUserSchema = AdminCreateUserSchema.partial().extend({
   // here with no default so an omitted role truly stays undefined, and
   // `updateUser`'s `validated.role ?? existingUser.role` correctly keeps
   // whatever role the user already had.
-  role: z.enum(['ADMIN', 'USER', 'CREATOR', 'PO_COMMITTEE', 'APPROVER', 'CATEGORY_HEAD', 'SUB_DIVISION_HEAD', 'PD_DESIGNER', 'PD', 'BODY_APPROVER', 'GM_APPROVER', 'GM_CREATOR']).optional(),
+  role: z.enum(['ADMIN', 'USER', 'CREATOR', 'PO_COMMITTEE', 'APPROVER', 'CATEGORY_HEAD', 'SUB_DIVISION_HEAD', 'PD_DESIGNER', 'PLANNING', 'GM_APPROVER', 'GM_CREATOR']).optional(),
 });
 
 const normalizeSubDivisionInput = (value: unknown): string | null => {
@@ -902,10 +902,11 @@ export const createUser = async (req: Request, res: Response): Promise<void> => 
           password: hashedPassword,
           name: validated.name,
           role: validated.role as any,
-          division: validated.role === 'PO_COMMITTEE' ? null : normalizedDivision,
-          subDivision: (validated.role === 'CATEGORY_HEAD' || validated.role === 'PO_COMMITTEE' || validated.role === 'ADMIN') ? null : normalizedSubDivision,
-          businessDivision: validated.businessDivision ?? null,
-          articleTypes: Array.from(new Set(validated.articleTypes ?? [])),
+          division: (validated.role === 'PO_COMMITTEE' || validated.role === 'PLANNING') ? null : normalizedDivision,
+          subDivision: (validated.role === 'CATEGORY_HEAD' || validated.role === 'PO_COMMITTEE' || validated.role === 'ADMIN' || validated.role === 'PLANNING') ? null : normalizedSubDivision,
+          // PLANNING is company-wide: no division tag (an MDM tag would also give it the final approval).
+          businessDivision: validated.role === 'PLANNING' ? null : validated.businessDivision ?? null,
+          articleTypes: validated.role === 'PLANNING' ? [] : Array.from(new Set(validated.articleTypes ?? [])),
           isActive: true,
         },
         select: {
@@ -932,10 +933,11 @@ export const createUser = async (req: Request, res: Response): Promise<void> => 
         password: hashedPassword,
         name: validated.name,
         role: validated.role as any,
-        division: validated.role === 'PO_COMMITTEE' ? null : normalizedDivision,
-        subDivision: (validated.role === 'CATEGORY_HEAD' || validated.role === 'PO_COMMITTEE' || validated.role === 'ADMIN') ? null : normalizedSubDivision,
-        businessDivision: validated.businessDivision ?? null,
-        articleTypes: Array.from(new Set(validated.articleTypes ?? [])),
+        division: (validated.role === 'PO_COMMITTEE' || validated.role === 'PLANNING') ? null : normalizedDivision,
+        subDivision: (validated.role === 'CATEGORY_HEAD' || validated.role === 'PO_COMMITTEE' || validated.role === 'ADMIN' || validated.role === 'PLANNING') ? null : normalizedSubDivision,
+        // PLANNING is company-wide: no division tag (an MDM tag would also give it the final approval).
+        businessDivision: validated.role === 'PLANNING' ? null : validated.businessDivision ?? null,
+        articleTypes: validated.role === 'PLANNING' ? [] : Array.from(new Set(validated.articleTypes ?? [])),
         isActive: true,
       },
       select: {
@@ -1000,15 +1002,17 @@ export const updateUser = async (req: Request, res: Response): Promise<void> => 
     }
 
     const gmRole = finalRole === 'GM_APPROVER' || finalRole === 'GM_CREATOR';
+    const planningRole = finalRole === 'PLANNING';
     const updateData: any = {
       name: validated.name,
       role: validated.role as any,
-      division: (finalRole === 'PO_COMMITTEE' || gmRole) ? null : (validated.division !== undefined ? finalDivision : undefined),
-      subDivision: (finalRole === 'CATEGORY_HEAD' || finalRole === 'PO_COMMITTEE' || finalRole === 'ADMIN') ? null : (validated.subDivision !== undefined ? normalizeSubDivisionInput(validated.subDivision) : undefined),
+      division: (finalRole === 'PO_COMMITTEE' || gmRole || planningRole) ? null : (validated.division !== undefined ? finalDivision : undefined),
+      subDivision: (finalRole === 'CATEGORY_HEAD' || finalRole === 'PO_COMMITTEE' || finalRole === 'ADMIN' || planningRole) ? null : (validated.subDivision !== undefined ? normalizeSubDivisionInput(validated.subDivision) : undefined),
       // Unlike division/subDivision, businessDivision has no role-based
-      // clearing rule — every role can be tagged Mens/Kids/Ladies/PO.
-      businessDivision: validated.businessDivision !== undefined ? validated.businessDivision : undefined,
-      articleTypes: validated.articleTypes !== undefined ? Array.from(new Set(validated.articleTypes)) : undefined,
+      // clearing rule — every role can be tagged Mens/Kids/Ladies/PO, except
+      // PLANNING (company-wide; an MDM tag would also give it the final approval).
+      businessDivision: planningRole ? null : validated.businessDivision !== undefined ? validated.businessDivision : undefined,
+      articleTypes: planningRole ? [] : validated.articleTypes !== undefined ? Array.from(new Set(validated.articleTypes)) : undefined,
       email: validated.email ? validated.email.toLowerCase() : undefined,
     };
 

@@ -16,7 +16,7 @@ import * as expenseChangeRequestController from '../controllers/expenseChangeReq
 import * as expenseAccessController from '../controllers/expenseAccessController';
 import * as gridContributionController from '../controllers/gridContributionController';
 import * as fgFabricMappingController from '../controllers/fgFabricMappingController';
-import { requireExpenseView, requireExpenseOperation } from '../middleware/expenseAccess';
+import { requireExpenseView, requireExpenseOperation, requireUnrestrictedTables } from '../middleware/expenseAccess';
 import { asyncHandler } from '../middleware/asyncHandler';
 
 const h = asyncHandler;
@@ -109,7 +109,7 @@ router.post('/grid-contribution/requests', h(gridContributionController.createCo
 router.post('/grid-contribution/bulk-requests', h(gridContributionController.createContributionBulkRequests));
 
 // FG -> Fabric mapping (read-only): same audience as Expense Data.
-router.get('/fg-fabric-mapping', h(requireExpenseView), h(fgFabricMappingController.listFgFabricMapping));
-router.get('/fg-fabric-mapping/export', h(requireExpenseView), h(fgFabricMappingController.exportFgFabricMapping));
+router.get('/fg-fabric-mapping', h(requireExpenseView), h(requireUnrestrictedTables), h(fgFabricMappingController.listFgFabricMapping));
+router.get('/fg-fabric-mapping/export', h(requireExpenseView), h(requireUnrestrictedTables), h(fgFabricMappingController.exportFgFabricMapping));
 
 export default router;

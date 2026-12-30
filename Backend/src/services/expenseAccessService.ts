@@ -96,7 +96,7 @@ const STAGE_CACHE_TTL_MS = 60 * 1000;
  * before access became per-email. Kept so nobody lost their read view when
  * grants were introduced — grants are what gate *changing* anything.
  */
-const VIEW_ROLES = new Set(['ADMIN', 'CREATOR', 'APPROVER', 'CATEGORY_HEAD', 'PD', 'PLANNING']);
+const VIEW_ROLES = new Set(['ADMIN', 'CREATOR', 'APPROVER', 'CATEGORY_HEAD', 'PLANNING']);
 
 /** Roles that automatically get requester rights (raise add/edit/delete) on
  * every expense table — the first layer of the workflow, role-based rather

@@ -5,6 +5,26 @@
 
 ---
 
+## 2026-12-30 — Planning role is back, with its approval step (step NOT switched on yet)
+
+- **Planning** is in the Add/Edit user role list, the Excel import and the server's allowed roles (it was removed 2026-11-16). It has no division, business division or article access: the form hides them and the server clears them.
+- A Planning user sees only Grid Data (Segment Master + Size Master, view only) and Grid Change Requests, plus the own profile page. Every other page sends them to Grid Change Requests. FG to Fabric Mapping is refused by the server too (`requireUnrestrictedTables`).
+- They approve or reject, never raise. Chain for both tables: Creator / Approver → Category Head → Planning → MDM → written. A Category Head's own request starts at Planning. Admin can act at every step. Checked with a fake database layer: nothing is written before the MDM approval.
+- **To switch on (after deploy + an active Planning user):** `UPDATE expense_approval_stages SET is_active = true WHERE key = 'PLANNING' AND table_key IN ('segment-master','size-master');` Local and live share the DB, so this affects live at once (up to 1 minute cache). Until then the chain stays Category Head → MDM.
+- Grid Change Requests: the back link goes to Grid Data for non-admins.
+
+## 2026-12-30 — Users: Body Approver and PD roles removed
+
+- Both roles are gone from the Add/Edit user popup, the Excel import and its template, the server's allowed roles, and every access check, route and menu rule. The unused `requirePd` was deleted.
+- Body articles can now be submitted / rejected by Admin only. Nobody held Body Approver, so nobody lost access. The creator "Confirm" button stays.
+- The two values stay in the Prisma and DB `user_role` enum: inactive user 95 (pd@v2kart.com) still has PD. Editing that user needs a new role.
+- The PD **business division**, the PD designer role and Pd Cont% are separate and unchanged.
+
+## 2026-12-29 — Grid Data: Body Articles tab removed
+
+- `body-fabric-consumption` and `precise-body-article` added to `HIDDEN_ON_EXPENSE_DATA_PAGE`, so the tab, its cards (also under All) and its share of the totals are gone. Tables, data, routes and the Expenses page uploads are unchanged.
+- A remembered or linked `BODY` tab now opens All.
+
 ## 2026-12-29 — Fabric Division, and Fabric Grid Values requests go to it only
 
 - New Business Division **Fabric Division** (`FABRIC`) on the Users page (add, edit, Excel import) and in the Grid Change Requests division filter.

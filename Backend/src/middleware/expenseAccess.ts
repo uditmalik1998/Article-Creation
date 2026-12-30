@@ -11,7 +11,7 @@
  */
 
 import { Request, Response, NextFunction } from 'express';
-import { getExpenseAccess, tableOwnerDivision } from '../services/expenseAccessService';
+import { getExpenseAccess, roleTableRestriction, tableOwnerDivision } from '../services/expenseAccessService';
 
 type Operation = 'create' | 'update' | 'delete';
 
@@ -36,6 +36,15 @@ export async function requireExpenseView(req: Request, res: Response, next: Next
       error: 'You do not have access to Grid Data. Ask an admin to grant your email address access.',
       code: 'NO_EXPENSE_ACCESS',
     });
+    return;
+  }
+  next();
+}
+
+/** For pages outside the master tables: refuses a role limited to a few tables (PLANNING). */
+export async function requireUnrestrictedTables(req: Request, res: Response, next: NextFunction): Promise<void> {
+  if (req.user && roleTableRestriction(String(req.user.role))) {
+    res.status(403).json({ success: false, error: 'You do not have access to this page.', code: 'NO_EXPENSE_ACCESS' });
     return;
   }
   next();
