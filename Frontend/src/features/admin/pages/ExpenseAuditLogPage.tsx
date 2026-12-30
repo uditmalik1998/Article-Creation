@@ -77,6 +77,14 @@ function fmtVal(v: unknown): string {
 function changesOf(r: ExpenseAuditRequest): { field: string; old: string; next: string }[] {
   // Bulk add: one line per group (2nd column) with its value count.
   const bulk = (r.changes as any)?.__bulkRows?.new;
+  // Bulk edit (Segment Master): one line per segment, old range → new range.
+  if (r.requestKind === 'BULK_EDIT' && Array.isArray(bulk)) {
+    return bulk.map((row) => ({
+      field: `${row.major_category} · ${row.segment_type}`,
+      old: row.id ? `${row.old_min ?? '—'} – ${row.old_max ?? '—'}` : '',
+      next: `${row.min} – ${row.max}`,
+    }));
+  }
   if ((r.requestKind === 'BULK_ADD' || r.requestKind === 'BULK_DELETE') && Array.isArray(bulk)) {
     const cols = (EXPENSE_TABLE_CONFIGS[r.tableKey]?.columns ?? []).filter((c) => c.editable !== false && c.dataIndex !== 'id');
     const layout = BULK_ADD_LAYOUT[r.tableKey];
@@ -237,6 +245,7 @@ function changeSummary(r: ExpenseAuditRequest, changes: { field: string; old: st
     const layout = BULK_ADD_LAYOUT[r.tableKey];
     return layout && !layout.group ? `${n} ${layout.groupTitle}` : `${layout?.group ? new Set(bulk.map((row) => String(row[layout.group!] ?? ''))).size : changes.length} ${layout?.groupTitle ?? 'attributes'} · ${n} rows`;
   }
+  if (r.requestKind === 'BULK_EDIT') return `${changes.length} segment${changes.length === 1 ? '' : 's'}`;
   if (r.operation === 'DELETE') return 'Removes the row';
   if (changes.length === 1) {
     const c = changes[0];
@@ -300,7 +309,7 @@ function RequestCard({ r, open, onToggle, onReview, reviewing }: {
       >
         <ChevronRight className={`h-4 w-4 shrink-0 transition-transform ${open ? 'rotate-90 text-slate-800 dark:text-slate-200' : 'text-slate-400'}`} />
         <span className={`rounded-md border bg-white px-2 py-0.5 text-[11.5px] font-semibold dark:bg-transparent ${isBulkDelete ? 'border-red-300 text-red-700' : isBulk ? 'border-emerald-300 text-emerald-800' : op.className}`}>
-          {isBulkDelete ? 'Bulk delete' : isBulk ? 'Bulk add' : r.requestKind ? 'Contribution %' : op.label}
+          {isBulkDelete ? 'Bulk delete' : isBulk ? 'Bulk add' : r.requestKind === 'BULK_EDIT' ? 'Bulk edit' : r.requestKind ? 'Contribution %' : op.label}
         </span>
         <span className="text-[14px] font-bold">{tableTitle(r.tableKey)}</span>
         <span className="min-w-0 max-w-[340px] truncate font-mono text-[12px] text-slate-500" title={rowText}>

@@ -36,9 +36,10 @@ import {
   getNextApprovalStage,
   getActiveApprovalStages,
   getAllApprovalStages,
+  getExpenseAccess,
   getGrantsForEmail,
   canActOnExpenseRequestStage,
-  requestDivision,
+  requestDivisionForRows,
   roleBoundApprovalStageKey,
   roleTableRestriction,
 } from '../services/expenseAccessService';
@@ -55,7 +56,7 @@ import {
   expenseRowSignature,
   fetchExpenseRowsByIds,
   applyExpenseRowsBulkDelete,
-  idsInPendingBulkDeletes,
+  idsInPendingBulkRequests,
 } from './adminController';
 import {
   CONT_APPROVER_STAGE,
@@ -112,6 +113,25 @@ function parseDueDate(raw: unknown): { dueDate: Date } | { error: string } {
   return { dueDate: parsed };
 }
 
+/** Segment Master edits and adds may leave the date empty (2026-12-30); a date
+ * that is sent is still checked. */
+const DATE_OPTIONAL_TABLES = new Set(['segment-master']);
+function parseRowDueDate(tableKey: string, raw: unknown): { dueDate: Date | null } | { error: string } {
+  const blank = raw === undefined || raw === null || String(raw).trim() === '';
+  return blank && DATE_OPTIONAL_TABLES.has(tableKey) ? { dueDate: null } : parseDueDate(raw);
+}
+
+/** An approver's Segment Master edit must leave a usable range: numbers, Min not above Max. */
+function segmentRangeError(tableKey: string, row: Record<string, any>): string | null {
+  if (tableKey !== 'segment-master') return null;
+  const name = row.segment_type ? `${row.segment_type}: ` : '';
+  for (const k of ['min', 'max']) {
+    if (k in row && !/^\d+(\.\d+)?$/.test(String(row[k] ?? '').trim())) return `${name}Min and Max must be numbers.`;
+  }
+  if ('min' in row && 'max' in row && Number(row.min) > Number(row.max)) return `${name}Min cannot be more than Max.`;
+  return null;
+}
+
 function requireReason(reason: unknown): string | null {
   return typeof reason === 'string' && reason.trim() ? reason.trim() : null;
 }
@@ -121,8 +141,8 @@ async function findOpenRequestForRow(tableKey: string, rowId: string) {
     prisma.expenseChangeRequest.findFirst({ where: { tableKey, rowId, status: 'PENDING' } })
   );
   if (single) return single;
-  // A row inside a pending bulk delete is locked as well.
-  const bulkId = (await idsInPendingBulkDeletes(tableKey)).get(String(rowId));
+  // A row inside a pending bulk delete or bulk edit is locked as well.
+  const bulkId = (await idsInPendingBulkRequests(tableKey)).get(String(rowId))?.requestId;
   return bulkId ? withPrismaRetry(() => prisma.expenseChangeRequest.findUnique({ where: { id: bulkId } })) : null;
 }
 
@@ -191,7 +211,7 @@ export async function createExpenseChangeRequest(req: Request, res: Response) {
   if (!trimmedReason) {
     return res.status(400).json({ success: false, error: 'A reason for this change is required.' });
   }
-  const due = parseDueDate(rawDueDate);
+  const due = parseRowDueDate(tableKey, rawDueDate);
   if ('error' in due) {
     return res.status(400).json({ success: false, error: due.error });
   }
@@ -236,6 +256,8 @@ export async function createExpenseChangeRequest(req: Request, res: Response) {
       return res.status(400).json({ success: false, error: 'No actual changes were made to any field.' });
     }
 
+    const routing = await requestDivisionForRows(tableKey, req.user!, [currentRow]);
+    if ('error' in routing) return res.status(400).json({ success: false, error: routing.error });
     const user = req.user!;
     const created = await withPrismaRetry(() =>
       prisma.$transaction(async (tx) => {
@@ -253,7 +275,7 @@ export async function createExpenseChangeRequest(req: Request, res: Response) {
             requestedById: user.id,
             requestedByName: user.name,
             requestedByEmail: user.email,
-            requesterBusinessDivision: requestDivision(tableKey, user),
+            requesterBusinessDivision: routing.division,
           },
         });
         await logExpenseAuditEvent(
@@ -305,7 +327,7 @@ export async function createExpenseAddRequest(req: Request, res: Response) {
   if (!trimmedReason) {
     return res.status(400).json({ success: false, error: 'A reason for adding this row is required.' });
   }
-  const due = parseDueDate(rawDueDate);
+  const due = parseRowDueDate(tableKey, rawDueDate);
   if ('error' in due) {
     return res.status(400).json({ success: false, error: due.error });
   }
@@ -345,6 +367,8 @@ export async function createExpenseAddRequest(req: Request, res: Response) {
   }
 
   try {
+    const routing = await requestDivisionForRows(tableKey, req.user!, [cleaned]);
+    if ('error' in routing) return res.status(400).json({ success: false, error: routing.error });
     const user = req.user!;
     // CREATE requests carry no rowId — there is no row until the chain finishes.
     const diff: Record<string, { old: any; new: any }> = {};
@@ -366,7 +390,7 @@ export async function createExpenseAddRequest(req: Request, res: Response) {
             requestedById: user.id,
             requestedByName: user.name,
             requestedByEmail: user.email,
-            requesterBusinessDivision: requestDivision(tableKey, user),
+            requesterBusinessDivision: routing.division,
           },
         });
         await logExpenseAuditEvent(
@@ -476,6 +500,8 @@ export async function createExpenseBulkAddRequest(req: Request, res: Response) {
   if ('error' in firstStage) return res.status(400).json({ success: false, error: firstStage.error });
 
   try {
+    const routing = await requestDivisionForRows(tableKey, req.user!, newRows);
+    if ('error' in routing) return res.status(400).json({ success: false, error: routing.error });
     const user = req.user!;
     const changes = { __bulkRows: { old: null, new: newRows } };
     const rowLabel = (typeof label === 'string' && label.trim() ? label.trim() : `${newRows.length} new rows`).slice(0, 300);
@@ -496,7 +522,7 @@ export async function createExpenseBulkAddRequest(req: Request, res: Response) {
             requestedById: user.id,
             requestedByName: user.name,
             requestedByEmail: user.email,
-            requesterBusinessDivision: requestDivision(tableKey, user),
+            requesterBusinessDivision: routing.division,
           },
         });
         await logExpenseAuditEvent(
@@ -522,6 +548,169 @@ export async function createExpenseBulkAddRequest(req: Request, res: Response) {
     return res.status(201).json({ success: true, data: created, rowCount: newRows.length, skipped: { duplicatesInBatch, alreadyInTable } });
   } catch (error: any) {
     console.error(`[ExpenseChangeRequest] bulk-add error for "${tableKey}":`, error);
+    return res.status(500).json({ success: false, error: error.message });
+  }
+}
+
+/** requestKind of a bulk edit (2026-12-30): one Segment Master popup submit,
+ * however many segments and major categories it changes. `changes.__bulkRows.new`
+ * holds one entry per segment: its row (id null = the major category has no such
+ * segment yet, so it is added) with the new min / max and, in old_min / old_max,
+ * the range at the time of the request. */
+export const BULK_EDIT_KIND = 'BULK_EDIT';
+const BULK_EDIT_TABLES = new Set(['segment-master']);
+const MAX_BULK_EDIT_ROWS = 200;
+
+const numOrNull = (v: unknown): number | null => (v === null || v === undefined || String(v).trim() === '' ? null : Number(v));
+const segmentKey = (r: Record<string, any>) => expenseRowSignature(r, ['major_category', 'segment_type']);
+const segmentName = (r: Record<string, any>) => `${r.major_category} ${r.segment_type}`;
+
+/** "MW_TEES_FS, L_BRA +2 more (6 segments)" */
+function bulkEditLabel(rows: Record<string, any>[]): string {
+  const mcs = [...new Set(rows.map((r) => String(r.major_category)))];
+  const names = mcs.slice(0, 3).join(', ') + (mcs.length > 3 ? ` +${mcs.length - 3} more` : '');
+  return `${names} (${rows.length} segment${rows.length === 1 ? '' : 's'})`.slice(0, 300);
+}
+
+/**
+ * POST /expense/table/:tableKey/bulk-edit-requests — one UPDATE request for many
+ * segment ranges. Body: { rows: [{ id, min, max } | { major_category,
+ * segment_type, min, max, sub_division? }], reason, dueDate? }. Names and current ranges are
+ * read from the table, never taken from the client.
+ */
+export async function createExpenseBulkEditRequest(req: Request, res: Response) {
+  const { tableKey } = req.params;
+  const bad = (error: string, status = 400) => res.status(status).json({ success: false, error });
+  if (!EXPENSE_TABLE_REGISTRY[tableKey]) return bad(`Unknown table key: ${tableKey}`, 404);
+  if (!BULK_EDIT_TABLES.has(tableKey)) return bad('Editing many rows at once is not supported for this table.');
+  const { rows, reason, dueDate: rawDueDate } = req.body as { rows?: Record<string, any>[]; reason?: string; dueDate?: string };
+  const trimmedReason = requireReason(reason);
+  if (!trimmedReason) return bad('A reason for this change is required.');
+  const due = parseRowDueDate(tableKey, rawDueDate);
+  if ('error' in due) return bad(due.error);
+  if (!Array.isArray(rows) || rows.length === 0) return bad('No segments were submitted for change.');
+  if (rows.length > MAX_BULK_EDIT_ROWS) return bad(`At most ${MAX_BULK_EDIT_ROWS} segments per request.`);
+  if (rows.some((r) => !r || typeof r !== 'object' || Array.isArray(r))) return bad('A submitted segment is not valid.');
+
+  try {
+    const isNew = (r: Record<string, any>) => r.id === null || r.id === undefined || r.id === '';
+    const ids = rows.filter((r) => !isNew(r)).map((r) => String(r.id));
+    if (rows.some(isNew) && !(await getExpenseAccess(req.user!, tableKey)).canCreate) {
+      return bad('You are not allowed to add new segments to this table.', 403);
+    }
+    const live = await withPrismaRetry(() => fetchExpenseRowsByIds(tableKey, ids));
+    const liveById = new Map(live.map((r) => [String(r.id), r]));
+
+    // Segments a major category does not have yet: its other rows give the sub division.
+    const newMcs = [...new Set(rows.filter(isNew).map((r) => String(r.major_category ?? '').trim()))];
+    const siblings = newMcs.length
+      ? await withPrismaRetry(() =>
+          prisma.$queryRaw<{ major_category: string; segment_type: string; sub_division: string }[]>`
+            SELECT major_category, segment_type, sub_division FROM maj_cat_segment WHERE major_category = ANY(${newMcs})`
+        )
+      : [];
+    const siblingKeys = new Set(siblings.map(segmentKey));
+
+    const items: Record<string, any>[] = [];
+    const seen = new Set<string>();
+    for (const r of rows) {
+      let item: Record<string, any>;
+      if (isNew(r)) {
+        const mc = String(r.major_category ?? '').trim();
+        const type = String(r.segment_type ?? '').trim().toUpperCase();
+        const sibling = siblings.find((s) => s.major_category === mc);
+        if (!mc || !type) return bad('Major Category and Segment Type are required for a new segment.');
+        // A major category that is not in the master at all brings its own sub division.
+        const subDivision = sibling?.sub_division ?? String(r.sub_division ?? '').trim();
+        if (!subDivision) return bad(`Pick the Sub Division of ${mc}.`);
+        item = { id: null, sub_division: subDivision, major_category: mc, segment_type: type, old_min: null, old_max: null };
+        if (siblingKeys.has(segmentKey(item))) return bad(`${segmentName(item)} already exists. Reload and try again.`, 409);
+        const long = tooLongError(EXPENSE_TABLE_REGISTRY[tableKey].columns, item);
+        if (long) return bad(long);
+      } else {
+        const row = liveById.get(String(r.id));
+        if (!row) return bad('One of these segments no longer exists. Reload and try again.', 404);
+        item = {
+          id: String(row.id),
+          sub_division: row.sub_division,
+          major_category: row.major_category,
+          segment_type: row.segment_type,
+          old_min: numOrNull(row.min),
+          old_max: numOrNull(row.max),
+        };
+      }
+      const badRange = segmentRangeError(tableKey, { segment_type: segmentName(item), min: r.min, max: r.max });
+      if (badRange) return bad(badRange);
+      item.min = Number(r.min);
+      item.max = Number(r.max);
+      const key = item.id ? `id:${item.id}` : segmentKey(item);
+      if (seen.has(key)) return bad(`${segmentName(item)} was sent twice.`);
+      seen.add(key);
+      if (item.min === item.old_min && item.max === item.old_max) continue; // unchanged
+      items.push(item);
+    }
+    if (items.length === 0) return bad('No actual changes were made to any segment.');
+
+    // Not while another request is open on any of these rows.
+    const itemIds = items.filter((i) => i.id).map((i) => String(i.id));
+    const singleOpen = await withPrismaRetry(() =>
+      prisma.expenseChangeRequest.findMany({ where: { tableKey, status: 'PENDING', rowId: { in: itemIds } }, select: { rowId: true } })
+    );
+    const held = await idsInPendingBulkRequests(tableKey);
+    const openIds = new Set(singleOpen.map((r) => String(r.rowId)));
+    const busy = items.filter((i) => i.id && (openIds.has(i.id) || held.has(i.id)));
+    if (busy.length > 0) return bad(`Already waiting for approval: ${busy.map(segmentName).join(', ')}.`, 409);
+
+    const firstStage = await requireFirstStage(tableKey, req.user!);
+    if ('error' in firstStage) return bad(firstStage.error);
+    const routing = await requestDivisionForRows(tableKey, req.user!, items);
+    if ('error' in routing) return bad(routing.error);
+
+    const user = req.user!;
+    const rowLabel = bulkEditLabel(items);
+    const created = await withPrismaRetry(() =>
+      prisma.$transaction(async (tx) => {
+        const row = await tx.expenseChangeRequest.create({
+          data: {
+            tableKey,
+            operation: 'UPDATE',
+            rowId: null,
+            rowLabel,
+            requestKind: BULK_EDIT_KIND,
+            changes: { __bulkRows: { old: null, new: items } },
+            reason: trimmedReason,
+            dueDate: due.dueDate,
+            currentStageKey: firstStage.key,
+            approvalTrail: skippedTrailEntries(user, firstStage.skipped, new Date().toISOString()),
+            requestedById: user.id,
+            requestedByName: user.name,
+            requestedByEmail: user.email,
+            requesterBusinessDivision: routing.division,
+          },
+        });
+        await logExpenseAuditEvent(
+          {
+            requestId: row.id,
+            tableKey,
+            rowId: null,
+            operation: 'UPDATE',
+            eventType: 'REQUESTED',
+            stageKey: firstStage.key,
+            stageLabel: firstStage.label,
+            actorId: user.id,
+            actorName: user.name,
+            actorEmail: user.email,
+            comment: trimmedReason,
+            details: { requestKind: BULK_EDIT_KIND, label: rowLabel, rowCount: items.length, rows: items, ...skippedDetails(firstStage.skipped) },
+          },
+          tx
+        );
+        return row;
+      })
+    );
+    return res.status(201).json({ success: true, data: created, rowCount: items.length });
+  } catch (error: any) {
+    console.error(`[ExpenseChangeRequest] bulk-edit error for "${tableKey}":`, error);
     return res.status(500).json({ success: false, error: error.message });
   }
 }
@@ -555,7 +744,7 @@ export async function createExpenseBulkDeleteRequest(req: Request, res: Response
   const singleOpen = await withPrismaRetry(() =>
     prisma.expenseChangeRequest.findMany({ where: { tableKey, status: 'PENDING', rowId: { in: ids } }, select: { rowId: true } })
   );
-  const inBulk = await idsInPendingBulkDeletes(tableKey);
+  const inBulk = await idsInPendingBulkRequests(tableKey);
   const busy = new Set([...singleOpen.map((r) => String(r.rowId)), ...ids.filter((id) => inBulk.has(id))]);
   if (busy.size > 0) {
     return res.status(409).json({ success: false, error: `${busy.size} of these rows already have a pending request — untick them and try again.`, busyRowIds: [...busy] });
@@ -567,6 +756,8 @@ export async function createExpenseBulkDeleteRequest(req: Request, res: Response
   if ('error' in firstStage) return res.status(400).json({ success: false, error: firstStage.error });
 
   try {
+    const routing = await requestDivisionForRows(tableKey, req.user!, live);
+    if ('error' in routing) return res.status(400).json({ success: false, error: routing.error });
     const user = req.user!;
     const changes = { __bulkRows: { old: null, new: live } };
     const rowLabel = (typeof label === 'string' && label.trim() ? label.trim() : `${live.length} rows`).slice(0, 300);
@@ -587,7 +778,7 @@ export async function createExpenseBulkDeleteRequest(req: Request, res: Response
             requestedById: user.id,
             requestedByName: user.name,
             requestedByEmail: user.email,
-            requesterBusinessDivision: requestDivision(tableKey, user),
+            requesterBusinessDivision: routing.division,
           },
         });
         await logExpenseAuditEvent(
@@ -720,6 +911,8 @@ export async function createExpenseDeleteRequest(req: Request, res: Response) {
       return res.status(404).json({ success: false, error: 'Row not found.' });
     }
 
+    const routing = await requestDivisionForRows(tableKey, req.user!, [currentRow]);
+    if ('error' in routing) return res.status(400).json({ success: false, error: routing.error });
     // Snapshot every known column, not just the editable ones — once the row is
     // gone this blob is the only record of what it held.
     const diff: Record<string, { old: any; new: any }> = {};
@@ -761,7 +954,7 @@ export async function createExpenseDeleteRequest(req: Request, res: Response) {
               requestedById: user.id,
               requestedByName: user.name,
               requestedByEmail: user.email,
-              requesterBusinessDivision: requestDivision(tableKey, user),
+              requesterBusinessDivision: routing.division,
             },
           });
           await logExpenseAuditEvent(
@@ -828,7 +1021,7 @@ export async function createExpenseDeleteRequest(req: Request, res: Response) {
             requestedById: user.id,
             requestedByName: user.name,
             requestedByEmail: user.email,
-            requesterBusinessDivision: requestDivision(tableKey, user),
+            requesterBusinessDivision: routing.division,
           },
         });
         await logExpenseAuditEvent(
@@ -861,6 +1054,27 @@ export async function createExpenseDeleteRequest(req: Request, res: Response) {
     console.error(`[ExpenseChangeRequest] delete-request error for "${tableKey}"/"${rowId}":`, error);
     return res.status(500).json({ success: false, error: error.message });
   }
+}
+
+/** Requests on `tableKeys` that have reached the user's own approval stage: every
+ * stage before it approved (or was skipped). Still waiting at, or rejected at,
+ * an earlier stage → not included. */
+async function reachedStageCondition(tableKeys: string[], stageKey: string): Promise<object> {
+  const perTable = await Promise.all(
+    tableKeys.map(async (tableKey) => {
+      const stages = await getActiveApprovalStages(tableKey);
+      const earlier = stages.slice(0, Math.max(0, stages.findIndex((s) => s.key === stageKey))).map((s) => s.key);
+      if (earlier.length === 0) return { tableKey };
+      return {
+        tableKey,
+        OR: [
+          { status: 'PENDING', currentStageKey: { notIn: earlier } },
+          { status: { not: 'PENDING' }, NOT: { OR: earlier.map((key) => ({ approvalTrail: { array_contains: [{ stageKey: key, action: 'REJECT' }] } })) } },
+        ],
+      };
+    })
+  );
+  return { OR: perTable };
 }
 
 /** GET /expense/change-requests?tableKey=&status=&operation=&stageKey=&mine=&mineToApprove=&overdue=&page=&limit=&search=&sortBy=&sortDir=
@@ -908,8 +1122,8 @@ export async function getExpenseChangeRequests(req: Request, res: Response) {
   //      sees every request, unrestricted.
   //   2. A role confined to a fixed subset of tables (PLANNING: Segment
   //      Master / Size Master only, see ROLE_TABLE_RESTRICTIONS) — sees
-  //      every request, but ONLY for those tables. Company-wide within
-  //      them (not scoped to one division), same reasoning as MDM.
+  //      only those tables, company-wide, and only requests that have
+  //      reached its own stage (2026-12-30) plus the ones it raised.
   //   3. A CATEGORY_HEAD with a business division set — sees only THEIR OWN
   //      division's requests (every operation/requester in it, not just the
   //      ones currently pending at their stage), never another division's.
@@ -935,9 +1149,13 @@ export async function getExpenseChangeRequests(req: Request, res: Response) {
   } else if (!canSeeEveryonesRequests && req.user) {
     let tierCondition: object;
     if (restrictedToTables) {
-      tierCondition = { tableKey: { in: restrictedToTables } };
+      const myStage = roleBoundApprovalStageKey(String(req.user.role));
+      tierCondition = myStage
+        ? { OR: [await reachedStageCondition(restrictedToTables, myStage), { requestedById: req.user.id }] }
+        : { tableKey: { in: restrictedToTables } };
     } else if (isDivisionScopedCategoryHead) {
-      tierCondition = { requesterBusinessDivision: req.user.businessDivision };
+      // Own requests too: a Segment Master one may be routed to another division.
+      tierCondition = { OR: [{ requesterBusinessDivision: req.user.businessDivision }, { requestedById: req.user.id }] };
     } else {
       tierCondition = { requestedById: req.user.id };
     }
@@ -1117,7 +1335,46 @@ export async function actOnExpenseChangeRequest(req: Request, res: Response) {
     // Bulk add: the approver may remove rows or add rows (design option A,
     // 2026-11-24). They send the WHOLE new row list as `changes.__bulkRows`;
     // it is cleaned and checked exactly like a new bulk-add request.
-    if (action === 'APPROVE' && existingRequest.requestKind === BULK_DELETE_KIND && editedValues && Array.isArray((editedValues as any).__bulkRows)) {
+    if (action === 'APPROVE' && existingRequest.requestKind === BULK_EDIT_KIND && editedValues && Array.isArray((editedValues as any).__bulkRows)) {
+      // Bulk edit: the approver may change a proposed range or leave a segment
+      // out (it then keeps its current range). Nothing else can be sent.
+      const before = (((effectiveChanges as any).__bulkRows?.new ?? []) as Record<string, any>[]);
+      const beforeKeys = new Set(before.map(segmentKey));
+      const sent = new Map<string, Record<string, any>>();
+      for (const raw of (editedValues as any).__bulkRows as any[]) {
+        if (!raw || typeof raw !== 'object' || !beforeKeys.has(segmentKey(raw))) {
+          return res.status(400).json({ success: false, error: 'Only the segments of this request can be changed here.' });
+        }
+        sent.set(segmentKey(raw), raw);
+      }
+      const next: Record<string, any>[] = [];
+      const notes: string[] = [];
+      for (const old of before) {
+        const raw = sent.get(segmentKey(old));
+        if (!raw) {
+          notes.push(`${segmentName(old)}: left out`);
+          continue;
+        }
+        const badRange = segmentRangeError(existingRequest.tableKey, { segment_type: segmentName(old), min: raw.min, max: raw.max });
+        if (badRange) return res.status(400).json({ success: false, error: badRange });
+        const row = { ...old, min: Number(raw.min), max: Number(raw.max) };
+        if (row.min === old.old_min && row.max === old.old_max) {
+          notes.push(`${segmentName(old)}: left out`);
+          continue;
+        }
+        const diffs = [
+          ...(row.min !== old.min ? [`Min ${old.min} → ${row.min}`] : []),
+          ...(row.max !== old.max ? [`Max ${old.max} → ${row.max}`] : []),
+        ];
+        if (diffs.length) notes.push(`${segmentName(old)}: ${diffs.join(', ')}`);
+        next.push(row);
+      }
+      if (next.length === 0) return res.status(400).json({ success: false, error: 'Every segment was left out — reject the request instead.' });
+      if (notes.length > 0) {
+        effectiveChanges = { __bulkRows: { old: null, new: next } } as any;
+        editedFields = notes.length > 8 ? [`${notes.length} segments changed`] : notes;
+      }
+    } else if (action === 'APPROVE' && existingRequest.requestKind === BULK_DELETE_KIND && editedValues && Array.isArray((editedValues as any).__bulkRows)) {
       // Bulk delete: the approver may keep rows back (send the smaller list).
       const idCol = EXPENSE_TABLE_REGISTRY[existingRequest.tableKey].idColumn;
       const before = (((effectiveChanges as any).__bulkRows?.new ?? []) as Record<string, any>[]);
@@ -1154,6 +1411,8 @@ export async function actOnExpenseChangeRequest(req: Request, res: Response) {
         }
         const long = tooLongError(editableCols, cleaned);
         if (long) return res.status(400).json({ success: false, error: `Row ${i + 1}: ${long}` });
+        const badRange = segmentRangeError(existingRequest.tableKey, cleaned);
+        if (badRange) return res.status(400).json({ success: false, error: badRange });
         const sig = expenseRowSignature(cleaned, config.uniqueKeys ?? keys);
         if (seen.has(sig)) continue;
         seen.add(sig);
@@ -1165,14 +1424,30 @@ export async function actOnExpenseChangeRequest(req: Request, res: Response) {
       if (next.length > MAX_BULK_ROWS) {
         return res.status(400).json({ success: false, error: `At most ${MAX_BULK_ROWS} rows per request.` });
       }
-      const nextSigs = new Set(next.map((r) => expenseRowSignature(r, keys)));
-      const removed = before.filter((r) => !nextSigs.has(expenseRowSignature(r, keys))).length;
-      const added = next.filter((r) => !beforeSigs.has(expenseRowSignature(r, keys))).length;
-      if (removed > 0 || added > 0) {
+      // With a unique key, a row whose other values differ counts as changed
+      // ("E: Max 500 → 555"), not as one removed plus one added.
+      const matchKeys = config.uniqueKeys ?? keys;
+      const beforeByKey = new Map(before.map((r) => [expenseRowSignature(r, matchKeys), r]));
+      const nextByKey = new Set(next.map((r) => expenseRowSignature(r, matchKeys)));
+      const removed = [...beforeByKey.keys()].filter((k) => !nextByKey.has(k)).length;
+      const added = [...nextByKey].filter((k) => !beforeByKey.has(k)).length;
+      const changedNotes: string[] = [];
+      // Several major categories in one request → name it in the note too.
+      const manyMcs = !!config.uniqueKeys && new Set(next.map((r) => r[matchKeys[0]])).size > 1;
+      for (const r of next) {
+        const old = beforeByKey.get(expenseRowSignature(r, matchKeys));
+        if (!old || beforeSigs.has(expenseRowSignature(r, keys))) continue;
+        const diffs = editableCols
+          .filter((c) => String(old[c.key] ?? '') !== String(r[c.key] ?? ''))
+          .map((c) => `${c.label} ${old[c.key] ?? '—'} → ${r[c.key] ?? '—'}`);
+        changedNotes.push(`${manyMcs ? matchKeys.map((k) => r[k]).join(' ') : r[matchKeys[matchKeys.length - 1]]}: ${diffs.join(', ')}`);
+      }
+      if (removed > 0 || added > 0 || changedNotes.length > 0) {
         effectiveChanges = { __bulkRows: { old: null, new: next } } as any;
         editedFields = [
           ...(removed ? [`${removed} row${removed === 1 ? '' : 's'} removed`] : []),
           ...(added ? [`${added} row${added === 1 ? '' : 's'} added`] : []),
+          ...(changedNotes.length > 8 ? [`${changedNotes.length} rows changed`] : changedNotes),
         ];
       }
     } else if (action === 'APPROVE' && editedValues && Object.keys(editedValues).length > 0) {
@@ -1185,8 +1460,8 @@ export async function actOnExpenseChangeRequest(req: Request, res: Response) {
       if (existingRequest.operation === 'DELETE') {
         return res.status(400).json({ success: false, error: "A deletion request has no proposed values to edit — approve or reject it as-is." });
       }
-      if (existingRequest.requestKind === BULK_ADD_KIND) {
-        return res.status(400).json({ success: false, error: 'To change a bulk add, send the full row list as changes.__bulkRows.' });
+      if (existingRequest.requestKind === BULK_ADD_KIND || existingRequest.requestKind === BULK_EDIT_KIND) {
+        return res.status(400).json({ success: false, error: 'To change a bulk request, send the full row list as changes.__bulkRows.' });
       }
       const config = EXPENSE_TABLE_REGISTRY[existingRequest.tableKey];
       const editableKeys = new Set(config.columns.filter((c) => c.editable !== false).map((c) => c.key));
@@ -1199,6 +1474,11 @@ export async function actOnExpenseChangeRequest(req: Request, res: Response) {
       }
 
       const merged = { ...effectiveChanges };
+      const badRange = segmentRangeError(
+        existingRequest.tableKey,
+        Object.fromEntries(Object.keys(merged).map((k) => [k, editedValues[k] ?? merged[k].new]))
+      );
+      if (badRange) return res.status(400).json({ success: false, error: badRange });
       const changed: string[] = [];
       for (const [key, value] of Object.entries(editedValues)) {
         const newValue = value ?? null;
@@ -1356,6 +1636,66 @@ export async function actOnExpenseChangeRequest(req: Request, res: Response) {
       );
       return res.status(409).json({ success: false, error: systemComment, data: rejected });
     };
+
+    if (existingRequest.requestKind === BULK_EDIT_KIND) {
+      // Bulk edit: all or nothing. Every range must still be what the
+      // requester saw, and a new segment must still be missing.
+      const items = ((changes as any).__bulkRows?.new ?? []) as Record<string, any>[];
+      const edits = items.filter((i) => i.id);
+      const adds = items.filter((i) => !i.id);
+      const liveById = new Map((await fetchExpenseRowsByIds(existingRequest.tableKey, edits.map((i) => String(i.id)))).map((r) => [String(r.id), r]));
+      const moved = edits.find((i) => {
+        const live = liveById.get(String(i.id));
+        return !live || segmentKey(live) !== segmentKey(i) || numOrNull(live.min) !== i.old_min || numOrNull(live.max) !== i.old_max;
+      });
+      const already = await findExistingExpenseRows(existingRequest.tableKey, adds, ['major_category', 'segment_type']);
+      const clash = moved ?? adds.find((i) => already.has(segmentKey(i)));
+      if (clash) {
+        return autoReject(`${segmentName(clash)} changed since this request was submitted — automatically rejected, nothing was applied. Please send it again.`);
+      }
+      const approved = await withPrismaRetry(() =>
+        prisma.$transaction(
+          async (tx) => {
+            for (const i of edits) {
+              const values: Record<string, any> = {};
+              if (i.min !== i.old_min) values.min = i.min;
+              if (i.max !== i.old_max) values.max = i.max;
+              await applyExpenseRowUpdate(existingRequest.tableKey, String(i.id), values, tx);
+            }
+            if (adds.length > 0) {
+              await applyExpenseRowsBulkInsert(
+                existingRequest.tableKey,
+                adds.map(({ sub_division, major_category, segment_type, min, max }) => ({ sub_division, major_category, segment_type, min, max })),
+                tx
+              );
+            }
+            await logExpenseAuditEvent(
+              {
+                requestId: id,
+                tableKey: existingRequest.tableKey,
+                rowId: null,
+                operation: 'UPDATE',
+                eventType: 'APPLIED',
+                stageKey: entry.stageKey,
+                stageLabel: entry.stageLabel,
+                actorId: actingUser.id,
+                actorName: actingUser.name,
+                actorEmail: actingUser.email,
+                comment: entry.comment,
+                details: { requestKind: BULK_EDIT_KIND, updated: edits.length, inserted: adds.length, rows: items },
+              },
+              tx
+            );
+            return tx.expenseChangeRequest.update({
+              where: { id },
+              data: { status: 'APPROVED', currentStageKey: null, changes: effectiveChanges, approvalTrail: appendTrail() },
+            });
+          },
+          { timeout: 120_000, maxWait: 20_000 }
+        )
+      );
+      return res.json({ success: true, data: approved });
+    }
 
     if (existingRequest.requestKind === BULK_DELETE_KIND) {
       // Bulk delete: remove whichever of the rows still exist, in one go.

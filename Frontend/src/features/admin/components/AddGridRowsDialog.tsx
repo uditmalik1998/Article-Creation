@@ -40,13 +40,13 @@ const norm = (s: string) => s.trim().toUpperCase();
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** A line's chips plus whatever is still being typed, without repeats. */
-const valuesOf = (l: Line): string[] => [...new Set([...l.values, ...l.draft.split(/[\n\r\t,]+/).map(norm)])].filter(Boolean);
+export const valuesOf = (l: Line): string[] => [...new Set([...l.values, ...l.draft.split(/[\n\r\t,]+/).map(norm)])].filter(Boolean);
 const isFilled = (l: Line) => !!l.attribute.trim() || valuesOf(l).length > 0;
 const emptyLine = (id: number): Line => ({ id, attribute: '', values: [], draft: '' });
 
 /** Chips + free text. Enter, comma or leaving the box adds the value; a
  * pasted Excel column (lines / tabs / commas) adds them all. */
-function ValueChips({ line, existing, onChange }: { line: Line; existing: Set<string>; onChange: (change: (l: Line) => Line) => void }) {
+export function ValueChips({ line, existing, placeholder = 'Type a value, press Enter', onChange }: { line: Line; existing: Set<string>; placeholder?: string; onChange: (change: (l: Line) => Line) => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const setDraft = (draft: string) => onChange((l) => ({ ...l, draft }));
@@ -103,7 +103,7 @@ function ValueChips({ line, existing, onChange }: { line: Line; existing: Set<st
         ref={inputRef}
         value={line.draft}
         aria-label={`New value for ${line.attribute || 'this attribute'}`}
-        placeholder={line.values.length ? 'Add another…' : 'Type a value, press Enter'}
+        placeholder={line.values.length ? 'Add another…' : placeholder}
         onChange={(e) => (e.target.value.includes(',') ? onChange((l) => ({ ...l, values: valuesOf({ ...l, draft: e.target.value }), draft: '' })) : setDraft(e.target.value))}
         onPaste={(e) => {
           const text = e.clipboardData.getData('text');

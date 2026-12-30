@@ -86,8 +86,9 @@ export function requireExpenseOperation(operation: Operation) {
     // A request is routed to the Category Head of the requester's own
     // Business Division (captured on the request at creation). With none set
     // it would reach no Category Head at all, so it is refused up front —
-    // ADMIN excepted (2026-11-24).
-    if (String(req.user.role) !== 'ADMIN' && !req.user.businessDivision) {
+    // ADMIN excepted (2026-11-24), and PLANNING: it has no division and its
+    // requests start after the Category Head step.
+    if (!['ADMIN', 'PLANNING'].includes(String(req.user.role)) && !req.user.businessDivision) {
       res.status(403).json({
         success: false,
         error: 'Your Business Division is not set, so this request could not reach a Category Head. Ask an admin to set it on the Users page, then try again.',

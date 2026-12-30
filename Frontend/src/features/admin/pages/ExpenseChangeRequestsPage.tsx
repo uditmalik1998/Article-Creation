@@ -36,6 +36,16 @@ import {
 } from '../../../services/adminApi';
 import { EXPENSE_TABLE_CONFIGS } from '../config/expenseTables';
 import { BULK_ADD_LAYOUT } from '../config/expenseSections';
+import {
+  CopySegmentRanges,
+  SegmentEditReview,
+  reviewSegmentLines,
+  segmentEditReview,
+  type CopySegmentLine,
+  type RangeEdits,
+  type SegmentEditRow,
+  type SegmentEditState,
+} from '../components/SegmentRangeEditor';
 
 const PAGE_SIZE = 50;
 
@@ -81,6 +91,34 @@ interface BulkEdit {
   removed: Set<number>;
   /** Rows the approver added. */
   added: Record<string, any>[];
+}
+
+/** Segment Master bulk add: one block per major category, with the approver's
+ * Min / Max edits (by major category) and removed rows applied (2026-12-30). */
+function segmentReview(request: ExpenseChangeRequest | null, removed: Set<number>, edits: Record<string, RangeEdits>) {
+  if (!request || request.tableKey !== 'segment-master' || request.requestKind !== 'BULK_ADD') return null;
+  const blocks = new Map<string, { rows: Record<string, any>[]; indexByType: Map<string, number> }>();
+  bulkRowsOf(request).forEach((r, i) => {
+    const mc = String(r.major_category ?? '');
+    if (!blocks.has(mc)) blocks.set(mc, { rows: [], indexByType: new Map() });
+    blocks.get(mc)!.rows.push(r);
+    blocks.get(mc)!.indexByType.set(String(r.segment_type ?? '').trim().toUpperCase(), i);
+  });
+  return [...blocks.entries()].map(([mc, b]) => ({
+    mc,
+    ...b,
+    lines: reviewSegmentLines(b.rows, edits[mc] ?? {}, (t) => removed.has(b.indexByType.get(t) ?? -1)),
+  }));
+}
+
+/** The rows a reviewed segment block stands for. */
+function segmentRowsOf(block: { rows: Record<string, any>[]; lines: CopySegmentLine[] }): Record<string, any>[] {
+  return block.lines
+    .filter((l) => l.included)
+    .map((l) => {
+      const row = block.rows.find((r) => String(r.segment_type ?? '').trim().toUpperCase() === l.type) ?? { ...block.rows[0], segment_type: l.type };
+      return l.changed ? { ...row, min: Number(l.value.min), max: Number(l.value.max) } : row;
+    });
 }
 
 const fmtBool = (x: unknown) => (x === true || x === 'true' ? 'Active' : x === false || x === 'false' ? 'Inactive' : String(x ?? '—'));
@@ -396,6 +434,9 @@ export function DetailDialog({ request, stages, onClose, onActed }: DetailDialog
 
   // Bulk add: what the approver removed / added (only used when they can act).
   const [bulkEdit, setBulkEdit] = useState<BulkEdit>({ removed: new Set(), added: [] });
+  const [segmentEdits, setSegmentEdits] = useState<Record<string, RangeEdits>>({});
+  // Bulk edit (Segment Master): the approver's ranges and left-out segments.
+  const [bulkEditState, setBulkEditState] = useState<SegmentEditState>({});
 
   if (!request) return null;
 
@@ -404,6 +445,14 @@ export function DetailDialog({ request, stages, onClose, onActed }: DetailDialog
   const currentStage = tableStages.find((s) => s.key === request.currentStageKey);
   const isLastStage =
     !!currentStage && tableStages.filter((s) => s.isActive).every((s) => s.sortOrder <= currentStage.sortOrder);
+
+  // Segment Master bulk add: Min / Max are editable at every approval stage.
+  const segBlocks = canAct ? segmentReview(request, bulkEdit.removed, segmentEdits) : null;
+  const segChanged = (segBlocks ?? []).flatMap((b) => b.lines).filter((l) => l.included && l.changed);
+
+  const isBulkEdit = request.requestKind === 'BULK_EDIT';
+  const editLines = isBulkEdit ? segmentEditReview(bulkRowsOf(request) as SegmentEditRow[], bulkEditState) : [];
+  const editLinesTouched = editLines.filter((l) => l.out || l.adjusted).length;
 
   const act = async (action: 'APPROVE' | 'REJECT') => {
     if (action === 'REJECT' && !comment.trim()) {
@@ -422,8 +471,36 @@ export function DetailDialog({ request, stages, onClose, onActed }: DetailDialog
       }
       if (Object.keys(override).length > 0) changesOverride = override;
     }
+    if (action === 'APPROVE' && isBulkEdit && editLinesTouched > 0) {
+      const bad = editLines.find((l) => l.error);
+      if (bad) {
+        message.warning(`${bad.row.major_category} ${bad.row.segment_type}: ${bad.error}`);
+        return;
+      }
+      const kept = editLines.filter((l) => !l.out);
+      if (kept.length === 0) {
+        message.warning('Every segment was left out — reject the request instead.');
+        return;
+      }
+      changesOverride = {
+        __bulkRows: kept.map((l) => ({ major_category: l.row.major_category, segment_type: l.row.segment_type, min: Number(l.value.min), max: Number(l.value.max) })),
+      };
+    }
+    if (action === 'APPROVE' && segBlocks && (segChanged.length > 0 || bulkEdit.removed.size > 0)) {
+      const bad = segChanged.find((l) => l.error);
+      if (bad) {
+        message.warning(`${bad.type}: ${bad.error}`);
+        return;
+      }
+      const next = segBlocks.flatMap(segmentRowsOf);
+      if (next.length === 0) {
+        message.warning('Every row was removed — reject the request instead.');
+        return;
+      }
+      changesOverride = { __bulkRows: next };
+    }
     // Bulk add edited by the approver: send the whole new row list.
-    if (action === 'APPROVE' && canAct && (request.requestKind === 'BULK_ADD' || request.requestKind === 'BULK_DELETE') && (bulkEdit.removed.size > 0 || bulkEdit.added.length > 0)) {
+    else if (action === 'APPROVE' && canAct && (request.requestKind === 'BULK_ADD' || request.requestKind === 'BULK_DELETE') && (bulkEdit.removed.size > 0 || bulkEdit.added.length > 0)) {
       const kept = bulkRowsOf(request).filter((_, i) => !bulkEdit.removed.has(i));
       const next = [...kept, ...bulkEdit.added];
       if (next.length === 0) {
@@ -457,8 +534,14 @@ export function DetailDialog({ request, stages, onClose, onActed }: DetailDialog
       : 'Rows to delete (approved or rejected together)'
     : isBulk
     ? canAct
-      ? 'New rows · remove or add values before approving'
+      ? segBlocks
+        ? 'New rows · change the ranges before approving if needed'
+        : 'New rows · remove or add values before approving'
       : 'New rows (approved or rejected together)'
+    : isBulkEdit
+    ? canAct
+      ? 'Changed ranges · adjust or untick before approving if needed'
+      : 'Changed ranges (approved or rejected together)'
     : request.requestKind
     ? `Proposed ${CONTRIBUTION_KIND_LABEL[CONTRIBUTION_REQUEST_KIND[request.requestKind]]} (by value)`
     : request.operation === 'CREATE' ? 'New row' : isDelete ? 'Row to be deleted' : 'Proposed changes';
@@ -481,7 +564,7 @@ export function DetailDialog({ request, stages, onClose, onActed }: DetailDialog
   path.push({ label: 'Applied', state: request.status === 'APPROVED' ? 'done' : 'todo' });
 
   const sectionLabel = 'mb-1.5 text-[10.5px] font-bold uppercase tracking-wider text-slate-500';
-  const bulkChanges = isBulk && canAct ? bulkEdit.removed.size + bulkEdit.added.length : 0;
+  const bulkChanges = !canAct ? 0 : isBulkEdit ? editLinesTouched : isBulk ? bulkEdit.removed.size + bulkEdit.added.length + segChanged.length : 0;
   const editedCount = canEditValues
     ? changeEntries.filter(([f, d]) => String(d.new ?? '') !== String(editedValues[f] ?? '')).length
     : bulkChanges;
@@ -579,7 +662,33 @@ export function DetailDialog({ request, stages, onClose, onActed }: DetailDialog
                 </span>
               )}
             </div>
-            {isBulk ? <BulkRowsView request={request} edit={canAct ? bulkEdit : undefined} onChange={setBulkEdit} /> : (
+            {segBlocks ? (
+              <div className="space-y-4">
+                {segBlocks.map((b) => (
+                  <div key={b.mc} className="space-y-2">
+                    <p className="text-[13px] text-slate-500">
+                      Major Category: <span className="font-semibold text-slate-900 dark:text-slate-100">{b.mc}</span>
+                    </p>
+                    <CopySegmentRanges
+                      lines={b.lines}
+                      source="Requested"
+                      target={b.mc}
+                      onToggle={(t) => {
+                        const i = b.indexByType.get(t);
+                        if (i === undefined) return;
+                        const removed = new Set(bulkEdit.removed);
+                        if (removed.has(i)) removed.delete(i);
+                        else removed.add(i);
+                        setBulkEdit({ ...bulkEdit, removed });
+                      }}
+                      onChange={(t, value) => setSegmentEdits((prev) => ({ ...prev, [b.mc]: { ...prev[b.mc], [t]: value } }))}
+                    />
+                  </div>
+                ))}
+              </div>
+            ) : isBulkEdit ? (
+              <SegmentEditReview rows={bulkRowsOf(request) as SegmentEditRow[]} state={canAct ? bulkEditState : {}} onChange={canAct ? setBulkEditState : undefined} />
+            ) : isBulk ? <BulkRowsView request={request} edit={canAct ? bulkEdit : undefined} onChange={setBulkEdit} /> : (
             <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700">
               <div
                 className={`grid ${isUpdate ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)]' : 'grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]'} gap-3 bg-slate-50 px-3 py-2 text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:bg-slate-800/60`}
@@ -709,7 +818,9 @@ export function DetailDialog({ request, stages, onClose, onActed }: DetailDialog
               </label>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="mr-auto text-[11.5px] text-slate-500">
-                  {isBulk && bulkChanges > 0
+                  {segBlocks || isBulkEdit
+                    ? bulkChanges > 0 ? `${bulkChanges} change${bulkChanges === 1 ? '' : 's'} by you. ` : ''
+                    : isBulk && bulkChanges > 0
                     ? `${bulkRowsOf(request).length} → ${bulkRowsOf(request).length - bulkEdit.removed.size + bulkEdit.added.length} rows · ${request.requestKind === 'BULK_DELETE' ? `${bulkEdit.removed.size} kept back` : `${bulkEdit.removed.size} removed · ${bulkEdit.added.length} added`}. `
                     : ''}
                   {isLastStage ? 'Approving applies this change to the master straight away.' : 'Approving passes it to the next stage.'}
@@ -729,7 +840,7 @@ export function DetailDialog({ request, stages, onClose, onActed }: DetailDialog
                 >
                   <Check className="h-4 w-4" />
                   {submitting ? 'Submitting…' : isLastStage ? 'Approve & apply' : 'Approve'}
-                  {!submitting && editedCount > 0 ? (isBulk ? ` (${editedCount} change${editedCount === 1 ? '' : 's'})` : ` (${editedCount} adjusted)`) : ''}
+                  {!submitting && editedCount > 0 ? (isBulk || isBulkEdit ? ` (${editedCount} change${editedCount === 1 ? '' : 's'})` : ` (${editedCount} adjusted)`) : ''}
                 </Button>
               </div>
             </div>
@@ -769,12 +880,15 @@ function TypePill({ request }: { request: ExpenseChangeRequest }) {
   if (request.requestKind === 'BULK_DELETE') {
     return <span className="inline-flex shrink-0 whitespace-nowrap rounded-md border border-red-300 bg-white px-2 py-0.5 text-[11.5px] font-semibold text-red-700 dark:bg-transparent">Bulk delete</span>;
   }
+  const isBulkEdit = request.requestKind === 'BULK_EDIT';
   const label = isBulk
     ? 'Bulk add'
+    : isBulkEdit
+    ? 'Bulk edit'
     : request.requestKind
-    ? CONTRIBUTION_KIND_LABEL[CONTRIBUTION_REQUEST_KIND[request.requestKind]]
+    ? CONTRIBUTION_KIND_LABEL[CONTRIBUTION_REQUEST_KIND[request.requestKind as 'BGT_CONT' | 'PD_CONT']]
     : TYPE_LABEL[request.operation] ?? 'Edit';
-  const cls = isBulk ? 'border-emerald-300 text-emerald-800' : request.requestKind ? 'border-sky-200 text-sky-700' : TYPE_PILL[request.operation] ?? TYPE_PILL.UPDATE;
+  const cls = isBulk ? 'border-emerald-300 text-emerald-800' : request.requestKind && !isBulkEdit ? 'border-sky-200 text-sky-700' : TYPE_PILL[request.operation] ?? TYPE_PILL.UPDATE;
   return <span className={`inline-flex shrink-0 whitespace-nowrap rounded-md border bg-white px-2 py-0.5 text-[11.5px] font-semibold dark:bg-transparent ${cls}`}>{label}</span>;
 }
 
@@ -783,6 +897,16 @@ function ChangeSummary({ request }: { request: ExpenseChangeRequest }) {
   const entries = Object.entries(request.changes ?? {}).filter(([k]) => !['id', 'createdAt', 'created_at', 'updatedAt', 'updated_at'].includes(k));
   const colTitle = (f: string) => EXPENSE_TABLE_CONFIGS[request.tableKey]?.columns.find((c) => c.dataIndex === f)?.title ?? f;
   if (request.requestKind === 'BULK_DELETE') return <span className="text-[12.5px] font-semibold text-red-700 dark:text-red-400">−{bulkRowsOf(request).length} rows</span>;
+  if (request.requestKind === 'BULK_EDIT') {
+    const rows = bulkRowsOf(request);
+    const mcs = new Set(rows.map((r) => r.major_category)).size;
+    return (
+      <span className="text-[12.5px] font-semibold text-slate-700 dark:text-slate-300">
+        {rows.length} segment{rows.length === 1 ? '' : 's'}
+        {mcs > 1 && <span className="font-normal text-slate-500"> in {mcs} categories</span>}
+      </span>
+    );
+  }
   if (request.operation === 'DELETE') return <span className="text-[12.5px] text-slate-600 dark:text-slate-400">Removes the row</span>;
   if (request.requestKind === 'BULK_ADD') return <span className="text-[12.5px] font-semibold text-emerald-700 dark:text-emerald-400">+{bulkRowsOf(request).length} rows</span>;
   if (entries.length === 1) {
@@ -855,7 +979,7 @@ export default function ExpenseChangeRequestsPage() {
   //   1. ADMIN, or anyone tagged Business Division MDM — sees everything,
   //      unrestricted (MDM is the division-agnostic convergence point).
   //   2. A role confined to a fixed subset of tables (PLANNING: Segment
-  //      Master / Size Master only) — sees every request, but only for
+  //      Master / Size Master only) — sees requests that reached its stage, for
   //      those tables.
   //   3. A Category Head with a division set — sees only THEIR OWN
   //      division's requests, never another's ("segregated to their
@@ -928,10 +1052,16 @@ export default function ExpenseChangeRequestsPage() {
     requesterBusinessDivision: divisionFilter === '__ALL__' ? undefined : (divisionFilter as AdminUserBusinessDivision),
   };
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, isPlaceholderData } = useQuery({
     queryKey: ['expense-change-requests', activeTab, page, appliedSearch, tableFilter, operationFilter, divisionFilter],
     queryFn: () => getExpenseChangeRequests({ page, limit: PAGE_SIZE, ...filterParams, ...tabParams[activeTab] }),
     placeholderData: keepPreviousData,
+    // Other people move these requests along, so always check when the page opens
+    // or the window is focused again (the app default keeps data for 5 minutes).
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    // Not before the right first tab is known.
+    enabled: !accessLoading,
   });
 
   // A count per tab (same filters) — one row each, just for `total`.
@@ -939,11 +1069,14 @@ export default function ExpenseChangeRequestsPage() {
     queries: availableTabs.map((t) => ({
       queryKey: ['expense-change-requests', 'count', t.key, appliedSearch, tableFilter, operationFilter, divisionFilter],
       queryFn: () => getExpenseChangeRequests({ page: 1, limit: 1, ...filterParams, ...tabParams[t.key] }),
-      staleTime: 30_000,
+      staleTime: 0,
+      refetchOnWindowFocus: true,
       enabled: !accessLoading,
     })),
   });
-  const tabCount = (key: TabKey) => countQueries[availableTabs.findIndex((t) => t.key === key)]?.data?.total;
+  // The open tab counts from its own list, so the badge and the rows always agree.
+  const tabCount = (key: TabKey) =>
+    key === activeTab && data && !isPlaceholderData ? data.total : countQueries[availableTabs.findIndex((t) => t.key === key)]?.data?.total;
 
   const rows = data?.data ?? [];
   const total = data?.total ?? 0;
@@ -1153,7 +1286,7 @@ export default function ExpenseChangeRequestsPage() {
           <DataTable
             columns={columns}
             dataSource={rows}
-            loading={isLoading}
+            loading={isLoading || accessLoading}
             rowKey="id"
             size="middle"
             scroll={{ x: 1250 }}

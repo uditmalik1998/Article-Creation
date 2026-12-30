@@ -14,8 +14,10 @@ import { ExistingValuePicker } from './RowChangeRequestDialog';
  * ONE bulk-add change request. Rows that already exist are skipped by the
  * server. Works for any table in COPY_CONFIGS:
  *   - Major Category Grid: attribute list (left) + its values (right).
- *   - Size Master: no grouping, just the sizes; Division / Sub Division /
- *     MC Code are carried from the source and can be changed for the new one.
+ *   - Mandatory Grid: no grouping, just the fields; Division / Sub Division are
+ *     carried from the source and can be changed for the new one.
+ *   - Segment Master and Size Master have their own popups, which take several
+ *     copies at once: CopySegmentsDialog, CopySizesDialog (2026-12-30).
  */
 
 interface CopyConfig {
@@ -31,24 +33,12 @@ interface CopyConfig {
   valueNoun: string;
   /** Columns copied from the source rows that the user may change for the new major category. */
   carry: { column: string; label: string }[];
-  /** Extra columns shown next to each value (e.g. Segment Master Min – Max). */
+  /** Extra columns shown next to each value (e.g. Mandatory Grid Active). */
   detail?: string[];
 }
 
 const COPY_CONFIGS: Record<string, CopyConfig> = {
   'major-category-grid': { key: 'major_category', group: 'attribute_name', value: 'value', groupLabel: 'attributes', valueNoun: 'values', carry: [] },
-  'size-master': {
-    key: 'major_category',
-    group: null,
-    value: 'size',
-    groupLabel: 'Sizes',
-    valueNoun: 'sizes',
-    carry: [
-      { column: 'division', label: 'Division' },
-      { column: 'sub_division', label: 'Sub Division' },
-      { column: 'mc_code', label: 'MC Code' },
-    ],
-  },
   'mandatory-grid': {
     key: 'major_category',
     group: null,
@@ -61,19 +51,10 @@ const COPY_CONFIGS: Record<string, CopyConfig> = {
     ],
     detail: ['is_active'],
   },
-  'segment-master': {
-    key: 'major_category',
-    group: null,
-    value: 'segment_type',
-    groupLabel: 'Segments',
-    valueNoun: 'segments',
-    carry: [{ column: 'sub_division', label: 'Sub Division' }],
-    detail: ['min', 'max'],
-  },
 };
 
 /** Tables that get the "Copy major category" button. */
-export const COPYABLE_TABLES = new Set(Object.keys(COPY_CONFIGS));
+export const COPYABLE_TABLES = new Set([...Object.keys(COPY_CONFIGS), 'segment-master', 'size-master']);
 
 /** Detail cell text — booleans read as Active / Inactive (Mandatory Grid). */
 const fmtDetail = (v: unknown) => (v === true || v === 'true' ? 'Active' : v === false || v === 'false' ? 'Inactive' : v == null || v === '' ? '—' : String(v));
@@ -152,6 +133,9 @@ export function CopyMajorCategoryDialog({ tableKey, open, onClose, onSubmitted }
     return { groups: [...map.entries()], sourceById: byId };
   }, [sourceRows, cfg, VALUE]);
 
+  const targetName = target.trim().toUpperCase();
+  const targetExists = !!targetName && mcOptions.includes(targetName);
+
   // Pre-fill the carried columns (e.g. Division / Sub Division / MC Code)
   // from the source major category; the user can change them.
   useEffect(() => {
@@ -173,12 +157,11 @@ export function CopyMajorCategoryDialog({ tableKey, open, onClose, onSubmitted }
     if (!active || !visibleGroups.some(([a]) => a === active)) setActive(visibleGroups[0][0]);
   }, [visibleGroups, active]);
 
-  const selectedOf = (a: string, vals: string[]) => vals.filter((v) => !excluded.has(rowId(a, v))).length;
+  const selectedOf = (a: string, vals: string[]) =>
+    vals.filter((v) => !excluded.has(rowId(a, v))).length;
   const totalValues = groups.reduce((n, [, v]) => n + v.length, 0);
   const selectedCount = groups.reduce((n, [a, vals]) => n + selectedOf(a, vals), 0);
   const leftOut = totalValues - selectedCount;
-  const targetName = target.trim().toUpperCase();
-  const targetExists = !!targetName && mcOptions.includes(targetName);
   const sameAsSource = !!targetName && targetName === source;
   const activeGroup = groups.find(([a]) => a === active);
 
@@ -231,7 +214,11 @@ export function CopyMajorCategoryDialog({ tableKey, open, onClose, onSubmitted }
       for (const v of vals) {
         const id = rowId(a, v);
         if (excluded.has(id)) continue;
-        rows.push({ ...(sourceById.get(id) ?? {}), [KEY]: targetName, ...overrides });
+        rows.push({
+          ...(sourceById.get(id) ?? {}),
+          [KEY]: targetName,
+          ...overrides,
+        });
       }
 
     setSubmitting(true);
@@ -307,7 +294,7 @@ export function CopyMajorCategoryDialog({ tableKey, open, onClose, onSubmitted }
           </label>
         </div>
 
-        {/* Carried columns (Size Master: Division / Sub Division / MC Code) */}
+        {/* Carried columns (Mandatory Grid: Division / Sub Division) */}
         {cfg.carry.length > 0 && sourceValid && (
           <div className="grid gap-3 border-b border-slate-200 bg-slate-50/60 px-6 py-3 dark:border-slate-700 dark:bg-slate-800/30 sm:grid-cols-3">
             {cfg.carry.map((c) => (
@@ -333,7 +320,7 @@ export function CopyMajorCategoryDialog({ tableKey, open, onClose, onSubmitted }
             </div>
           ) : (
             <>
-              {/* Attribute list (hidden for single-list tables like Size Master) */}
+              {/* Attribute list (hidden for single-list tables like Mandatory Grid) */}
               <aside className={`${single ? 'hidden' : 'flex'} w-[280px] shrink-0 flex-col border-r border-slate-200 dark:border-slate-700`}>
                 <div className="space-y-2 p-3 pb-1.5">
                   <label className="relative block">
@@ -398,7 +385,7 @@ export function CopyMajorCategoryDialog({ tableKey, open, onClose, onSubmitted }
               </aside>
 
               {/* Values of the open attribute */}
-              <section className="flex min-w-0 flex-1 flex-col">
+              <section className="flex min-h-0 min-w-0 flex-1 flex-col">
                 {activeGroup ? (
                   <>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 pb-2 pt-4">
@@ -411,7 +398,7 @@ export function CopyMajorCategoryDialog({ tableKey, open, onClose, onSubmitted }
                         <button type="button" onClick={() => setGroup(activeGroup[0], activeGroup[1], false)} className="text-slate-500 hover:underline">None</button>
                       </span>
                     </div>
-                    <div className="min-h-[300px] flex-1 overflow-y-auto px-5 pb-3">
+                    <div className={`${single ? 'min-h-0' : 'min-h-[300px]'} flex-1 overflow-y-auto px-5 pb-3`}>
                       <div className="flex flex-wrap gap-2">
                         {activeGroup[1].map((v) => {
                           const sel = !excluded.has(rowId(activeGroup[0], v));
@@ -441,7 +428,7 @@ export function CopyMajorCategoryDialog({ tableKey, open, onClose, onSubmitted }
                       </div>
                     </div>
                     <p className="mx-5 mb-3 flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-[12px] text-slate-600 dark:bg-slate-800/50 dark:text-slate-400">
-                      <Info className="h-3.5 w-3.5 shrink-0" /> Untick {cfg.valueNoun} the new major category should not have. Everything else is copied.
+                      <Info className="h-3.5 w-3.5 shrink-0" /> {`Untick ${cfg.valueNoun} the new major category should not have. Everything else is copied.`}
                     </p>
                   </>
                 ) : (

@@ -55,8 +55,12 @@ import { TABLE_META, sectionLabel } from '../config/expenseSections';
 import { AddGridRowsDialog } from '../components/AddGridRowsDialog';
 import { RowChangeRequestDialog, type RowChangeMode } from '../components/RowChangeRequestDialog';
 import { GridContributionPanel } from '../components/GridContributionPanel';
+import { EditSegmentRangesDialog } from '../components/EditSegmentRangesDialog';
 import { AddFabricGridValuesDialog } from '../components/AddFabricGridValuesDialog';
 import { CopyMajorCategoryDialog, COPYABLE_TABLES } from '../components/CopyMajorCategoryDialog';
+import { AddSizesDialog } from '../components/AddSizesDialog';
+import { CopySegmentsDialog } from '../components/CopySegmentsDialog';
+import { CopySizesDialog } from '../components/CopySizesDialog';
 import { DeleteMajorCategoryDialog } from '../components/DeleteMajorCategoryDialog';
 import { ColumnCheckboxFilter } from '../components/ColumnCheckboxFilter';
 import { SLATE_PRIMARY_BTN } from '../components/DashboardParts';
@@ -210,7 +214,8 @@ export default function ExpenseTableDetailPage() {
   // Division; with none set the server refuses it (ADMIN excepted), so the
   // propose buttons are hidden and a note explains why (2026-11-24).
   const wouldRequest = !!access && (access.canCreate || access.canUpdate || access.canDelete);
-  const noDivision = !!access && !access.isAdmin && !access.businessDivision && wouldRequest;
+  // Planning (limited to its own tables) has no division: its requests skip the Category Head.
+  const noDivision = !!access && !access.isAdmin && !access.allowedTableKeys && !access.businessDivision && wouldRequest;
   const canAdd = !noDivision && !!config?.allowCreate && !!access?.canCreate;
   const canEdit = !noDivision && hasEditableColumns && !!access?.canUpdate;
   const canDelete = !noDivision && !!config?.allowDelete && !!access?.canDelete;
@@ -646,8 +651,8 @@ export default function ExpenseTableDetailPage() {
           )}
           {canAdd && (
             <Button size="sm" className={SLATE_PRIMARY_BTN} onClick={() => openRowDialog({ mode: 'create', row: null })}>
-              <Plus className="h-4 w-4" />
-              {tableKey === 'major-category-grid' || tableKey === 'fabric-grid-values' ? 'Add New Attributes Values' : 'Propose new row'}
+              {tableKey === 'segment-master' ? <Pencil className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+              {tableKey === 'major-category-grid' || tableKey === 'fabric-grid-values' ? 'Add New Attributes Values' : tableKey === 'segment-master' ? 'Edit Major Category Segment' : tableKey === 'size-master' ? 'Add Sizes' : 'Propose new row'}
             </Button>
           )}
         </div>
@@ -912,7 +917,30 @@ export default function ExpenseTableDetailPage() {
             }}
           />
         )}
-        {COPYABLE_TABLES.has(tableKey) && (
+        {/* Segment Master and Size Master: several copies in one request. */}
+        {copyOpen && tableKey === 'segment-master' && (
+          <CopySegmentsDialog
+            tableKey={tableKey}
+            title={config.title.split(' (')[0]}
+            onClose={() => setCopyOpen(false)}
+            onSubmitted={() => {
+              setCopyOpen(false);
+              onRequestSubmitted();
+            }}
+          />
+        )}
+        {copyOpen && tableKey === 'size-master' && (
+          <CopySizesDialog
+            tableKey={tableKey}
+            title={config.title.split(' (')[0]}
+            onClose={() => setCopyOpen(false)}
+            onSubmitted={() => {
+              setCopyOpen(false);
+              onRequestSubmitted();
+            }}
+          />
+        )}
+        {COPYABLE_TABLES.has(tableKey) && tableKey !== 'segment-master' && tableKey !== 'size-master' && (
           <CopyMajorCategoryDialog
             tableKey={tableKey}
             open={copyOpen}
@@ -934,6 +962,20 @@ export default function ExpenseTableDetailPage() {
           />
         ) : dialog?.mode === 'create' && tableKey === 'fabric-grid-values' ? (
           <AddFabricGridValuesDialog
+            tableKey={tableKey}
+            title={config.title.split(' (')[0]}
+            onClose={() => setDialog(null)}
+            onSubmitted={onRequestSubmitted}
+          />
+        ) : dialog?.mode === 'create' && tableKey === 'segment-master' ? (
+          <EditSegmentRangesDialog
+            tableKey={tableKey}
+            title={config.title.split(' (')[0]}
+            onClose={() => setDialog(null)}
+            onSubmitted={onRequestSubmitted}
+          />
+        ) : dialog?.mode === 'create' && tableKey === 'size-master' ? (
+          <AddSizesDialog
             tableKey={tableKey}
             title={config.title.split(' (')[0]}
             onClose={() => setDialog(null)}

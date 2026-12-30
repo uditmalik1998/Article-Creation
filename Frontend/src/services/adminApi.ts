@@ -782,8 +782,9 @@ export interface ExpenseChangeRequest {
    * Category Grid contribution-% block, whose `changes` are keyed by
    * attribute VALUE ({ REG_FIT: { old: 50, new: 60 } }). */
   /** BGT_CONT / PD_CONT = contribution % block; BULK_ADD = many new rows in one
-   * request (changes.__bulkRows.new holds them). */
-  requestKind: 'BGT_CONT' | 'PD_CONT' | 'BULK_ADD' | 'BULK_DELETE' | null;
+   * request (changes.__bulkRows.new holds them); BULK_EDIT = many Segment
+   * Master ranges in one request (min / max against old_min / old_max). */
+  requestKind: 'BGT_CONT' | 'PD_CONT' | 'BULK_ADD' | 'BULK_DELETE' | 'BULK_EDIT' | null;
   /** "<major_category>||<attribute_name>" for a contribution request. */
   blockKey: string | null;
   /** The creator's paired approver — the only one who can act at CONT_APPROVER. */
@@ -836,7 +837,7 @@ export interface ExpenseRequestMeta {
 export async function createExpenseChangeRequest(
   tableKey: string,
   rowId: string,
-  payload: ExpenseRequestMeta & { changes: Record<string, any> },
+  payload: Omit<ExpenseRequestMeta, 'dueDate'> & { dueDate?: string; changes: Record<string, any> },
 ): Promise<ExpenseChangeRequest> {
   const res = await expenseApi.post<{ success: boolean; data: ExpenseChangeRequest }>(
     `/table/${encodeURIComponent(tableKey)}/${encodeURIComponent(rowId)}/change-requests`,
@@ -871,6 +872,22 @@ export async function createExpenseBulkAddRequest(
   return { data: res.data.data, rowCount: res.data.rowCount, skipped: res.data.skipped };
 }
 
+/** One request that changes many segment ranges (Segment Master). A row without
+ * an id adds a segment its major category does not have yet. */
+export async function createExpenseBulkEditRequest(
+  tableKey: string,
+  payload: Omit<ExpenseRequestMeta, 'dueDate'> & {
+    dueDate?: string;
+    rows: { id: string | null; major_category: string; segment_type: string; min: number; max: number; sub_division?: string }[];
+  },
+): Promise<{ data: ExpenseChangeRequest; rowCount: number }> {
+  const res = await expenseApi.post<{ success: boolean; data: ExpenseChangeRequest; rowCount: number }>(
+    `/table/${encodeURIComponent(tableKey)}/bulk-edit-requests`,
+    payload,
+  );
+  return { data: res.data.data, rowCount: res.data.rowCount };
+}
+
 /** Every row whose `column` equals `value` (editable columns only, max 5000). */
 export async function getExpenseRowsByColumn(tableKey: string, column: string, value: string, includeId = false): Promise<Record<string, any>[]> {
   const q = new URLSearchParams({ column, value, ...(includeId ? { includeId: '1' } : {}) });
@@ -882,7 +899,7 @@ export async function getExpenseRowsByColumn(tableKey: string, column: string, v
 
 export async function createExpenseAddRequest(
   tableKey: string,
-  payload: ExpenseRequestMeta & { values: Record<string, any> },
+  payload: Omit<ExpenseRequestMeta, 'dueDate'> & { dueDate?: string; values: Record<string, any> },
 ): Promise<ExpenseChangeRequest> {
   const res = await expenseApi.post<{ success: boolean; data: ExpenseChangeRequest }>(
     `/table/${encodeURIComponent(tableKey)}/add-requests`,
