@@ -883,13 +883,10 @@ enum UserRole {
   CATEGORY_HEAD
   SUB_DIVISION_HEAD
   PD_DESIGNER
+  /// PD and BODY_APPROVER retired 2026-12-30. Kept only because the DB enum
+  /// still has the values (one inactive user has PD, and Prisma throws on an
+  /// enum value it does not know); no code grants them access.
   PD
-  /// Added directly on the database's `user_role` enum (3 users already carry
-  /// it) without ever being added here — every `prisma.user.findMany()` (the
-  /// Admin Users page included) threw on any result set containing one of
-  /// those rows, since Prisma can't deserialize an enum value it doesn't
-  /// know about. Declared here purely to stop that crash; no access rules
-  /// exist for this role anywhere in the app yet.
   BODY_APPROVER
   /// Retired 2026-10-28 — replaced by an approver role + the Fabric Article type
   /// (users.article_types). Kept only because the DB enum still has the value;

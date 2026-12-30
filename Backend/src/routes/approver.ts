@@ -176,13 +176,13 @@ router.post('/fabric-article-data/:id/modify', requireModifyRights, requireArtic
 // Delete body articles (used on reject in Body Article New Articles page)
 router.post('/body-articles/bulk-delete', requireBodyApprovalRights, h(ApproverController.deleteBodyArticles));
 
-// Submit body articles to SAP via ZMM_BODY_ART_CRT_V3 — BODY_APPROVER and ADMIN only
+// Submit body articles to SAP via ZMM_BODY_ART_CRT_V3 — ADMIN only
 router.post('/body-articles/submit', requireBodyApprovalRights, h(ApproverController.submitBodyArticles));
 
 // Get / Update a single body_article_data record (used by Body Article detail page)
 router.get('/body-articles/:id',         h(ApproverController.getBodyArticleById));
 router.put('/body-articles/:id',         h(ApproverController.updateBodyArticle));
-// Creator confirms body article — makes it visible to BODY_APPROVER
+// Creator confirms body article — marks it ready for Admin to submit
 router.post('/body-articles/:id/confirm', h(ApproverController.creatorConfirmBodyArticle));
 
 // Sizes for a given major category (from maj_cat_sizes table)

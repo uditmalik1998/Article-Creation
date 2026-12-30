@@ -706,8 +706,8 @@ export class ApproverController {
             // Key includes all query params + user scope so different users/filters
             // never share a cached response.
             const role = String(req.user?.role || '');
-            // ADMIN, PO_COMMITTEE and PD are unscoped — they see/act across all divisions.
-            const isUnscoped = role === 'ADMIN' || role === 'PO_COMMITTEE' || role === 'PD';
+            // ADMIN and PO_COMMITTEE are unscoped — they see/act across all divisions.
+            const isUnscoped = role === 'ADMIN' || role === 'PO_COMMITTEE';
             const cacheKey = JSON.stringify({
                 role,
                 userId: !isUnscoped ? req.user?.id : undefined,
@@ -787,12 +787,12 @@ export class ApproverController {
                 where.isOldArticle = false;
             } else if (pathType === 'failed') {
                 // Failed Creations: generics whose SAP creation failed. User-specific —
-                // a user sees only the ones they approved; ADMIN/PD see all.
+                // a user sees only the ones they approved; ADMIN sees all.
                 where.isGeneric = true;
                 where.isOldArticle = false;
                 where.sapSyncStatus = SapSyncStatus.FAILED;
                 const role = (req.user as any)?.role;
-                if (role !== 'ADMIN' && role !== 'PD') {
+                if (role !== 'ADMIN') {
                     where.approvedBy = (req.user as any)?.id ? Number((req.user as any).id) : -1;
                 }
             }
@@ -1153,9 +1153,9 @@ export class ApproverController {
 
         const where: any = {};
 
-        // RBAC — ADMIN, PO_COMMITTEE and PD are unscoped (all divisions).
+        // RBAC — ADMIN and PO_COMMITTEE are unscoped (all divisions).
         const role = String(req.user?.role || '');
-        if (role === 'ADMIN' || role === 'PO_COMMITTEE' || role === 'PD') {
+        if (role === 'ADMIN' || role === 'PO_COMMITTEE') {
             if (division && division !== 'ALL') {
                 const divVariants = ApproverController.getDivisionVariants(division as string);
                 if (divVariants.length > 0) {
@@ -1199,7 +1199,7 @@ export class ApproverController {
             where.isOldArticle = false;
             where.sapSyncStatus = SapSyncStatus.FAILED;
             const role = (req.user as any)?.role;
-            if (role !== 'ADMIN' && role !== 'PD') {
+            if (role !== 'ADMIN') {
                 where.approvedBy = (req.user as any)?.id ? Number((req.user as any).id) : -1;
             }
         }
@@ -7461,12 +7461,6 @@ export class ApproverController {
         const take = parseInt(limit, 10);
 
         const where: any = { bodyArticleType: 'FG' };
-
-        // BODY_APPROVER only sees articles the creator has confirmed (fg_creator_approved = 'APPROVED')
-        const requestingUserRole = (req as any).user?.role as string | undefined;
-        if (requestingUserRole === 'BODY_APPROVER') {
-            where.fgCreatorApproved = 'APPROVED';
-        }
 
         if (status && status !== 'ALL') {
             const statuses = status.split(',').map((s: string) => s.trim()).filter(Boolean);

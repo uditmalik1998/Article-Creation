@@ -9,7 +9,7 @@ import { SECTIONS, TABLE_META, READ_ONLY_KEYS, HIDDEN_ON_EXPENSE_DATA_PAGE, type
 
 /**
  * The non-admin entry point into Expense Data: every master table, grouped by
- * the article type it feeds (FG / Fabric / GM / Body / Others). Summary tiles
+ * the article type it feeds (FG / Fabric / GM / Others). Summary tiles
  * on top, segmented section tabs, and one card per table with what it is used
  * for, its access, DB table, row count and last change. Add/edit/delete happen
  * on the table detail page each card links to, gated there per the viewer's
@@ -19,18 +19,25 @@ import { SECTIONS, TABLE_META, READ_ONLY_KEYS, HIDDEN_ON_EXPENSE_DATA_PAGE, type
 const TAB_KEY = 'expenseDataTab';
 type TabKey = 'ALL' | SectionKey;
 
+/** A section with no table left on this page has no tab (e.g. Body). */
+const isTab = (v: string | null): v is TabKey =>
+  v === 'ALL' ||
+  Object.keys(EXPENSE_TABLE_CONFIGS).some(
+    (k) => !HIDDEN_ON_EXPENSE_DATA_PAGE.has(k) && (TABLE_META[k]?.section ?? 'OTHERS') === v
+  );
+
 function readTab(): TabKey {
   // ?section=FG (from a table page's breadcrumb) wins over the remembered tab.
   try {
     const fromUrl = new URLSearchParams(window.location.search).get('section');
-    if (fromUrl && (fromUrl === 'ALL' || SECTIONS.some((s) => s.key === fromUrl))) {
+    if (isTab(fromUrl)) {
       try { localStorage.setItem(TAB_KEY, fromUrl); } catch { /* storage blocked */ }
-      return fromUrl as TabKey;
+      return fromUrl;
     }
   } catch { /* no window */ }
   try {
     const v = localStorage.getItem(TAB_KEY);
-    if (v === 'ALL' || SECTIONS.some((s) => s.key === v)) return v as TabKey;
+    if (isTab(v)) return v;
   } catch { /* storage blocked */ }
   return 'ALL';
 }
@@ -49,8 +56,11 @@ function timeAgo(iso: string | null | undefined): string {
   return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-function AccessBadge({ tableKey, cfg }: { tableKey: string; cfg: ExpenseTableConfig }) {
+function AccessBadge({ tableKey, cfg, viewOnly }: { tableKey: string; cfg: ExpenseTableConfig; viewOnly?: boolean }) {
   const base = 'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold';
+  if (viewOnly) {
+    return <span className={`${base} bg-slate-100 text-slate-700`}><Eye className="h-3 w-3" />View only</span>;
+  }
   if (READ_ONLY_KEYS.has(tableKey)) {
     return <span className={`${base} bg-slate-100 text-slate-600`}><Lock className="h-3 w-3" />Read-only</span>;
   }
@@ -63,7 +73,7 @@ function AccessBadge({ tableKey, cfg }: { tableKey: string; cfg: ExpenseTableCon
   return <span className={`${base} bg-slate-100 text-slate-700`}><Pencil className="h-3 w-3" />Edit only</span>;
 }
 
-function TableCard({ tableKey, cfg, stat, statsLoading }: { tableKey: string; cfg: ExpenseTableConfig; stat?: ExpenseTableStat; statsLoading: boolean }) {
+function TableCard({ tableKey, cfg, stat, statsLoading, viewOnly }: { tableKey: string; cfg: ExpenseTableConfig; stat?: ExpenseTableStat; statsLoading: boolean; viewOnly?: boolean }) {
   const meta = TABLE_META[tableKey];
   const pending = stat?.pending ?? 0;
   return (
@@ -85,7 +95,7 @@ function TableCard({ tableKey, cfg, stat, statsLoading }: { tableKey: string; cf
           <span className="text-muted-foreground">Used for:</span> {meta?.usedFor ?? cfg.description}
         </p>
         <div className="mt-0.5 flex flex-wrap gap-1.5">
-          <AccessBadge tableKey={tableKey} cfg={cfg} />
+          <AccessBadge tableKey={tableKey} cfg={cfg} viewOnly={viewOnly} />
           {meta && (
             <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
               {meta.table}
@@ -196,14 +206,17 @@ export default function ExpenseMastersPage() {
   return (
     <div className="min-h-full space-y-4 bg-slate-50 p-6 dark:bg-slate-950">
       <div className="flex items-center justify-between">
-        <Link to="/dashboard" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="h-4 w-4" /> Back to Dashboard
-        </Link>
+        {/* A role limited to a few tables (Planning) has no dashboard. */}
+        {access?.allowedTableKeys ? <span /> : (
+          <Link to="/dashboard" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+            <ArrowLeft className="h-4 w-4" /> Back to Dashboard
+          </Link>
+        )}
         <Link
           to="/admin/expense-change-requests"
           className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
         >
-          <ClipboardList className="h-4 w-4" /> My Change Requests
+          <ClipboardList className="h-4 w-4" /> {access?.allowedTableKeys ? 'Grid Change Requests' : 'My Change Requests'}
           {totals.pending > 0 && (
             <span className="rounded-full bg-amber-100 px-1.5 text-[11px] font-bold text-amber-800">{totals.pending}</span>
           )}
@@ -282,7 +295,7 @@ export default function ExpenseMastersPage() {
             )}
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
               {s.items.map(([key, cfg]) => (
-                <TableCard key={key} tableKey={key} cfg={cfg} stat={stats?.[key]} statsLoading={statsLoading} />
+                <TableCard key={key} tableKey={key} cfg={cfg} stat={stats?.[key]} statsLoading={statsLoading} viewOnly={!!access?.allowedTableKeys && !access.canCreate && !access.canUpdate} />
               ))}
             </div>
           </section>

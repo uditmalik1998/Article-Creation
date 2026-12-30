@@ -11,7 +11,7 @@ export default function BodyArticleDetailPage() {
       approveEndpoint="/approver/body-articles/submit"
       itemsBaseEndpoint="/approver/body-articles"
       rejectEndpoint="/approver/body-articles/bulk-delete"
-      approveRoles={['ADMIN', 'BODY_APPROVER']}
+      approveRoles={['ADMIN']}
     />
   );
 }

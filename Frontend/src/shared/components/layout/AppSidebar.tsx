@@ -170,6 +170,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ collapsed, onCollapsedCh
   const isPdDesigner = role === 'PD_DESIGNER';
   // GM_APPROVER / GM_CREATOR are single-purpose roles — only GM Article, no other nav.
   const isGmOnly = role === 'GM_APPROVER' || role === 'GM_CREATOR';
+  // PLANNING approves Segment / Size Master requests — only Grid Data + Grid Change Requests.
+  const isPlanning = role === 'PLANNING';
 
   // Expense Data access is per-email, not per-role, so the only way to know
   // whether to show its nav entry is to ask. Admins already reach it through
@@ -181,31 +183,26 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ collapsed, onCollapsedCh
     staleTime: 5 * 60_000,
     retry: false,
   });
-  // PD is an approval-only role: article queues + PD Approval, no extraction/admin.
-  const isPd = role === 'PD';
 
   const items: NavItem[] = isPdDesigner
     ? [{ key: '/model-generation', Icon: Camera, label: 'Model Generation', section: 'WORKSPACE' }]
-    : isGmOnly
+    : isGmOnly || isPlanning
     ? []
     : [{ key: '/dashboard', Icon: Home, label: 'Home' }];
 
-  if (!isPdDesigner && !isGmOnly) {
+  if (!isPdDesigner && !isGmOnly && !isPlanning) {
     if (isAdmin) {
     }
-    // Extraction: every role except PD (approval-only). CATEGORY_HEAD and
-    // SUB_DIVISION_HEAD get it too (2026-11-24).
-    if (!isPd) {
-      items.push({
-        key: '/extraction-group',
-        Icon: FileSearch,
-        label: 'Extraction',
-        section: 'WORKSPACE',
-        children: [
-          { key: '/extraction/fg-article', Icon: FileText, label: 'FG Article' },
-        ],
-      });
-    }
+    // Extraction: every role here, CATEGORY_HEAD and SUB_DIVISION_HEAD too (2026-11-24).
+    items.push({
+      key: '/extraction-group',
+      Icon: FileSearch,
+      label: 'Extraction',
+      section: 'WORKSPACE',
+      children: [
+        { key: '/extraction/fg-article', Icon: FileText, label: 'FG Article' },
+      ],
+    });
     // Model Generation — ADMIN, CREATOR, APPROVER, CATEGORY_HEAD, SUB_DIVISION_HEAD
     // (PD_DESIGNER already has it via the items init above).
     if (isAdmin || ['CREATOR', 'APPROVER', 'CATEGORY_HEAD', 'SUB_DIVISION_HEAD'].includes(role)) {
@@ -224,8 +221,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ collapsed, onCollapsedCh
       role === 'SUB_DIVISION_HEAD' ||
       isAdmin ||
       role === 'CREATOR' ||
-      role === 'PO_COMMITTEE' ||
-      isPd)
+      role === 'PO_COMMITTEE')
   ) {
     items.push({
       key: '/approver-group',
@@ -248,8 +244,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ collapsed, onCollapsedCh
       role === 'SUB_DIVISION_HEAD' ||
       isAdmin ||
       role === 'CREATOR' ||
-      role === 'PO_COMMITTEE' ||
-      isPd)
+      role === 'PO_COMMITTEE')
   ) {
     items.push({
       key: '/fabric-article-group',
@@ -266,17 +261,15 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ collapsed, onCollapsedCh
     });
   }
 
-  // Body Article — visible to standard approver roles AND the dedicated BODY_APPROVER role
+  // Body Article — visible to standard approver roles
   if (
     !isPdDesigner && !isGmOnly &&
     (role === 'APPROVER' ||
       role === 'CATEGORY_HEAD' ||
       role === 'SUB_DIVISION_HEAD' ||
-      role === 'BODY_APPROVER' ||
       isAdmin ||
       role === 'CREATOR' ||
-      role === 'PO_COMMITTEE' ||
-      isPd)
+      role === 'PO_COMMITTEE')
   ) {
     items.push({
       key: '/body-article-group',
@@ -300,8 +293,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ collapsed, onCollapsedCh
       role === 'GM_CREATOR' ||
       isAdmin ||
       role === 'CREATOR' ||
-      role === 'PO_COMMITTEE' ||
-      isPd)
+      role === 'PO_COMMITTEE')
   ) {
     items.push({
       key: '/gm-article-group',
@@ -324,7 +316,9 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ collapsed, onCollapsedCh
   if (!isPdDesigner && !isAdmin && expenseAccess?.canView) {
     items.push({ key: '/admin/expense-masters', Icon: ShoppingBag, label: 'Grid Data', section: 'ADMIN' });
     items.push({ key: '/admin/expense-change-requests', Icon: ClipboardList, label: 'Grid Change Requests', section: 'ADMIN' });
-    items.push({ key: '/admin/fg-fabric-mapping', Icon: Link2, label: 'FG to Fabric Mapping', section: 'ADMIN' });
+    if (!isPlanning) {
+      items.push({ key: '/admin/fg-fabric-mapping', Icon: Link2, label: 'FG to Fabric Mapping', section: 'ADMIN' });
+    }
   }
 
   if (!isPdDesigner && isAdmin) {

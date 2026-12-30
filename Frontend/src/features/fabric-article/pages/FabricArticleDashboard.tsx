@@ -214,8 +214,8 @@ export default function ApproverDashboard({ pathType }: ApproverDashboardProps =
 
   const userAssignedDivisions = useMemo(() => getDivisionVariants(user?.division), [user]);
   const userAssignedSubDivisions = useMemo(() => getSubDivisionVariants(user?.subDivision), [user]);
-  // Unscoped roles (ADMIN, PD, PO_COMMITTEE) see all divisions → full division/sub-division filters.
-  const isUnscoped = user?.role === 'ADMIN' || user?.role === 'PD' || user?.role === 'PO_COMMITTEE';
+  // Unscoped roles (ADMIN, PO_COMMITTEE) see all divisions → full division/sub-division filters.
+  const isUnscoped = user?.role === 'ADMIN' || user?.role === 'PO_COMMITTEE';
   const showDivisionFilter = !isUnscoped && userAssignedDivisions.length > 1;
   const showSubDivisionFilter = !isUnscoped && userAssignedSubDivisions.length > 1;
 

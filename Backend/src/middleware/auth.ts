@@ -339,7 +339,7 @@ export const requireUser = (
 
   // CREATOR, PO_COMMITTEE, APPROVER, CATEGORY_HEAD, SUB_DIVISION_HEAD, PD_DESIGNER and ADMIN roles are allowed
   const role = String(req.user.role || '');
-  if (role !== 'CREATOR' && role !== 'PO_COMMITTEE' && role !== 'APPROVER' && role !== 'CATEGORY_HEAD' && role !== 'SUB_DIVISION_HEAD' && role !== 'ADMIN' && role !== 'PD_DESIGNER' && role !== 'PD') {
+  if (role !== 'CREATOR' && role !== 'PO_COMMITTEE' && role !== 'APPROVER' && role !== 'CATEGORY_HEAD' && role !== 'SUB_DIVISION_HEAD' && role !== 'ADMIN' && role !== 'PD_DESIGNER') {
     res.status(403).json({
       success: false,
       error: 'User access required. Invalid role.',
@@ -371,9 +371,9 @@ export const requireApprover = (
     return;
   }
 
-  // APPROVER, CATEGORY_HEAD, SUB_DIVISION_HEAD, ADMIN, CREATOR, PO_COMMITTEE, BODY_APPROVER, GM_APPROVER, GM_CREATOR roles are allowed
+  // APPROVER, CATEGORY_HEAD, SUB_DIVISION_HEAD, ADMIN, CREATOR, PO_COMMITTEE, GM_APPROVER, GM_CREATOR roles are allowed
   const role = String(req.user.role || '');
-  if (role !== 'APPROVER' && role !== 'CATEGORY_HEAD' && role !== 'SUB_DIVISION_HEAD' && role !== 'ADMIN' && role !== 'CREATOR' && role !== 'PO_COMMITTEE' && role !== 'PD' && role !== 'BODY_APPROVER' && role !== 'GM_APPROVER' && role !== 'GM_CREATOR') {
+  if (role !== 'APPROVER' && role !== 'CATEGORY_HEAD' && role !== 'SUB_DIVISION_HEAD' && role !== 'ADMIN' && role !== 'CREATOR' && role !== 'PO_COMMITTEE' && role !== 'GM_APPROVER' && role !== 'GM_CREATOR') {
     res.status(403).json({
       success: false,
       error: 'Approver access required. You do not have permission to access this resource.',
@@ -401,7 +401,7 @@ export const requireApprovalRights = (
     return;
   }
   const role = String(req.user.role || '');
-  if (role !== 'ADMIN' && role !== 'APPROVER' && role !== 'CATEGORY_HEAD' && role !== 'SUB_DIVISION_HEAD' && role !== 'PO_COMMITTEE' && role !== 'PD') {
+  if (role !== 'ADMIN' && role !== 'APPROVER' && role !== 'CATEGORY_HEAD' && role !== 'SUB_DIVISION_HEAD' && role !== 'PO_COMMITTEE') {
     res.status(403).json({
       success: false,
       error: 'You do not have permission to approve or reject articles.',
@@ -430,7 +430,7 @@ export const requireRejectRights = (
 };
 
 /**
- * Require ADMIN or BODY_APPROVER role to submit (approve) body articles.
+ * Require ADMIN role to submit (approve) body articles.
  * Must be used after authenticate middleware.
  */
 export const requireBodyApprovalRights = (
@@ -443,10 +443,10 @@ export const requireBodyApprovalRights = (
     return;
   }
   const role = String(req.user.role || '');
-  if (role !== 'ADMIN' && role !== 'BODY_APPROVER') {
+  if (role !== 'ADMIN') {
     res.status(403).json({
       success: false,
-      error: 'Only Body Approver or Admin can approve body articles.',
+      error: 'Only Admin can approve body articles.',
       code: 'INSUFFICIENT_PERMISSIONS',
       userRole: role
     });
@@ -456,7 +456,7 @@ export const requireBodyApprovalRights = (
 };
 
 /** Roles that can approve FG articles (same list as requireApprovalRights). */
-const APPROVAL_ROLES = new Set(['ADMIN', 'APPROVER', 'CATEGORY_HEAD', 'SUB_DIVISION_HEAD', 'PO_COMMITTEE', 'PD']);
+const APPROVAL_ROLES = new Set(['ADMIN', 'APPROVER', 'CATEGORY_HEAD', 'SUB_DIVISION_HEAD', 'PO_COMMITTEE']);
 
 export type ArticleType = 'FG' | 'FABRIC' | 'GM';
 
@@ -557,7 +557,7 @@ export const requireFabricApprovalRights = (
 };
 
 /**
- * Require ADMIN, APPROVER, CATEGORY_HEAD, SUB_DIVISION_HEAD, PO_COMMITTEE, PD, or GM_APPROVER
+ * Require ADMIN, APPROVER, CATEGORY_HEAD, SUB_DIVISION_HEAD, PO_COMMITTEE, or GM_APPROVER
  * to approve GM (FG Article) items. Must be used after authenticate middleware.
  */
 export const requireGMApprovalRights = (
@@ -570,7 +570,7 @@ export const requireGMApprovalRights = (
     return;
   }
   const role = String(req.user.role || '');
-  if (role !== 'ADMIN' && role !== 'APPROVER' && role !== 'CATEGORY_HEAD' && role !== 'SUB_DIVISION_HEAD' && role !== 'PO_COMMITTEE' && role !== 'PD' && role !== 'GM_APPROVER') {
+  if (role !== 'ADMIN' && role !== 'APPROVER' && role !== 'CATEGORY_HEAD' && role !== 'SUB_DIVISION_HEAD' && role !== 'PO_COMMITTEE' && role !== 'GM_APPROVER') {
     res.status(403).json({
       success: false,
       error: 'You do not have permission to approve GM articles.',
@@ -597,7 +597,7 @@ export const requireModifyRights = (
     return;
   }
   const role = String(req.user.role || '');
-  if (role !== 'ADMIN' && role !== 'APPROVER' && role !== 'CATEGORY_HEAD' && role !== 'SUB_DIVISION_HEAD' && role !== 'PO_COMMITTEE' && role !== 'PD' && role !== 'CREATOR') {
+  if (role !== 'ADMIN' && role !== 'APPROVER' && role !== 'CATEGORY_HEAD' && role !== 'SUB_DIVISION_HEAD' && role !== 'PO_COMMITTEE' && role !== 'CREATOR') {
     res.status(403).json({
       success: false,
       error: 'You do not have permission to modify articles.',
@@ -612,7 +612,7 @@ export const requireModifyRights = (
 /**
  * GM Created page "Modify" (2026-12-08): the FG modify roles plus the GM roles.
  */
-export const GM_MODIFY_ROLES = ['ADMIN', 'APPROVER', 'CATEGORY_HEAD', 'SUB_DIVISION_HEAD', 'PO_COMMITTEE', 'PD', 'CREATOR', 'GM_APPROVER', 'GM_CREATOR'];
+export const GM_MODIFY_ROLES = ['ADMIN', 'APPROVER', 'CATEGORY_HEAD', 'SUB_DIVISION_HEAD', 'PO_COMMITTEE', 'CREATOR', 'GM_APPROVER', 'GM_CREATOR'];
 export const requireGMModifyRights = (
   req: Request,
   res: Response,
@@ -627,33 +627,6 @@ export const requireGMModifyRights = (
     res.status(403).json({
       success: false,
       error: 'You do not have permission to modify GM articles.',
-      code: 'INSUFFICIENT_PERMISSIONS',
-      userRole: role
-    });
-    return;
-  }
-  next();
-};
-
-/**
- * Require PD or ADMIN — the only roles allowed to do the FINAL submit that
- * creates the article in SAP. Approvers hand off to PD via /send-to-pd.
- * Must be used after authenticate middleware.
- */
-export const requirePd = (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): void => {
-  if (!req.user) {
-    res.status(401).json({ success: false, error: 'Authentication required.', code: 'NOT_AUTHENTICATED' });
-    return;
-  }
-  const role = String(req.user.role || '');
-  if (role !== 'ADMIN' && role !== 'PD') {
-    res.status(403).json({
-      success: false,
-      error: 'Only PD or Admin can submit articles to SAP.',
       code: 'INSUFFICIENT_PERMISSIONS',
       userRole: role
     });

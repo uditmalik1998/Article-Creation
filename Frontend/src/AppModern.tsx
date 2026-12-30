@@ -48,8 +48,12 @@ import { Toaster } from './shared/components/ui-tw';
 import './styles/App.css';
 import './styles/index.css';
 
+/** PLANNING only has Grid Data and Grid Change Requests (plus its own profile). */
+const PLANNING_HOME = '/admin/expense-change-requests';
+
 // Route Guards
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const location = useLocation();
   const token = localStorage.getItem('authToken');
   const user  = localStorage.getItem('user');
 
@@ -58,18 +62,17 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
   }
 
   // PD_DESIGNER only has access to model-generation
-  // BODY_APPROVER only has access to body-article
   // GM_APPROVER / GM_CREATOR only have access to gm-article
   if (user) {
     const userData = JSON.parse(user);
     if (userData.role === 'PD_DESIGNER') {
       return <Navigate to="/model-generation" replace />;
     }
-    if (userData.role === 'BODY_APPROVER') {
-      return <Navigate to="/body-article" replace />;
-    }
     if (userData.role === 'GM_APPROVER' || userData.role === 'GM_CREATOR') {
       return <Navigate to="/gm-article" replace />;
+    }
+    if (userData.role === 'PLANNING' && location.pathname !== '/profile') {
+      return <Navigate to={PLANNING_HOME} replace />;
     }
   }
 
@@ -101,6 +104,7 @@ const AdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 // action against expense_access_grants, and the pages render a clear
 // "no access" card when it says no.
 const ExpenseRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const location = useLocation();
   const token = localStorage.getItem('authToken');
   const user = localStorage.getItem('user');
 
@@ -112,6 +116,9 @@ const ExpenseRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => 
     const userData = JSON.parse(user);
     if (userData.role === 'PD_DESIGNER') {
       return <Navigate to="/model-generation" replace />;
+    }
+    if (userData.role === 'PLANNING' && location.pathname.startsWith('/admin/fg-fabric-mapping')) {
+      return <Navigate to={PLANNING_HOME} replace />;
     }
   }
 
@@ -131,8 +138,8 @@ const ApproverRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
   if (user) {
     const userData = JSON.parse(user);
-    // Allow ADMIN, APPROVER, CATEGORY_HEAD, SUB_DIVISION_HEAD, CREATOR, PO_COMMITTEE, PD, BODY_APPROVER, GM_APPROVER, GM_CREATOR
-    if (userData.role !== 'APPROVER' && userData.role !== 'CATEGORY_HEAD' && userData.role !== 'SUB_DIVISION_HEAD' && userData.role !== 'ADMIN' && userData.role !== 'CREATOR' && userData.role !== 'PO_COMMITTEE' && userData.role !== 'PD' && userData.role !== 'BODY_APPROVER' && userData.role !== 'GM_APPROVER' && userData.role !== 'GM_CREATOR') {
+    // Allow ADMIN, APPROVER, CATEGORY_HEAD, SUB_DIVISION_HEAD, CREATOR, PO_COMMITTEE, GM_APPROVER, GM_CREATOR
+    if (userData.role !== 'APPROVER' && userData.role !== 'CATEGORY_HEAD' && userData.role !== 'SUB_DIVISION_HEAD' && userData.role !== 'ADMIN' && userData.role !== 'CREATOR' && userData.role !== 'PO_COMMITTEE' && userData.role !== 'GM_APPROVER' && userData.role !== 'GM_CREATOR') {
       return <Navigate to="/dashboard" replace />;
     }
     // Article types (Admin › Users) limit which article areas the user can open.
@@ -158,9 +165,12 @@ const ExtractionRoute: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   if (user) {
     const userData = JSON.parse(user);
-    // PD_DESIGNER is single-purpose. CATEGORY_HEAD has extraction since 2026-11-24.
+    // PD_DESIGNER and PLANNING are single-purpose. CATEGORY_HEAD has extraction since 2026-11-24.
     if (userData.role === 'PD_DESIGNER') {
       return <Navigate to="/model-generation" replace />;
+    }
+    if (userData.role === 'PLANNING') {
+      return <Navigate to={PLANNING_HOME} replace />;
     }
   }
 

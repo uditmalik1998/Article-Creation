@@ -1023,8 +1023,8 @@ export default function ExpenseChangeRequestsPage() {
   return (
     <div className="min-h-full space-y-4 bg-slate-50 p-6 dark:bg-slate-950">
       <div className="flex items-center justify-between">
-        <Link to="/admin/expenses" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="h-4 w-4" /> Back to Expense Admin
+        <Link to={access?.isAdmin ? '/admin/expenses' : '/admin/expense-masters'} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="h-4 w-4" /> {access?.isAdmin ? 'Back to Expense Admin' : 'Back to Grid Data'}
         </Link>
         {access?.isAdmin && (
           <Link to="/admin/expense-audit-log" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
@@ -1037,7 +1037,7 @@ export default function ExpenseChangeRequestsPage() {
         <h1 className="text-2xl font-bold">Grid Change Requests</h1>
         <p className="mt-0.5 max-w-4xl text-sm text-muted-foreground">
           {canSeeEveryonesRequests
-            ? 'Adds, edits and deletes on Grid Data tables. Each goes to the requester’s division Category Head (Segment Master and Size Master also to Planning), then MDM, before it changes the master. A Category Head’s own request goes straight to MDM.'
+            ? 'Adds, edits and deletes on Grid Data tables. Each goes to the requester’s division Category Head (Segment Master and Size Master also to Planning), then MDM, before it changes the master. A Category Head’s own request skips the Category Head step.'
             : isTableRestrictedApprover
             ? `Every add, edit and deletion requested on ${restrictedTableLabels}, and where each one stands before it reaches the master.`
             : canSeeOwnDivisionRequests

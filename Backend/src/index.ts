@@ -269,7 +269,7 @@ app.use('/api/srm-hook', srmHookRoutes);
 app.use('/api/admin', authenticate, requireAdmin, adminRoutes);
 
 // ═══════════════════════════════════════════════════════
-// EXPENSE DATA ROUTES (Creator/Approver/Category-Head/PD/Admin — per-route role checks)
+// EXPENSE DATA ROUTES (Creator/Approver/Category-Head/Admin — per-route role checks)
 // ═══════════════════════════════════════════════════════
 app.use('/api/expense', authenticate, expenseRoutes);
 
